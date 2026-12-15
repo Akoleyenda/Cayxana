@@ -218,63 +218,6 @@
         }
       }
     },
-    "duels": {
-      "$id": {
-        "info": {
-          ".read": "auth != null",
-          ".write": "auth != null && ((!data.exists() && newData.child('a').val() === auth.uid && newData.child('status').val() === 'pending' && newData.child('b').isString() && !root.child('ignore').child(newData.child('b').val()).child(auth.uid).exists()) || (data.exists() && (data.child('a').val() === auth.uid || data.child('b').val() === auth.uid)))"
-        },
-        "moves": {
-          "$r": {
-            "$u": {
-              ".read": "auth != null && (auth.uid === $u || (data.parent().child(root.child('duels').child($id).child('info/a').val()).exists() && data.parent().child(root.child('duels').child($id).child('info/b').val()).exists()))",
-              ".write": "auth != null && auth.uid === $u && !data.exists() && (root.child('duels').child($id).child('info/a').val() === auth.uid || root.child('duels').child($id).child('info/b').val() === auth.uid) && root.child('duels').child($id).child('info/status').val() === 'active'",
-              ".validate": "newData.val() === 'r' || newData.val() === 'p' || newData.val() === 's'"
-            }
-          }
-        }
-      }
-    },
-    "duelIdx": {
-      "$u": {
-        ".read": "auth != null && auth.uid === $u",
-        "$d": {
-          ".write": "auth != null"
-        }
-      }
-    },
-    "butulka": {
-      ".read": "auth != null",
-      "players": {
-        "$u": {
-          ".write": "auth != null && auth.uid === $u"
-        }
-      },
-      "last": {
-        ".write": "auth != null && newData.child('by').val() === auth.uid"
-      },
-      "chat": {
-        "$c": {
-          ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true",
-          ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 300"
-        }
-      }
-    },
-    "quiz": {
-      ".read": "auth != null",
-      "questions": {
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
-      },
-      "current": {
-        ".write": "auth != null"
-      },
-      "chat": {
-        "$c": {
-          ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true",
-          ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 300"
-        }
-      }
-    },
     "visits": {
       "$u": {
         ".read": "auth != null && auth.uid === $u",
@@ -355,6 +298,25 @@
               ".write": "auth != null && ((!data.exists() && newData.child('from').val() === auth.uid) || auth.uid === $to)"
             }
           }
+        }
+      }
+    },
+    "tables": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "created"
+      ],
+      "$tid": {
+        ".write": "auth != null && (data.exists() || newData.child('owner').val() === auth.uid)",
+        ".validate": "!newData.exists() || (newData.child('type').val() === 'domino' || newData.child('type').val() === 'nard')"
+      }
+    },
+    "tablechat": {
+      "$tid": {
+        ".read": "auth != null",
+        "$m": {
+          ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+          ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 300"
         }
       }
     }
