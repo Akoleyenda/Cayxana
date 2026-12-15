@@ -15,6 +15,7 @@ let settings = {};
 let shop = {};
 let serverOffset = 0;
 let unreadTotal = 0;
+let frReq = 0;
 let onlineCount = 0;
 let where = 'Dəhliz';
 let pageSubs = [];        // cleaned on every route change
@@ -174,6 +175,8 @@ async function startSession(user) {
   }, sessionSubs);
   watch(ref(db, 'settings'), (s) => { settings = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'shop'), (s) => { shop = s.val() || {}; refreshLive(); }, sessionSubs);
+  watch(ref(db, 'giftcat'), (s) => { giftcat = s.val() || {}; refreshLive(); }, sessionSubs);
+  watch(ref(db, 'friends/' + uid), (s) => { frReq = 0; s.forEach((c) => { if (c.val() === 'got') frReq++; }); refreshLive(); }, sessionSubs);
   watch(ref(db, 'inbox/' + uid), (s) => {
     unreadTotal = 0; s.forEach((c) => { unreadTotal += c.val().unread || 0; });
     const b = document.getElementById('ub'); if (b) b.textContent = unreadTotal || '';
@@ -198,7 +201,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin };
+  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, duel, butulka, quiz };
   const fn = pages[name] || home;
   if (name === 'admin' && !isAdmin) return home();
   fn(arg);
@@ -232,6 +235,8 @@ function home() {
         ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:15px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
         <a href="#msgs">Mesajlarım ${unreadTotal ? `<span class="unread">${unreadTotal}</span>` : '<span class="r">›</span>'}</a>
         <a href="#online">Online — Kişilər / Qadınlar <span class="r">${onlineCount}</span></a>
+        <a href="#games">Oyunlar — Duel, Butulka, Viktorina <span class="r">›</span></a>
+        <a href="#friends">Dostlarım ${frReq ? `<span class="unread">${frReq}</span>` : '<span class="r">›</span>'}</a>
         <a href="#shop">Mağaza <span class="r">›</span></a>
         <a href="#top">Top 10 <span class="r">›</span></a>
         <a href="#search">Nick axtar <span class="r">›</span></a>
@@ -262,7 +267,7 @@ function online() {
   let last = null;
   const draw = (s) => {
     if (s) last = s; if (!last) return;
-    const all = []; last.forEach((c) => all.push({ uid: c.key, ...c.val() }));
+    const all = []; last.forEach((c) => { all.push({ uid: c.key, ...c.val() }); });
     const nk = all.filter((u) => u.sex !== 'Q').length;
     document.getElementById('nk').textContent = nk; document.getElementById('nq').textContent = all.length - nk;
     document.getElementById('oc').textContent = all.length;
@@ -285,7 +290,7 @@ function msgs() {
   setWhere('Mesajlar');
   $app.innerHTML = top('msgs') + strip('Mesajlarım', `<span id="un">${unreadTotal}</span> oxunmamış`) + `<div class="page"><div class="card" style="overflow:hidden" id="clist"><div class="empty">Yüklənir…</div></div></div>`;
   const draw = (s) => {
-    const arr = []; s.forEach((c) => arr.push({ uid: c.key, ...c.val() }));
+    const arr = []; s.forEach((c) => { arr.push({ uid: c.key, ...c.val() }); });
     arr.sort((a, b) => (b.ts || 0) - (a.ts || 0));
     document.getElementById('un').textContent = unreadTotal;
     document.getElementById('clist').innerHTML = arr.length ? arr.map((c) => `
@@ -319,7 +324,7 @@ async function chat(other) {
   watch(ref(db, 'online/' + other), (s) => { const el = document.getElementById('ost'); if (el) { el.textContent = s.exists() ? 'online' : 'offline'; el.style.color = s.exists() ? 'var(--green)' : 'var(--dim)'; } });
   watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(100)), (s) => {
     const tb = document.getElementById('tb'); if (!tb) return;
-    const arr = []; s.forEach((c) => arr.push(c.val()));
+    const arr = []; s.forEach((c) => { arr.push(c.val()); });
     tb.innerHTML = arr.length ? arr.map((m) => `<div class="bub ${m.from === me.uid ? 'me' : 'them'}">${esc(m.text)}<div class="t">${tm(m.ts)}</div></div>`).join('') : '<div class="empty">İlk mesajı sən yaz</div>';
     tb.scrollTop = tb.scrollHeight;
     update(ref(db, `inbox/${me.uid}/${other}`), { unread: 0 }).catch(() => {});
@@ -352,10 +357,19 @@ async function report(uid, nick) {
 async function profile(uid) {
   uid = uid || me.uid;
   const own = uid === me.uid;
-  setWhere(own ? 'Profil' : 'Profil');
-  const draw = (u, on) => {
+  setWhere('Profil');
+  let u = null, on = null, fr = null, ign = false, gifts = [], showGifts = false;
+  const draw = () => {
     if (!u) { $app.innerHTML = top('profile') + '<div class="empty">İstifadəçi tapılmadı</div>'; return; }
     const inRoom = on && on.where && on.where.startsWith('Meyxana');
+    const frBtn = fr === 'ok' ? `<button class="btn ghost" data-act="frdel" data-uid="${uid}">✓ Dostsunuz</button>`
+      : fr === 'sent' ? `<button class="btn ghost" data-act="frdel" data-uid="${uid}">Təklif göndərilib</button>`
+      : fr === 'got' ? `<button class="btn gold" data-act="frok" data-uid="${uid}" data-nick="${esc(u.nick)}">Dostluğu qəbul et</button>`
+      : `<button class="btn gl" data-act="fradd" data-uid="${uid}" data-nick="${esc(u.nick)}">+ Dost əlavə et</button>`;
+    // hədiyyələri növə görə qrupla
+    const byType = {};
+    gifts.forEach((g) => { byType[g.type] = (byType[g.type] || 0) + 1; });
+    const cat = giftCat();
     $app.innerHTML = top(own ? 'profile' : '') + strip('İnfo: ' + esc(u.nick)) + `
     <div class="page">
       <div class="card pad" style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
@@ -363,13 +377,24 @@ async function profile(uid) {
         <h1 style="margin:0;font-size:23px">${nickHtml(u, uid, false)}</h1>
         <div class="small" style="color:${on ? 'var(--green)' : 'var(--dim)'}">${on ? '● online · ' + esc(on.where || '') : 'offline'}</div>
         ${u.status ? `<div class="muted" style="font-size:14px">Status: ${esc(u.status)}</div>` : ''}
+        <div class="row small muted" style="gap:14px;margin-top:4px"><span>🏆 ${u.wins || 0} qələbə</span><span>🎁 ${gifts.length} hədiyyə</span></div>
       </div>
       ${inRoom && on.room ? `<a href="#room/${esc(on.room)}" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:12px 14px;color:#fff;gap:12px">${svg(I.mey, 'width="24" height="24" fill="none" stroke="#c4b2ff" stroke-width="2" stroke-linecap="round"')}<span class="grow small" style="color:var(--v-text)">İndi Meyxanada dinləyir</span><b style="color:#c4b2ff;font-size:13px">Qoşul ›</b></a>` : ''}
       ${own ? `
       <form class="card pad" data-form="status" style="display:flex;flex-direction:column;gap:8px">
         <label class="f">Statusun<input class="inp" name="s" maxlength="60" value="${esc(u.status || '')}" placeholder="Məs. Darıxıram"></label>
-        <button class="btn gold">Yadda saxla</button></form>` : `
-      <div class="grid2"><a class="btn gold" href="#chat/${uid}">Mesaj yaz</a><button class="btn ghost" data-act="report" data-uid="${uid}" data-nick="${esc(u.nick)}">Şikayət et</button></div>`}
+        <button class="btn gold">Yadda saxla</button></form>
+      <div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><a class="btn ghost" href="#games">Oyunlar</a></div>` : `
+      ${ign ? '<div class="card pad small" style="color:#f0c46a">Bu istifadəçini iqnor etmisən: sənə yaza bilmir.</div>' : ''}
+      <div class="grid2"><a class="btn gold" href="#chat/${uid}">Mesaj yaz</a>${frBtn}</div>
+      <div class="grid2"><button class="btn gl" data-act="duelinv" data-uid="${uid}" data-nick="${esc(u.nick)}">⚔️ Duelə dəvət</button><button class="btn gl" data-act="giftpick">🎁 Hədiyyə at</button></div>
+      ${showGifts ? `<div class="card" style="overflow:hidden"><div class="ttl">Hədiyyə seç <span>balın: ${fmtBal(me.bal)}</span></div>
+        ${Object.keys(cat).length ? Object.entries(cat).map(([k, g]) => `<div class="person"><span style="font-size:28px">${esc(g.icon)}</span><div class="grow"><b>${esc(g.name)}</b><div class="small muted">${fmtBal(g.bal)} bal</div></div>
+          <button class="btn gold sm" data-act="giftsend" data-type="${k}" data-uid="${uid}" data-nick="${esc(u.nick)}" ${(me.bal || 0) < g.bal ? 'disabled' : ''}>Göndər</button></div>`).join('') : '<div class="empty">Hədiyyə kataloqu hələ boşdur</div>'}</div>` : ''}
+      <div class="grid2"><button class="btn ghost" data-act="${ign ? 'unignore' : 'ignore'}" data-uid="${uid}" data-nick="${esc(u.nick)}">${ign ? 'İqnordan çıxar' : 'İqnor et'}</button><button class="btn ghost" data-act="report" data-uid="${uid}" data-nick="${esc(u.nick)}" style="color:var(--red)">Şikayət et</button></div>`}
+      ${gifts.length ? `<div class="card" style="overflow:hidden"><div class="ttl">Hədiyyələri <span>${gifts.length}</span></div>
+        <div class="row pad" style="flex-wrap:wrap;gap:10px">${Object.entries(byType).map(([t, n]) => `<div style="background:var(--card2);border-radius:12px;padding:8px 12px;display:flex;align-items:center;gap:6px"><span style="font-size:24px">${esc(cat[t]?.icon || '🎁')}</span><b>×${n}</b></div>`).join('')}</div>
+        ${gifts.slice(0, 6).map((g) => `<div class="person small"><span style="font-size:20px">${esc(cat[g.type]?.icon || '🎁')}</span><span class="grow"><a href="#profile/${g.from}">${esc(g.fromNick)}</a> göndərib</span><span class="muted">${tm(g.ts)}</span></div>`).join('')}</div>` : ''}
       <div class="card list" style="overflow:hidden;font-size:14px">
         <div><span class="muted">ID</span><b>${u.id || '—'}</b></div>
         <div><span class="muted">Cins</span><b>${u.sex === 'Q' ? 'Qadın' : 'Kişi'}</b></div>
@@ -380,17 +405,350 @@ async function profile(uid) {
       ${own ? '<button class="btn ghost" data-act="logout">Çıxış</button>' : ''}
     </div>`;
   };
-  let u = null, on = null;
-  watch(ref(db, 'users/' + uid), (s) => { u = s.val(); draw(u, on); });
-  watch(ref(db, 'online/' + uid), (s) => { on = s.val(); if (u) draw(u, on); });
+  profileCtl = { toggleGifts: () => { showGifts = !showGifts; draw(); } };
+  pageSubs.push(() => { profileCtl = null; });
+  live.any = () => { if (u) draw(); };
+  watch(ref(db, 'users/' + uid), (s) => { u = s.val(); draw(); });
+  watch(ref(db, 'online/' + uid), (s) => { on = s.val(); if (u) draw(); });
+  watch(query(ref(db, 'gifts/' + uid), limitToLast(200)), (s) => { gifts = []; s.forEach((c) => { gifts.push(c.val()); }); gifts.reverse(); if (u) draw(); });
+  if (!own) {
+    watch(ref(db, `friends/${me.uid}/${uid}`), (s) => { fr = s.val(); if (u) draw(); });
+    watch(ref(db, `ignore/${me.uid}/${uid}`), (s) => { ign = s.exists(); if (u) draw(); });
+  }
 }
+let profileCtl = null;
+
+/* ---------- Hədiyyələr ---------- */
+let giftcat = {};
+const DEFAULT_GIFTS = {
+  gul: { name: 'Gül', icon: '🌹', bal: 50 }, urek: { name: 'Ürək', icon: '❤️', bal: 100 }, sokolad: { name: 'Şokolad', icon: '🍫', bal: 200 },
+  ayi: { name: 'Ayıcıq', icon: '🧸', bal: 500 }, cay: { name: 'Bir stəkan çay', icon: '🍵', bal: 30 }, masin: { name: 'Maşın', icon: '🚗', bal: 2000 }, tac: { name: 'Tac', icon: '👑', bal: 5000 },
+};
+const giftCat = () => giftcat;
+async function sendGift(type, to, toNick) {
+  const g = giftcat[type]; if (!g) return;
+  if ((me.bal || 0) < g.bal) return toast('Balın çatmır');
+  if (!confirm(`${toNick} adlı istifadəçiyə ${g.icon} ${g.name} göndərilsin? Qiymət: ${fmtBal(g.bal)} bal`)) return;
+  const id = push(ref(db, 'gifts/' + to)).key;
+  try {
+    await update(ref(db), { [`users/${me.uid}/bal`]: me.bal - g.bal, [`gifts/${to}/${id}`]: { type, from: me.uid, fromNick: me.nick, ts: serverTimestamp() } });
+    toast(`${g.icon} Hədiyyə göndərildi!`);
+    const cid = [me.uid, to].sort().join('_');
+    push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `${g.icon} Sənə hədiyyə göndərdim: ${g.name}`, ts: serverTimestamp() }).catch(() => {});
+    update(ref(db), { [`inbox/${to}/${me.uid}/nick`]: me.nick, [`inbox/${to}/${me.uid}/last`]: `${g.icon} Hədiyyə: ${g.name}`, [`inbox/${to}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${to}/${me.uid}/unread`]: increment(1) }).catch(() => {});
+    profileCtl?.toggleGifts();
+  } catch (e) { toast(errText(e)); }
+}
+
+/* ---------- Dostlar və iqnor ---------- */
+async function friendAdd(uid, nick) {
+  try { await update(ref(db), { [`friends/${me.uid}/${uid}`]: 'sent', [`friends/${uid}/${me.uid}`]: 'got' }); toast('Dostluq təklifi göndərildi'); }
+  catch (e) { toast(errText(e)); }
+}
+async function friendOk(uid) { await update(ref(db), { [`friends/${me.uid}/${uid}`]: 'ok', [`friends/${uid}/${me.uid}`]: 'ok' }); toast('Artıq dostsunuz!'); }
+async function friendDel(uid) { if (!confirm('Dostluq silinsin / təklif ləğv olunsun?')) return; await update(ref(db), { [`friends/${me.uid}/${uid}`]: null, [`friends/${uid}/${me.uid}`]: null }); }
+async function ignoreUser(uid, nick, on) {
+  if (on && !confirm(`${nick} iqnor edilsin? O sənə mesaj yaza və duelə dəvət edə bilməyəcək.`)) return;
+  await set(ref(db, `ignore/${me.uid}/${uid}`), on ? (nick || true) : null);
+  if (on) update(ref(db), { [`friends/${me.uid}/${uid}`]: null, [`friends/${uid}/${me.uid}`]: null }).catch(() => {});
+  toast(on ? 'İqnor edildi' : 'İqnordan çıxarıldı');
+}
+let friendsTab = 'ok';
+function friends() {
+  setWhere('Dostlar');
+  $app.innerHTML = top('') + strip('Dostlarım') + `<div class="page">
+    <div class="tabs" id="ftabs"></div>
+    <div class="card" style="overflow:hidden" id="flist"><div class="empty">Yüklənir…</div></div></div>`;
+  let fr = {}, ig = {}, users = {}, onl = {};
+  const draw = () => {
+    const ok = Object.keys(fr).filter((k) => fr[k] === 'ok'), got = Object.keys(fr).filter((k) => fr[k] === 'got'), sent = Object.keys(fr).filter((k) => fr[k] === 'sent'), ign = Object.keys(ig);
+    document.getElementById('ftabs').innerHTML = [['ok', 'Dostlar', ok.length], ['got', 'Təkliflər', got.length + sent.length], ['ign', 'İqnor', ign.length]]
+      .map(([k, l, n]) => `<button data-act="ftab" data-v="${k}" class="${friendsTab === k ? 'on' : ''}" style="height:44px;font-size:13px">${l} (${n})</button>`).join('');
+    const row = (uid, right) => { const u = users[uid] || { nick: ig[uid] || '…' }; return `<div class="person">${avatar(u, '', !!onl[uid])}<div class="grow"><a href="#profile/${uid}">${nickHtml(u, uid, false)}</a><div class="small muted">${onl[uid] ? 'online · ' + esc(onl[uid].where || '') : 'offline'}</div></div>${right}</div>`; };
+    let html = '';
+    if (friendsTab === 'ok') html = ok.sort((a, b) => (onl[b] ? 1 : 0) - (onl[a] ? 1 : 0)).map((k) => row(k, `<a class="btn gl sm" href="#chat/${k}">Yaz</a>`)).join('') || '<div class="empty">Hələ dostun yoxdur. Profillərdə “+ Dost əlavə et” bas.</div>';
+    if (friendsTab === 'got') html = got.map((k) => row(k, `<button class="btn gold sm" data-act="frok" data-uid="${k}">Qəbul</button><button class="btn ghost sm" data-act="frdel" data-uid="${k}">Rədd</button>`)).join('')
+      + sent.map((k) => row(k, `<button class="btn ghost sm" data-act="frdel" data-uid="${k}">Ləğv et</button>`)).join('') || '<div class="empty">Təklif yoxdur</div>';
+    if (friendsTab === 'ign') html = ign.map((k) => row(k, `<button class="btn ghost sm" data-act="unignore" data-uid="${k}">Çıxar</button>`)).join('') || '<div class="empty">İqnor siyahısı boşdur</div>';
+    document.getElementById('flist').innerHTML = html;
+  };
+  const need = async (ids) => { for (const id of ids) if (!users[id]) { const s = await get(ref(db, 'users/' + id)); users[id] = s.val() || { nick: '?' }; } draw(); };
+  friendsCtl = { tab: (v) => { friendsTab = v; draw(); } };
+  pageSubs.push(() => { friendsCtl = null; });
+  watch(ref(db, 'friends/' + me.uid), (s) => { fr = s.val() || {}; draw(); need(Object.keys(fr)); });
+  watch(ref(db, 'ignore/' + me.uid), (s) => { ig = s.val() || {}; draw(); need(Object.keys(ig)); });
+  watch(ref(db, 'online'), (s) => { onl = s.val() || {}; draw(); });
+}
+let friendsCtl = null;
+
+/* ---------- Qələbə mükafatı (bal) ---------- */
+async function claimWin(prize, extra = {}) {
+  try {
+    await update(ref(db), { [`users/${me.uid}/bal`]: (me.bal || 0) + prize, [`users/${me.uid}/lastWin`]: serverTimestamp(), [`users/${me.uid}/wins`]: (me.wins || 0) + 1, ...extra });
+    toast(`Qələbə! +${prize} bal`);
+    return true;
+  } catch (e) { toast('Qalib oldun! (Mükafat 1 dəqiqədə bir dəfə verilir)'); return false; }
+}
+
+/* ---------- Oyunlar ---------- */
+function games() {
+  setWhere('Oyunlar');
+  $app.innerHTML = top('') + strip('Oyunlar') + `<div class="page">
+    <a href="#quiz" class="card pad row" style="gap:14px;color:var(--text)"><span style="font-size:34px">🧠</span><div class="grow"><b style="font-size:16px">Viktorina</b><div class="small muted">Sualı ilk düz cavablayan +20 bal qazanır</div></div><span class="muted">›</span></a>
+    <a href="#butulka" class="card pad row" style="gap:14px;color:var(--text)"><span style="font-size:34px">🍾</span><div class="grow"><b style="font-size:16px">Butulka</b><div class="small muted">Butulkanı fırlat, kimə düşsə sual ver, tapşırıq ver</div></div><span class="muted" id="bcount">›</span></a>
+    <div class="card" style="overflow:hidden"><div class="ttl">⚔️ Duel — Daş · Qayçı · Kağız <span>qalibə +30 bal</span></div>
+      <form class="row pad" data-form="duelnew"><label class="grow"><span class="hide">Rəqibin nicki</span><input class="inp" name="n" placeholder="Rəqibin nicki…" autocomplete="off"></label><button class="btn gold">Dəvət et</button></form>
+      <div id="dlist"><div class="empty">Yüklənir…</div></div></div>
+  </div>`;
+  watch(ref(db, 'butulka/players'), (s) => { const el = document.getElementById('bcount'); if (el) el.textContent = s.size ? s.size + ' nəfər ›' : '›'; });
+  watch(query(ref(db, 'duelIdx/' + me.uid), limitToLast(20)), async (s) => {
+    const ids = []; s.forEach((c) => { ids.push(c.key); }); ids.reverse();
+    const infos = await Promise.all(ids.map((id) => get(ref(db, `duels/${id}/info`)).then((x) => ({ id, ...(x.val() || {}) })).catch(() => ({ id }))));
+    const el = document.getElementById('dlist'); if (!el) return;
+    el.innerHTML = infos.filter((d) => d.a).map((d) => {
+      const opp = d.a === me.uid ? d.bNick : d.aNick;
+      const st = d.status === 'pending' ? (d.b === me.uid ? '<b style="color:var(--gold-t)">səni dəvət edir</b>' : 'cavab gözlənilir')
+        : d.status === 'declined' ? 'rədd edildi' : d.winner ? (d.winner === me.uid ? '<b style="color:var(--green)">qazandın</b>' : '<span style="color:var(--red)">uduzdun</span>') : '<b style="color:var(--gold-t)">davam edir</b>';
+      return `<a class="person" href="#duel/${d.id}" style="color:var(--text)"><span style="font-size:22px">⚔️</span><div class="grow"><b>${esc(opp)}</b><div class="small muted">${st} · ${tm(d.ts)}</div></div><span class="muted">›</span></a>`;
+    }).join('') || '<div class="empty">Hələ duel yoxdur</div>';
+  });
+}
+async function duelInvite(uid, nick) {
+  if (uid === me.uid) return toast('Özünlə duel olmaz');
+  const id = push(ref(db, 'duels')).key;
+  try {
+    await update(ref(db), {
+      [`duels/${id}/info`]: { a: me.uid, aNick: me.nick, b: uid, bNick: nick, status: 'pending', round: 1, ts: serverTimestamp() },
+      [`duelIdx/${me.uid}/${id}`]: true, [`duelIdx/${uid}/${id}`]: true,
+    });
+    const cid = [me.uid, uid].sort().join('_');
+    push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: '⚔️ Səni duelə dəvət etdim! Oyunlar bölməsinə bax.', ts: serverTimestamp() }).catch(() => {});
+    update(ref(db), { [`inbox/${uid}/${me.uid}/nick`]: me.nick, [`inbox/${uid}/${me.uid}/last`]: '⚔️ Duel dəvəti', [`inbox/${uid}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${uid}/${me.uid}/unread`]: increment(1) }).catch(() => {});
+    location.hash = '#duel/' + id;
+  } catch (e) { toast(/permission|İcazə/i.test(errText(e)) ? 'Dəvət göndərilmədi (bu istifadəçi səni iqnor edib ola bilər)' : errText(e)); }
+}
+const MOVES = { r: ['✊', 'Daş'], p: ['✋', 'Kağız'], s: ['✌️', 'Qayçı'] };
+const beats = (x, y) => (x === 'r' && y === 's') || (x === 's' && y === 'p') || (x === 'p' && y === 'r');
+function duel(id) {
+  setWhere('Oyunlar');
+  let info = null, mine = null, theirs = null, poll = null;
+  $app.innerHTML = top('') + strip('⚔️ Duel') + '<div class="page" id="dw"><div class="empty">Yüklənir…</div></div>';
+  const draw = () => {
+    const el = document.getElementById('dw'); if (!el || !info) return;
+    const amA = info.a === me.uid, opp = amA ? info.bNick : info.aNick, oppUid = amA ? info.b : info.a;
+    let body = '';
+    if (info.status === 'pending') body = info.b === me.uid
+      ? `<div class="empty"><b>${esc(info.aNick)}</b> səni duelə çağırır</div><div class="grid2"><button class="btn gold" data-act="dacc">Qəbul et</button><button class="btn ghost" data-act="ddec">Rədd et</button></div>`
+      : `<div class="empty">${esc(opp)} dəvəti qəbul etməsini gözləyirik…</div>`;
+    else if (info.status === 'declined') body = '<div class="empty">Dəvət rədd edildi</div>';
+    else if (info.winner) body = `<div class="card pad" style="text-align:center;font-size:18px">${info.winner === me.uid ? '🏆 <b style="color:var(--green)">Sən qazandın!</b>' : `😔 <b>${esc(opp)}</b> qazandı`}</div>
+      <div class="grid2"><button class="btn gold" data-act="duelinv" data-uid="${oppUid}" data-nick="${esc(opp)}">Revanş</button><a class="btn ghost" href="#games">Oyunlar</a></div>`;
+    else if (!mine) body = `<div class="small muted" style="text-align:center">Raund ${info.round}: seçimini et (rəqib görmür)</div>
+      <div class="row" style="justify-content:center;gap:12px">${Object.entries(MOVES).map(([k, [ic, l]]) => `<button class="btn ghost" data-act="dmove" data-m="${k}" style="height:96px;width:96px;flex-direction:column;font-size:36px">${ic}<span style="font-size:13px">${l}</span></button>`).join('')}</div>`;
+    else if (!theirs) body = `<div class="empty">Sən ${MOVES[mine][0]} seçdin. ${esc(opp)} seçim edir…</div>`;
+    else {
+      const res = mine === theirs ? 'draw' : beats(mine, theirs) ? 'win' : 'lose';
+      body = `<div class="row" style="justify-content:center;gap:28px;font-size:56px"><span>${MOVES[mine][0]}</span><span style="font-size:20px;color:var(--muted)">vs</span><span>${MOVES[theirs][0]}</span></div>
+        <div class="empty" style="font-size:16px">${res === 'draw' ? 'Bərabərə! Yeni raund başlayır…' : res === 'win' ? '<b style="color:var(--green)">Bu raundu qazandın!</b>' : `<b style="color:var(--red)">${esc(opp)} qazandı</b>`}</div>`;
+    }
+    el.innerHTML = `<div class="card pad row" style="justify-content:space-around;text-align:center">
+      <div>${avatar({ nick: info.aNick })}<div class="small" style="margin-top:4px">${esc(info.aNick)}</div></div><b style="font-size:22px;color:var(--gold)">VS</b>
+      <div>${avatar({ nick: info.bNick })}<div class="small" style="margin-top:4px">${esc(info.bNick)}</div></div></div>${body}`;
+  };
+  const checkResult = async () => {
+    if (!info || info.winner || !mine || !theirs) return;
+    if (mine === theirs) {
+      const r = info.round;
+      setTimeout(() => runTransaction(ref(db, `duels/${id}/info/round`), (v) => (v === r ? r + 1 : undefined)).catch(() => {}), 2000);
+      return;
+    }
+    const oppUid = info.a === me.uid ? info.b : info.a;
+    const winner = beats(mine, theirs) ? me.uid : oppUid;
+    const tx = await runTransaction(ref(db, `duels/${id}/info/winner`), (v) => (v ? undefined : winner)).catch(() => null);
+    if (winner === me.uid && (tx?.committed || info.winner === me.uid)) claimWin(30);
+  };
+  const startPoll = () => {
+    clearInterval(poll);
+    poll = setInterval(async () => {
+      if (!info || !mine || theirs) return;
+      const oppUid = info.a === me.uid ? info.b : info.a;
+      try { const s = await get(ref(db, `duels/${id}/moves/${info.round}/${oppUid}`)); if (s.exists()) { theirs = s.val(); draw(); checkResult(); } } catch (e) {}
+    }, 1500);
+  };
+  pageSubs.push(() => clearInterval(poll));
+  duelCtl = {
+    accept: () => update(ref(db, `duels/${id}/info`), { status: 'active' }),
+    decline: () => update(ref(db, `duels/${id}/info`), { status: 'declined' }),
+    move: async (m) => { try { await set(ref(db, `duels/${id}/moves/${info.round}/${me.uid}`), m); mine = m; draw(); startPoll(); } catch (e) { toast(errText(e)); } },
+  };
+  pageSubs.push(() => { duelCtl = null; });
+  let lastRound = null;
+  watch(ref(db, `duels/${id}/info`), async (s) => {
+    info = s.val(); if (!info) { $app.querySelector('#dw').innerHTML = '<div class="empty">Duel tapılmadı</div>'; return; }
+    if (info.round !== lastRound) { lastRound = info.round; mine = null; theirs = null;
+      try { const ms = await get(ref(db, `duels/${id}/moves/${info.round}/${me.uid}`)); if (ms.exists()) { mine = ms.val(); startPoll(); } } catch (e) {} }
+    draw();
+  });
+}
+let duelCtl = null;
+
+/* ---------- Butulka ---------- */
+const TASKS = ['sual ver 🤔', 'tapşırıq ver 😄', 'kompliment de 🌹', 'bir mahnı tövsiyə et 🎵', 'hədiyyə at 🎁', 'özün haqqında bir sirr soruş 🤫'];
+function butulka() {
+  setWhere('Butulka');
+  const pRef = ref(db, 'butulka/players/' + me.uid);
+  onDisconnect(pRef).remove(); set(pRef, { nick: me.nick, sex: me.sex || 'K', ts: serverTimestamp() });
+  pageSubs.push(() => { remove(pRef).catch(() => {}); onDisconnect(pRef).cancel(); });
+  $app.innerHTML = top('') + strip('🍾 Butulka', '<span id="bpc">0</span> nəfər') + `<div class="page">
+    <div class="card" style="position:relative;aspect-ratio:1/1;overflow:hidden;background:radial-gradient(circle,#1d2a22 0%,#121a16 70%)" id="btable">
+      <div id="bseats"></div>
+      <div id="bottle" style="position:absolute;left:50%;top:50%;width:40px;height:150px;margin:-75px 0 0 -20px;transition:transform 3.2s cubic-bezier(.17,.67,.2,1);font-size:0">
+        <svg viewBox="0 0 40 150" width="40" height="150" aria-hidden="true"><rect x="15" y="0" width="10" height="40" rx="4" fill="#3f7d4f"/><path d="M15 38c-12 14-13 24-13 40v62c0 6 4 10 10 10h16c6 0 10-4 10-10V78c0-16-1-26-13-40z" fill="#2f6b40"/><rect x="6" y="80" width="28" height="30" rx="3" fill="#d9b25f"/><rect x="15" y="0" width="10" height="6" rx="2" fill="#d9b25f"/></svg></div>
+    </div>
+    <div class="card pad" id="bres" style="text-align:center;min-height:52px">Masaya xoş gəldin! Ən azı 2 nəfər olanda butulkanı fırlat.</div>
+    <button class="btn gold full" data-act="bspin" id="bspin">Butulkanı fırlat</button>
+    <div class="card"><div class="ttl">Masa chat-ı</div><div class="rchat" id="bch" style="max-height:220px"></div>
+      <form class="row" data-form="bchat" style="padding:10px;border-top:1px solid var(--line)"><label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" maxlength="300" placeholder="Mesaj yaz…" autocomplete="off"></label><button class="btn gold" data-keep>Göndər</button></form></div>
+  </div>`;
+  let players = [], last = null, angle = 0, shownTs = 0;
+  const order = () => players.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0) || a.uid.localeCompare(b.uid));
+  const drawSeats = () => {
+    const ps = order(), n = ps.length;
+    document.getElementById('bpc').textContent = n;
+    document.getElementById('bseats').innerHTML = ps.map((p, i) => {
+      const a = (i / Math.max(n, 1)) * 2 * Math.PI - Math.PI / 2, x = 50 + 40 * Math.cos(a), y = 50 + 40 * Math.sin(a);
+      return `<div style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);text-align:center;width:72px">${avatar({ nick: p.nick }, p.uid === me.uid ? 'goldr' : '')}<div class="small" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${p.sex === 'Q' ? 'var(--q)' : 'var(--k)'}">${esc(p.nick)}</div></div>`;
+    }).join('');
+    const btn = document.getElementById('bspin'); if (btn) btn.disabled = n < 2 || (last && nowMs() - last.ts < 6000);
+  };
+  const showSpin = () => {
+    if (!last || last.ts === shownTs) return;
+    shownTs = last.ts;
+    const ps = order(), idx = ps.findIndex((p) => p.uid === last.to), n = ps.length;
+    const target = idx >= 0 ? (idx / n) * 360 : Math.random() * 360; // 0° = yuxarı
+    angle = angle - (angle % 360) + 360 * 4 + target;
+    const fresh = nowMs() - last.ts < 4000;
+    const b = document.getElementById('bottle'); if (!b) return;
+    if (!fresh) { b.style.transition = 'none'; }
+    b.style.transform = `rotate(${angle}deg)`;
+    if (!fresh) requestAnimationFrame(() => { b.style.transition = ''; });
+    const res = document.getElementById('bres');
+    if (fresh) res.textContent = `${last.byNick} butulkanı fırlatdı…`;
+    setTimeout(() => { if (document.getElementById('bres')) document.getElementById('bres').innerHTML = `🍾 <b>${esc(last.toNick)}</b>, sənə düşdü!<br><span class="muted">${esc(last.byNick)} sənə ${esc(last.task)}</span>`; drawSeats(); }, fresh ? 3300 : 0);
+  };
+  watch(ref(db, 'butulka/players'), (s) => { players = []; s.forEach((c) => { players.push({ uid: c.key, ...c.val() }); }); drawSeats(); });
+  watch(ref(db, 'butulka/last'), (s) => { last = s.val(); drawSeats(); showSpin(); });
+  watch(query(ref(db, 'butulka/chat'), limitToLast(40)), (s) => {
+    const el = document.getElementById('bch'); if (!el) return;
+    const arr = []; s.forEach((c) => { arr.push(c.val()); });
+    el.innerHTML = arr.map((m) => `<div><b style="color:${isHex(m.color) ? m.color : 'var(--gold-t)'}">${esc(m.nick)}:</b> ${esc(m.text)}</div>`).join('') || '<div class="muted">Hələ mesaj yoxdur</div>';
+    el.scrollTop = el.scrollHeight;
+  });
+  const t = setInterval(drawSeats, 2000); pageSubs.push(() => clearInterval(t));
+  butulkaCtl = {
+    spin: async () => {
+      const others = players.filter((p) => p.uid !== me.uid);
+      if (!others.length) return toast('Masada başqa adam yoxdur');
+      const to = others[Math.floor(Math.random() * others.length)];
+      const tx = await runTransaction(ref(db, 'butulka/last'), (cur) => {
+        if (cur && nowMs() - cur.ts < 6000) return; // başqası artıq fırladır
+        return { by: me.uid, byNick: me.nick, to: to.uid, toNick: to.nick, task: TASKS[Math.floor(Math.random() * TASKS.length)], ts: nowMs() };
+      }).catch(() => null);
+      if (!tx?.committed) toast('Bir az gözlə, butulka hələ fırlanır');
+    },
+  };
+  pageSubs.push(() => { butulkaCtl = null; });
+}
+let butulkaCtl = null;
+
+/* ---------- Viktorina ---------- */
+const fold = (s) => String(s || '').toLocaleLowerCase('az').replace(/i̇/g, 'i').replace(/[əä]/g, 'e').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ğ/g, 'g').replace(/ş/g, 's').replace(/ç/g, 'c')
+  .replace(/[^a-z0-9а-яё ]/gi, ' ').replace(/\s+/g, ' ').trim();
+async function ansHash(s) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('cayxana:' + fold(s)));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+}
+const DEFAULT_QUIZ = [
+  ['Azərbaycanın paytaxtı hansı şəhərdir?', 'Bakı'], ['“Arşın mal alan” operettasının müəllifi kimdir?', 'Üzeyir Hacıbəyov / Üzeyir Hacıbəyli / Hacıbəyov / Hacıbəyli / Üzeyir'],
+  ['Azərbaycanın milli valyutası necə adlanır?', 'manat'], ['Bir ildə neçə ay var?', '12 / on iki'], ['Günəş sistemində ən böyük planet hansıdır?', 'Yupiter'],
+  ['Suyun kimyəvi formulu nədir?', 'H2O'], ['Azərbaycan bayrağında neçə rəng var?', '3 / üç'], ['Novruz bayramı hansı ayda qeyd olunur?', 'mart'],
+  ['Dünyanın ən hündür dağı hansıdır?', 'Everest / Comolunqma / Cumolunqma'], ['Azərbaycanın ən hündür zirvəsi hansıdır?', 'Bazardüzü'],
+  ['Bir saatda neçə dəqiqə var?', '60 / altmış'], ['“Xəmsə”nin müəllifi kimdir?', 'Nizami / Nizami Gəncəvi'], ['Füzulinin məşhur poeması: “Leyli və …”?', 'Məcnun'],
+  ['Qırmızı və sarı rəng qarışanda hansı rəng alınır?', 'narıncı'], ['Böyük insanın neçə dişi olur?', '32 / otuz iki'], ['Bir həftədə neçə gün var?', '7 / yeddi'],
+  ['Yerin təbii peyki nədir?', 'Ay'], ['Hansı heyvana “səhra gəmisi” deyilir?', 'dəvə'], ['Azərbaycan Xalq Cümhuriyyəti hansı ildə qurulub?', '1918'],
+  ['Futbol komandasında meydanda neçə oyunçu olur?', '11 / on bir'], ['Şahmat taxtasında neçə xana var?', '64 / altmış dörd'], ['Dünyanın ən böyük okeanı hansıdır?', 'Sakit okean / Sakit'],
+  ['Fransanın paytaxtı hansı şəhərdir?', 'Paris'], ['Türkiyənin paytaxtı hansı şəhərdir?', 'Ankara'], ['Gürcüstanın paytaxtı hansı şəhərdir?', 'Tbilisi'],
+  ['Göy qurşağında neçə rəng var?', '7 / yeddi'], ['Mingəçevir su anbarı hansı çayın üzərindədir?', 'Kür'], ['Qız qalası hansı şəhərdədir?', 'Bakı'],
+  ['Xan sarayı ilə məşhur olan Azərbaycan şəhəri hansıdır?', 'Şəki'], ['Üçbucağın daxili bucaqlarının cəmi neçə dərəcədir?', '180'], ['7 vurulsun 8 neçə edir?', '56 / əlli altı'],
+  ['Azərbaycan himninin musiqisini kim bəstələyib?', 'Üzeyir Hacıbəyov / Üzeyir Hacıbəyli / Hacıbəyov / Hacıbəyli / Üzeyir'], ['İspaniyanın paytaxtı hansı şəhərdir?', 'Madrid'],
+  ['Ən sürətli quru heyvanı hansıdır?', 'gepard'], ['Bir sutkada neçə saat var?', '24 / iyirmi dörd'], ['Pandanın vətəni hansı ölkədir?', 'Çin'],
+];
+async function buildQuestion(q, answers) {
+  const alts = String(answers).split('/').map((x) => x.trim()).filter(Boolean);
+  const h = await Promise.all(alts.map(ansHash));
+  return { q: String(q).trim().slice(0, 200), h, n: [...alts[0]].length };
+}
+function quiz() {
+  setWhere('Viktorina');
+  $app.innerHTML = top('') + strip('🧠 Viktorina', 'düz cavab +20 bal') + `<div class="page">
+    <div class="card pad" style="text-align:center;display:flex;flex-direction:column;gap:10px" id="qbox"><div class="empty">Yüklənir…</div></div>
+    <div class="card"><div class="ttl">Cavablar</div><div class="rchat" id="qch" style="max-height:260px"></div>
+      <form class="row" data-form="qans" style="padding:10px;border-top:1px solid var(--line)"><label class="grow"><span class="hide">Cavab</span><input class="inp" name="t" maxlength="100" placeholder="Cavabını yaz…" autocomplete="off"></label><button class="btn gold" data-keep>Göndər</button></form></div>
+  </div>`;
+  let qs = [], cur = null;
+  const advance = async () => {
+    if (!qs.length) return;
+    await runTransaction(ref(db, 'quiz/current'), (c) => {
+      const t = nowMs();
+      if (c && !(c.win && t - c.win.ts > 5000) && t - c.ts < 60000) return; // hələ vaxt var
+      let i = Math.floor(Math.random() * qs.length); if (c && qs.length > 1 && i === c.i) i = (i + 1) % qs.length;
+      return { i, q: qs[i].q, h: qs[i].h, n: qs[i].n, ts: t, win: null };
+    }).catch(() => {});
+  };
+  const draw = () => {
+    const el = document.getElementById('qbox'); if (!el) return;
+    if (!qs.length) { el.innerHTML = '<div class="empty">Hələ sual yoxdur. Admin sual əlavə etməlidir.</div>'; return; }
+    if (!cur) { el.innerHTML = '<div class="empty">Sual hazırlanır…</div>'; return; }
+    const left = Math.max(0, Math.ceil((60000 - (nowMs() - cur.ts)) / 1000));
+    el.innerHTML = `<div class="small muted">Sual · ${cur.win ? 'cavablandı' : left + ' san qalıb'}</div>
+      <div style="font-size:19px;font-weight:700;line-height:1.4">${esc(cur.q)}</div>
+      <div class="small muted" style="letter-spacing:3px">${'_ '.repeat(Math.min(cur.n || 0, 30))}</div>
+      ${cur.win ? `<div style="color:var(--green);font-weight:700">🏆 ${esc(cur.win.nick)} düz cavab verdi: “${esc(cur.win.ans)}”</div>` : ''}`;
+  };
+  get(ref(db, 'quiz/questions')).then((s) => { qs = []; s.forEach((c) => { const v = c.val(); if (v?.q && v?.h) qs.push(v); }); draw(); if (!cur || nowMs() - cur.ts > 60000) advance(); }).catch(() => draw());
+  watch(ref(db, 'quiz/current'), (s) => { cur = s.val(); draw(); });
+  watch(query(ref(db, 'quiz/chat'), limitToLast(40)), (s) => {
+    const el = document.getElementById('qch'); if (!el) return;
+    const arr = []; s.forEach((c) => { arr.push(c.val()); });
+    el.innerHTML = arr.map((m) => `<div><b style="color:${m.ok ? 'var(--green)' : 'var(--gold-t)'}">${esc(m.nick)}:</b> ${esc(m.text)}${m.ok ? ' ✅' : ''}</div>`).join('') || '<div class="muted">Hələ cavab yoxdur</div>';
+    el.scrollTop = el.scrollHeight;
+  });
+  const t = setInterval(() => { draw(); if (cur && ((cur.win && nowMs() - cur.win.ts > 5000) || nowMs() - cur.ts > 60000)) advance(); }, 1000);
+  pageSubs.push(() => clearInterval(t));
+  quizCtl = {
+    answer: async (f) => {
+      const text = clean(f.t.value); if (!text) return; f.t.value = ''; f.t.focus();
+      const c = cur; let ok = false;
+      const hs = c && (Array.isArray(c.h) ? c.h : Object.values(c.h || {}));
+      if (c && !c.win && hs.length) { const h = await ansHash(text); ok = hs.includes(h); }
+      if (ok) {
+        const tx = await runTransaction(ref(db, 'quiz/current/win'), (w) => (w ? undefined : { uid: me.uid, nick: me.nick, ans: text, ts: nowMs() })).catch(() => null);
+        ok = !!tx?.committed;
+        if (ok) claimWin(20);
+      }
+      push(ref(db, 'quiz/chat'), { uid: me.uid, nick: me.nick, text, ok, ts: serverTimestamp() }).catch((e) => toast(errText(e)));
+    },
+  };
+  pageSubs.push(() => { quizCtl = null; });
+}
+let quizCtl = null;
 
 /* ---------- Top 10 & axtarış ---------- */
 async function topPage() {
   setWhere('Top 10');
   $app.innerHTML = top('') + strip('Top 10', 'ən çox bal') + '<div class="page"><div class="card" id="tl" style="overflow:hidden"><div class="empty">Yüklənir…</div></div></div>';
   const s = await get(query(ref(db, 'users'), orderByChild('bal'), limitToLast(10)));
-  const arr = []; s.forEach((c) => arr.push({ uid: c.key, ...c.val() })); arr.reverse();
+  const arr = []; s.forEach((c) => { arr.push({ uid: c.key, ...c.val() }); }); arr.reverse();
   document.getElementById('tl').innerHTML = arr.map((u, i) => `<div class="person"><b style="width:22px;color:var(--gold)">${i + 1}</b>${avatar(u)}<div class="grow">${nickHtml(u, u.uid)}</div><b>${fmtBal(u.bal)}</b></div>`).join('') || '<div class="empty">Boşdur</div>';
 }
 function search() {
@@ -541,13 +899,13 @@ async function room(rid) {
   });
   watch(ref(db, `rooms/${rid}/now`), (s) => { now = s.val(); drawNow(); sync(); });
   watch(query(ref(db, `rooms/${rid}/queue`), orderByChild('ts')), (s) => {
-    queue = []; s.forEach((c) => queue.push({ key: c.key, ...c.val() }));
+    queue = []; s.forEach((c) => { queue.push({ key: c.key, ...c.val() }); });
     document.getElementById('qc').textContent = queue.length;
     document.getElementById('ql').innerHTML = queue.length ? queue.map((q, i) => `<div class="vrow" style="font-size:14px;gap:10px"><b style="width:18px;color:var(--v-dim)">${i + 1}</b><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(q.title)}</span><span class="small" style="color:var(--v-dim)">${esc(q.by)}</span></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Növbə boşdur</div>';
   });
   watch(query(ref(db, `roomchat/${rid}`), limitToLast(60)), (s) => {
     const el = document.getElementById('rch'); if (!el) return;
-    const arr = []; s.forEach((c) => arr.push(c.val()));
+    const arr = []; s.forEach((c) => { arr.push(c.val()); });
     el.innerHTML = arr.length ? arr.map((m) => `<div><b style="color:${m.color && isHex(m.color) ? m.color : '#c4b2ff'}">${esc(m.nick)}:</b> ${esc(m.text)}</div>`).join('') : '<div style="color:var(--v-dim)">Hələ mesaj yoxdur</div>';
     el.scrollTop = el.scrollHeight;
   });
@@ -698,6 +1056,13 @@ function admin() {
     <form class="card pad" data-form="announce" style="display:flex;flex-direction:column;gap:8px"><b>Elan (Dəhlizdə görünür)</b>
       <label><span class="hide">Elan</span><textarea class="inp" name="a" maxlength="300">${esc(settings.announce || '')}</textarea></label>
       <div class="grid2"><button class="btn gold">Göstər</button><button type="button" class="btn ghost" data-act="clearann">Sil</button></div></form>
+    <div class="card" style="overflow:hidden"><div class="ttl">🧠 Viktorina sualları <span id="aqc">…</span></div>
+      <form class="pad" data-form="qadd" style="display:flex;flex-direction:column;gap:8px">
+        <div class="small muted">Hər sətirdə: <b>Sual | Cavab</b>. Bir neçə düz cavab varsa “/” ilə ayır: <i>Bakı | Bakı / Baku</i></div>
+        <label><span class="hide">Suallar</span><textarea class="inp" name="q" style="height:110px" placeholder="Azərbaycanın paytaxtı? | Bakı"></textarea></label>
+        <button class="btn gold">Sualları əlavə et</button>
+        <div class="grid2"><button type="button" class="btn ghost" data-act="qseed">Hazır 36 sual yaz</button><button type="button" class="btn red" data-act="qclear">Hamısını sil</button></div></form></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">🎁 Hədiyyə qiymətləri <span>bal ilə</span></div><form data-form="gifts" id="agf"></form></div>
     <form class="card pad" data-form="ytkey" style="display:flex;flex-direction:column;gap:8px"><b>YouTube API açarı</b>
       <div class="small muted">Meyxanada mahnı axtarışı üçün. Açarı dəyişəndə saytı yeniləmək lazım deyil.</div>
       <label><span class="hide">YouTube açarı</span><input class="inp" name="k" placeholder="AIza…" value="${esc(settings.ytKey || '')}" autocomplete="off"></label>
@@ -713,7 +1078,11 @@ function admin() {
       <label><span class="hide">${ITEMS[k][0]} AZN</span><input class="inp" name="${k}_azn" type="number" min="0" step="0.01" value="${shop[k]?.azn != null ? azn(shop[k].azn) : ''}" placeholder="AZN" style="width:72px;height:36px"></label></div>`).join('') +
       '<div class="pad"><button class="btn gold" style="width:100%">Qiymətləri yadda saxla</button></div>';
   };
-  live.any = drawSet; drawSet();
+  const drawGifts = () => { const el = document.getElementById('agf'); if (!el) return;
+    const keys = Object.keys(giftcat);
+    el.innerHTML = keys.length ? keys.map((k) => `<div class="person"><span style="font-size:24px">${esc(giftcat[k].icon)}</span><span class="grow">${esc(giftcat[k].name)}</span><label><span class="hide">${esc(giftcat[k].name)} qiyməti</span><input class="inp" name="g_${k}" type="number" min="1" value="${giftcat[k].bal}" style="width:100px;height:36px"></label></div>`).join('') + '<div class="pad"><button class="btn gold" style="width:100%">Qiymətləri yadda saxla</button></div>'
+      : '<div class="pad"><button type="button" class="btn gold" style="width:100%" data-act="gseed">Standart hədiyyələri yarat (gül, ürək, maşın…)</button></div>'; };
+  live.any = () => { drawSet(); drawGifts(); }; drawSet(); drawGifts(); adminQuizCount();
   const stats = { online: 0, users: '…', today: '…', rooms: 0, reports: 0, yt: 0 };
   const drawStats = () => { const el = document.getElementById('ast'); if (el) el.innerHTML = [['Online indi', stats.online], ['Qeydiyyatlı', stats.users], ['Bu gün qeydiyyat', stats.today], ['Meyxana otağı', stats.rooms], ['Yeni şikayət', stats.reports], ['Bu gün YouTube', stats.yt + ' / 100']].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join(''); };
   // bütün istifadəçilər siyahısı
@@ -736,7 +1105,7 @@ function admin() {
   };
   const loadUsers = async () => {
     const s = await get(ref(db, 'users'));
-    allUsers = []; s.forEach((c) => allUsers.push({ uid: c.key, ...c.val() }));
+    allUsers = []; s.forEach((c) => { allUsers.push({ uid: c.key, ...c.val() }); });
     allUsers.sort((a, b) => (b.created || 0) - (a.created || 0));
     const start = new Date(); start.setHours(0, 0, 0, 0);
     stats.users = allUsers.length; stats.today = allUsers.filter((u) => (u.created || 0) >= start.getTime()).length;
@@ -750,13 +1119,13 @@ function admin() {
   watch(ref(db, 'stats/yt/' + dayKey()), (s) => { stats.yt = s.val() || 0; drawStats(); });
   watch(ref(db, 'reports'), (s) => {
     stats.reports = s.size; drawStats(); document.getElementById('arc').textContent = s.size;
-    const arr = []; s.forEach((c) => arr.push({ id: c.key, ...c.val() })); arr.reverse();
+    const arr = []; s.forEach((c) => { arr.push({ id: c.key, ...c.val() }); }); arr.reverse();
     document.getElementById('ar').innerHTML = arr.length ? arr.map((r) => `<div class="person"><div class="grow small"><a href="#profile/${r.from}">${esc(r.fromNick)}</a> → <a href="#profile/${r.to}">${esc(r.toNick)}</a><div class="muted">${esc(r.why)} · ${tm(r.ts)}</div></div>
       <button class="btn gold sm" data-act="afindnick" data-n="${esc(r.toNick)}">Bax</button><button class="btn ghost sm" data-act="delrep" data-id="${r.id}">Sil</button></div>`).join('') : '<div class="empty">Şikayət yoxdur</div>';
   });
   watch(ref(db, 'rooms'), (s) => {
     stats.rooms = s.size; drawStats();
-    const arr = []; s.forEach((c) => arr.push({ id: c.key, ...c.val() }));
+    const arr = []; s.forEach((c) => { arr.push({ id: c.key, ...c.val() }); });
     document.getElementById('arm').innerHTML = arr.length ? arr.map((r) => `<div class="person"><div class="grow small"><b>${esc(r.name)}</b><div class="muted">${esc(r.ownerNick)} · ${Object.keys(r.members || {}).length} nəfər</div></div><a class="btn ghost sm" href="#room/${r.id}">Gir</a><button class="btn red sm" data-act="delroom" data-rid="${r.id}">Bağla</button></div>`).join('') : '<div class="empty">Otaq yoxdur</div>';
   });
   if (adminUser) drawAdminUser(adminUser.uid);
@@ -767,6 +1136,11 @@ async function adminFind(nick) {
   drawAdminUser(s.val());
 }
 let adminUsersCtl = null, adminUserOff = null;
+async function adminQuizCount() { const s = await get(ref(db, 'quiz/questions')).catch(() => null); const el = document.getElementById('aqc'); if (el) el.textContent = (s ? s.size : 0) + ' sual'; }
+async function adminQuizSeed() {
+  const upd = {}; for (const [q, a] of DEFAULT_QUIZ) upd['quiz/questions/' + push(ref(db, 'quiz/questions')).key] = await buildQuestion(q, a);
+  await update(ref(db), upd); toast(DEFAULT_QUIZ.length + ' sual yazıldı'); adminQuizCount();
+}
 function drawAdminUser(uid) {
   if (adminUserOff) { try { adminUserOff(); } catch (e) {} }
   document.getElementById('au')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -796,6 +1170,22 @@ document.addEventListener('click', async (e) => {
   else if (a === 'sex') { regSex = d.v; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); }
   else if (a === 'logout') logout();
   else if (a === 'install') installApp();
+  else if (a === 'fradd') friendAdd(d.uid, d.nick);
+  else if (a === 'frok') friendOk(d.uid);
+  else if (a === 'frdel') friendDel(d.uid);
+  else if (a === 'ignore') ignoreUser(d.uid, d.nick, true);
+  else if (a === 'unignore') ignoreUser(d.uid, d.nick, false);
+  else if (a === 'ftab') friendsCtl?.tab(d.v);
+  else if (a === 'giftpick') profileCtl?.toggleGifts();
+  else if (a === 'giftsend') sendGift(d.type, d.uid, d.nick);
+  else if (a === 'duelinv') duelInvite(d.uid, d.nick);
+  else if (a === 'dacc') duelCtl?.accept();
+  else if (a === 'ddec') duelCtl?.decline();
+  else if (a === 'dmove') duelCtl?.move(d.m);
+  else if (a === 'bspin') butulkaCtl?.spin();
+  else if (a === 'qseed') adminQuizSeed();
+  else if (a === 'qclear') { if (confirm('Bütün suallar silinsin?')) set(ref(db, 'quiz/questions'), null).then(() => toast('Silindi')); }
+  else if (a === 'gseed') set(ref(db, 'giftcat'), DEFAULT_GIFTS).then(() => toast('Standart hədiyyələr yazıldı'));
   else if (a === 'bonus') claimBonus();
   else if (a === 'otab') { onlineTab = d.v; online(); }
   else if (a === 'report') report(d.uid, d.nick);
@@ -848,6 +1238,20 @@ document.addEventListener('submit', async (e) => {
     if (s.exists()) location.hash = '#profile/' + s.val(); else document.getElementById('serr').textContent = 'Belə nick tapılmadı';
   }
   else if (k === 'afind') adminFind(f.n.value);
+  else if (k === 'duelnew') { const s = await get(ref(db, 'nicks/' + f.n.value.trim().toLowerCase())); if (!s.exists()) return toast('Belə nick yoxdur'); duelInvite(s.val(), f.n.value.trim()); }
+  else if (k === 'bchat') { const text = clean(f.t.value); if (!text) return; f.t.value = ''; f.t.focus(); push(ref(db, 'butulka/chat'), { uid: me.uid, nick: me.nick, color: isHex(me.perks?.color) ? me.perks.color : null, text, ts: serverTimestamp() }).catch((x) => toast(errText(x))); }
+  else if (k === 'qans') quizCtl?.answer(f);
+  else if (k === 'qadd') {
+    const lines = f.q.value.split('\n').map((l) => l.split('|')).filter((x) => x.length >= 2 && x[0].trim() && x[1].trim());
+    if (!lines.length) return toast('Format: Sual | Cavab (hər sətirdə bir sual)');
+    const upd = {}; for (const [q, ...ans] of lines) upd['quiz/questions/' + push(ref(db, 'quiz/questions')).key] = await buildQuestion(q, ans.join('|'));
+    await update(ref(db), upd); f.q.value = ''; toast(lines.length + ' sual əlavə olundu'); adminQuizCount();
+  }
+  else if (k === 'gifts') {
+    const upd = {};
+    for (const key of Object.keys(giftcat)) { const v = f['g_' + key]?.value; if (v !== undefined && v !== '') upd[`giftcat/${key}/bal`] = Math.max(1, Math.round(+v)); }
+    await update(ref(db), upd); toast('Hədiyyə qiymətləri yadda saxlandı');
+  }
   else if (k === 'ytkey') { await set(ref(db, 'settings/ytKey'), f.k.value.trim() || null); toast('Açar yadda saxlandı'); }
   else if (k === 'announce') { await set(ref(db, 'settings/announce'), f.a.value.trim() || null); toast('Elan yeniləndi'); }
   else if (k === 'prices') {
