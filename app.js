@@ -192,10 +192,18 @@ function startPresence() {
   const oRef = ref(db, 'online/' + me.uid);
   watch(ref(db, '.info/connected'), (s) => {
     if (s.val() !== true) return;
-    onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null }));
+    whereSent = where; onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null }));
   }, sessionSubs);
 }
-function setWhere(w) { where = w; if (me) set(ref(db, `online/${me.uid}/where`), w).catch(() => {}); }
+// "harada" yazısı hər səhifə keçidində bütün online adamlara getməsin deyə: dəyişəndə və ən çox 20 saniyədə bir yazılır
+let whereSent = null, whereTimer = null, whereLast = 0;
+function setWhere(w) {
+  where = w; if (!me || w === whereSent) return;
+  clearTimeout(whereTimer);
+  const go = () => { if (!me || where === whereSent) return; whereSent = where; whereLast = Date.now(); set(ref(db, `online/${me.uid}/where`), where).catch(() => {}); };
+  const wait = Math.max(1500, 20000 - (Date.now() - whereLast));
+  whereTimer = setTimeout(go, wait);
+}
 async function logout() { if (me) await remove(ref(db, 'online/' + me.uid)).catch(() => {}); signOut(auth); }
 
 /* ---------- router ---------- */
@@ -1288,7 +1296,7 @@ function meet() {
     },
   };
   pageSubs.push(() => { meetCtl = null; });
-  get(ref(db, 'users')).then((s) => { users = []; s.forEach((c) => { users.push({ uid: c.key, ...c.val() }); }); draw(); });
+  get(query(ref(db, 'users'), orderByChild('created'), limitToLast(300))).then((s) => { users = []; s.forEach((c) => { users.push({ uid: c.key, ...c.val() }); }); draw(); });
   get(ref(db, 'likes/' + me.uid)).then((s) => { mine = s.val() || {}; draw(); }).catch(() => {});
   watch(ref(db, 'matches/' + me.uid), (s) => { matches = s.val() || {}; draw(); });
   watch(ref(db, 'online'), (s) => { onl = s.val() || {}; });
@@ -1349,7 +1357,7 @@ async function chat(other) {
   watch(ref(db, `dm/${cid}/seen/${other}`), (s) => { seenOther = s.val() || 0; draw(); });
   const t = setInterval(status, 1500); pageSubs.push(() => clearInterval(t));
   let seenT = 0;
-  watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(100)), (s) => {
+  watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(50)), (s) => {
     list = []; s.forEach((c) => { list.push({ id: c.key, ...c.val() }); });
     draw();
     update(ref(db, `inbox/${me.uid}/${other}`), { unread: 0 }).catch(() => {});
