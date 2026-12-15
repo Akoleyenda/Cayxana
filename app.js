@@ -460,7 +460,7 @@ async function claimWin(prize, extra = {}, kind = null) {
 }
 
 /* ---------- Oyunlar: Domino “Telefon” və Uzun nərd ---------- */
-const GT = { domino: { n: 'Domino “Telefon”', ic: '🁡' }, nard: { n: 'Uzun nərd', ic: '🎲' } };
+const GT = { domino: { n: 'Domino “Telefon”', ic: '🁡' }, nard: { n: 'Uzun nərd', ic: '🎲' }, bura: { n: 'Bura', ic: '🃏' } };
 let tNew = { type: 'domino', size: 2, target: 365 };
 let tableCtl = null;
 const gid = () => Math.random().toString(36).slice(2, 10);
@@ -486,7 +486,7 @@ function games() {
       const full = t.n >= t.size, playing = t.st && t.st.phase !== 'over';
       const names = seatsOf(t).filter(Boolean).map((x) => esc(x.nick)).join(', ');
       return `<a class="person" href="#table/${t.id}" style="color:var(--text)"><span style="font-size:28px">${GT[t.type]?.ic || '🎲'}</span>
-        <div class="grow"><b>${GT[t.type]?.n || ''}</b> <span class="small muted">${t.type === 'domino' ? t.size + ' nəfər · ' + t.target + '-ə qədər' : '2 nəfər'}</span>
+        <div class="grow"><b>${GT[t.type]?.n || ''}</b> <span class="small muted">${t.type === 'domino' ? t.size + ' nəfər · ' + t.target + '-ə qədər' : t.type === 'bura' ? t.size + ' nəfər · ' + t.target + ' raund' : '2 nəfər'}</span>
         <div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${names || '—'}</div></div>
         <span class="small" style="color:${playing ? 'var(--gold-t)' : full ? 'var(--dim)' : 'var(--green)'};font-weight:700">${playing ? 'oynanılır' : full ? 'dolu' : `${t.n}/${t.size} · Otur`}</span></a>`;
     }).join('') : '<div class="empty">Hələ masa yoxdur. İlk masanı sən aç!</div>';
@@ -495,14 +495,15 @@ function games() {
 function drawTOpts() {
   const el = document.getElementById('topt'); if (!el) return;
   const ch = (k, v, l) => `<button type="button" class="chip ${tNew[k] === v ? 'on' : ''}" data-act="tsel" data-k="${k}" data-v="${v}">${l}</button>`;
-  el.innerHTML = `<div class="row" style="gap:6px;flex-wrap:wrap">${ch('type', 'domino', '🁡 Domino')}${ch('type', 'nard', '🎲 Uzun nərd')}</div>
+  el.innerHTML = `<div class="row" style="gap:6px;flex-wrap:wrap">${ch('type', 'domino', '🁡 Domino')}${ch('type', 'nard', '🎲 Uzun nərd')}${ch('type', 'bura', '🃏 Bura')}</div>
     ${tNew.type === 'domino' ? `<div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted" style="width:70px">Oyunçu</span>${ch('size', 2, '2 nəfər')}${ch('size', 4, '4 nəfər (2-yə 2)')}</div>
-    <div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted" style="width:70px">Hesab</span>${ch('target', 101, '101')}${ch('target', 165, '165')}${ch('target', 365, '365')}</div>` : '<div class="small muted">2 nəfərlik, ağ və qara daşlar</div>'}`;
+    <div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted" style="width:70px">Hesab</span>${ch('target', 101, '101')}${ch('target', 165, '165')}${ch('target', 365, '365')}</div>` : tNew.type === 'bura' ? `<div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted" style="width:70px">Oyunçu</span>${ch('size', 2, '2')}${ch('size', 3, '3')}${ch('size', 4, '4 nəfər')}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><span class="small muted" style="width:70px">Qalib</span>${ch('target', 3, '3 raund')}${ch('target', 5, '5 raund')}${ch('target', 7, '7 raund')}</div>` : '<div class="small muted">2 nəfərlik, ağ və qara daşlar</div>'}`;
 }
 async function newTable() {
   const size = tNew.type === 'nard' ? 2 : tNew.size;
   try {
-    const r = await push(ref(db, 'tables'), { type: tNew.type, size, target: tNew.type === 'domino' ? tNew.target : 1, owner: me.uid, ownerNick: me.nick, created: serverTimestamp(), seats: { 0: { uid: me.uid, nick: me.nick } } });
+    const r = await push(ref(db, 'tables'), { type: tNew.type, size, target: tNew.type === 'nard' ? 1 : tNew.target, owner: me.uid, ownerNick: me.nick, created: serverTimestamp(), seats: { 0: { uid: me.uid, nick: me.nick } } });
     location.hash = '#table/' + r.key;
   } catch (e) { toast(errText(e)); }
 }
@@ -636,6 +637,49 @@ function nLegal(st, col) {
 }
 function nEndTurn(st, col) { st.turn = NOTHER[col]; st.phase = 'roll'; st.left = []; st.first[col] = 0; st.head = 0; st.hd = 1; }
 
+/* ---- Bura məntiqi ---- */
+const BR = ['6', '7', '8', '9', 'J', 'Q', 'K', 'T', 'A']; // T = 10, A-dan sonra ən böyük
+const BPTS = { A: 11, T: 10, K: 4, Q: 3, J: 2 };
+const BSUIT = { s: '♠', h: '♥', d: '♦', c: '♣' };
+const BRN = { T: '10', J: 'V', Q: 'D', K: 'K', A: 'T' }; // Azərbaycanca: Valet, Dama, Kral, Tuz
+const bPts = (c) => BPTS[c[0]] || 0;
+const bSum = (cs) => cs.reduce((a, c) => a + bPts(c), 0);
+const bBeats = (x, y, tr) => (x[1] === y[1] ? BR.indexOf(x[0]) > BR.indexOf(y[0]) : x[1] === tr);
+function bCovers(cards, target, tr) {
+  if (cards.length !== target.length) return false;
+  const perm = (a) => (a.length <= 1 ? [a] : a.flatMap((x, i) => perm([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));
+  return perm(cards).some((p) => p.every((c, i) => bBeats(c, target[i], tr)));
+}
+function bNorm(st) {
+  st.deck = toArr(st.deck); const h = st.hands || {}, tk = st.taken || {}; st.hands = {}; st.taken = {};
+  for (let i = 0; i < st.size; i++) { st.hands[i] = toArr(h[i]); st.taken[i] = toArr(tk[i]); }
+  st.wins = Array.from({ length: st.size }, (_, i) => (st.wins && st.wins[i]) || 0);
+  st.plays = toArr(st.plays).map((p) => ({ ...p, c: toArr(p.c) }));
+  return st;
+}
+function bDeal(size, target, wins, leader, round) {
+  const d = []; for (const s of 'shdc') for (const r of BR) d.push(r + s);
+  for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+  const hands = {}; for (let i = 0; i < size; i++) hands[i] = d.splice(0, 3);
+  const trumpCard = d[d.length - 1];
+  return { g: 'bura', id: gid(), size, target, phase: 'play', deck: d, trump: trumpCard[1], trumpCard, hands, taken: {}, wins: wins || Array(size).fill(0), plays: [], leader: leader ?? 0, best: null, turn: leader ?? 0, round: round || 1, msg: `Kozır: ${BSUIT[trumpCard[1]]}` };
+}
+function bEndRound(st, w, why) {
+  st.wins[w] += 1; st.rw = { w, why }; st.next = w;
+  st.phase = st.wins[w] >= st.target ? 'over' : 'roundEnd'; if (st.phase === 'over') st.winner = w;
+}
+function bResolve(st) {
+  const w = st.best; const all = st.plays.flatMap((p) => p.c);
+  st.taken[w] = st.taken[w].concat(all);
+  st.msg = `${st.nicks?.[w] || ''} aldı (+${bSum(all)})`;
+  st.plays = []; st.best = null; st.leader = w; st.turn = w;
+  for (let k = 0; k < st.size; k++) { const i = (w + k) % st.size; while (st.hands[i].length < 3 && st.deck.length) st.hands[i].push(st.deck.shift()); }
+  if (!st.hands[w].length) {
+    let b = 0; for (let i = 1; i < st.size; i++) if (bSum(st.taken[i]) > bSum(st.taken[b])) b = i;
+    bEndRound(st, b, 'ən çox xal');
+  }
+}
+
 /* ---- Domino daşı (SVG) ---- */
 const PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const dHalf = (n) => `<svg viewBox="0 0 30 30" aria-hidden="true">${PIPS[n].map((k) => `<circle cx="${7 + (k % 3) * 8}" cy="${7 + Math.floor(k / 3) * 8}" r="3.1"/>`).join('')}</svg>`;
@@ -646,7 +690,7 @@ async function table(tid) {
   let T = (await get(ref(db, 'tables/' + tid))).val();
   if (!T) { toast('Masa tapılmadı'); location.hash = '#games'; return; }
   setWhere('Oyunlar: ' + (GT[T.type]?.n || ''));
-  $app.innerHTML = top('') + strip(`${GT[T.type].ic} ${GT[T.type].n}`, T.type === 'domino' ? `${T.size} nəfər · ${T.target}` : '') + `<div class="page" style="gap:10px">
+  $app.innerHTML = top('') + strip(`${GT[T.type].ic} ${GT[T.type].n}`, T.type === 'domino' ? `${T.size} nəfər · ${T.target}` : T.type === 'bura' ? `${T.size} nəfər · ${T.target} raund` : '') + `<div class="page" style="gap:10px">
     <div class="card" id="tseats"></div>
     <div class="card pad" id="tboard" style="overflow-x:auto"></div>
     <div class="card pad" id="thand"></div>
@@ -676,6 +720,7 @@ async function table(tid) {
     const seatHtml = (s, i) => {
       const turn = running && st.turn === (T.type === 'nard' ? (i === 0 ? 'w' : 'b') : i);
       const extra = T.type === 'nard' ? (i === 0 ? '⚪ Ağ' : '⚫ Qara') + (st ? ` · çıxıb ${st.off?.[i === 0 ? 'w' : 'b'] || 0}/15` : '')
+        : T.type === 'bura' ? (st ? `${toArr(st.hands?.[i]).length} kart · 🏆 ${st.wins?.[i] || 0}` : '')
         : (st?.hands ? `${toArr(st.hands[i]).length} daş` : (T.size === 4 ? (i % 2 ? 'B komandası' : 'A komandası') : ''));
       return `<div class="row" style="gap:10px;padding:8px 14px;${turn ? 'background:#2a2414' : ''}">
         <span style="width:22px;text-align:center">${turn ? '👉' : i + 1}</span>
@@ -859,7 +904,87 @@ async function table(tid) {
     } catch (e) { toast(errText(e)); }
   }
 
-  const draw = () => { drawSeats(); if (T.type === 'domino') drawDomino(); else drawNard(); };
+  function bCard(c, cls = '', attrs = '') {
+    if (!c) return `<span class="pc back ${cls}" ${attrs}></span>`;
+    const red = c[1] === 'h' || c[1] === 'd';
+    return `<span class="pc ${red ? 'red' : ''} ${cls}" ${attrs} aria-label="${BRN[c[0]] || c[0]}${BSUIT[c[1]]}"><b>${BRN[c[0]] || c[0]}</b><i>${BSUIT[c[1]]}</i></span>`;
+  }
+  let bsel = [];
+  function drawBura() {
+    const bEl = document.getElementById('tboard'), hEl = document.getElementById('thand'); if (!bEl) return;
+    const st = T.st ? bNorm(JSON.parse(JSON.stringify(T.st))) : null, my = mySeat();
+    if (!st) { bEl.innerHTML = '<div class="empty">Oyun hələ başlamayıb</div>'; hEl.innerHTML = '<div class="small muted">Bura: hər kəsə 3 kart, kozır altdakı kartdır. Gələn kartları eyni sayda böyük kartla və ya kozırla vur. 31 xal yığan "Açıram" deyib qazanır. Əlində 3 kozır olsa — "Bura!"</div>'; return; }
+    const lead = st.plays[0];
+    bEl.innerHTML = `<div class="small muted" style="margin-bottom:8px">${esc(st.msg || '')}</div>
+      <div class="row" style="gap:14px;align-items:center">
+        <div class="bdeck"><div class="row" style="gap:4px">${st.deck.length > 1 ? bCard(null, 'sm') : ''}${st.deck.length ? bCard(st.trumpCard, 'sm trump') : ''}</div><div class="small muted" style="text-align:center">Kozır <b style="color:${'hd'.includes(st.trump) ? '#ff6b72' : '#fff'};font-size:15px">${BSUIT[st.trump]}</b> · ${st.deck.length}</div></div>
+        <div class="grow" style="display:flex;flex-direction:column;gap:8px">${st.plays.length ? st.plays.map((p) => `<div class="row" style="gap:6px"><span class="small" style="width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${st.best === p.s ? 'color:var(--gold-t);font-weight:700' : 'color:var(--dim)'}">${esc(nickAt(p.s))}</span>${p.c.map((c) => bCard(p.k === 'drop' ? null : c, 'sm')).join('')}${p.k === 'drop' ? '<span class="small muted">atdı</span>' : ''}</div>`).join('') : '<div class="small muted">Masa boşdur</div>'}</div>
+      </div>`;
+    if (st.phase !== 'play') {
+      const r = st.rw || {};
+      hEl.innerHTML = st.phase === 'over'
+        ? `<div style="text-align:center;font-size:20px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(nickAt(st.winner))}</div>`
+        : `<div style="text-align:center"><b>${esc(nickAt(r.w))}</b> raundu qazandı <span class="muted">(${esc(r.why || '')})</span></div>${my >= 0 ? '<button class="btn gold" style="width:100%;margin-top:10px" data-act="bnext">Növbəti raund ›</button>' : ''}`;
+      if (st.phase === 'over' && my === st.winner && rewarded !== st.id) { rewarded = st.id; claimWin(30, {}, 'bura'); }
+      return;
+    }
+    if (my < 0) { hEl.innerHTML = `<div class="small muted">Tamaşaçısan · Növbə: <b>${esc(nickAt(st.turn))}</b></div>`; return; }
+    const hand = st.hands[my], myTurn = st.turn === my, leading = myTurn && !st.plays.length;
+    bsel = bsel.filter((i) => i < hand.length);
+    const sc = bsel.map((i) => hand[i]);
+    const need = lead ? Math.min(lead.c.length, hand.length) : 0;
+    const bestCards = st.plays.find((p) => p.s === st.best)?.c || [];
+    const canLead = leading && sc.length >= 1 && sc.every((c) => c[1] === sc[0][1]);
+    const canBeat = myTurn && !leading && sc.length === need && need === lead.c.length && bCovers(sc, bestCards, st.trump);
+    const canDrop = myTurn && !leading && sc.length === need;
+    const pts = bSum(st.taken[my]), trumps = hand.filter((c) => c[1] === st.trump).length;
+    hEl.innerHTML = `<div class="row" style="margin-bottom:10px;gap:10px"><b class="grow" style="color:${myTurn ? 'var(--gold-t)' : 'var(--text)'}">${leading ? 'Sənin gedişin — kart seç' : myTurn ? `Vur: ${need} kart seç` : 'Növbə: ' + esc(nickAt(st.turn))}</b><span class="small muted">Xalın: <b style="color:var(--gold-t)">${pts}</b></span></div>
+      <div class="bhand">${hand.map((c, i) => bCard(c, `big ${bsel.includes(i) ? 'sel' : ''}`, `data-act="bpick" data-i="${i}" role="button" tabindex="0"`)).join('')}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
+        ${leading ? `<button class="btn gold" data-act="blead" ${canLead ? '' : 'disabled'}>Gəl${sc.length ? ` (${sc.length})` : ''}</button>` : ''}
+        ${myTurn && !leading ? `<button class="btn gold" data-act="bbeat" ${canBeat ? '' : 'disabled'}>Vur</button><button class="btn ghost" data-act="bdrop" ${canDrop ? '' : 'disabled'}>Atıram (üzü aşağı)</button>` : ''}
+        ${leading ? `<button class="btn gl" data-act="bopen">Açıram (31+)</button>` : ''}
+        ${leading && trumps === 3 ? '<button class="btn gold" data-act="bbura">🔥 Bura!</button>' : ''}
+      </div>
+      ${leading ? '<div class="small muted" style="margin-top:8px">Eyni rəngdən 1–3 kart seçib gələ bilərsən</div>' : ''}`;
+  }
+  async function bAct(kind) {
+    const my = mySeat(); if (my < 0) return;
+    const nicks = seatsOf(T).map((x) => x?.nick || '');
+    const pick = bsel.slice();
+    try {
+      await runTransaction(ref(db, `tables/${tid}/st`), (cur) => {
+        if (!cur) return; const st = bNorm(cur); st.nicks = nicks;
+        if (kind === 'next') { if (st.phase !== 'roundEnd') return; return bDeal(st.size, st.target, st.wins, st.next ?? 0, (st.round || 1) + 1); }
+        if (st.phase !== 'play' || st.turn !== my) return;
+        const hand = st.hands[my], cs = pick.map((i) => hand[i]).filter(Boolean);
+        const take = () => { st.hands[my] = hand.filter((_, i) => !pick.includes(i)); };
+        if (kind === 'lead') {
+          if (st.plays.length || !cs.length || !cs.every((c) => c[1] === cs[0][1])) return;
+          take(); st.plays = [{ s: my, c: cs, k: 'lead' }]; st.best = my; st.turn = (my + 1) % st.size; st.msg = `${me.nick} gəldi: ${cs.length} kart`;
+        } else if (kind === 'beat' || kind === 'drop') {
+          const need = Math.min(st.plays[0]?.c.length || 0, hand.length); if (!st.plays.length || cs.length !== need) return;
+          if (kind === 'beat') { const best = st.plays.find((p) => p.s === st.best).c; if (!bCovers(cs, best, st.trump)) return; st.best = my; st.msg = `${me.nick} vurdu`; }
+          else st.msg = `${me.nick} atdı`;
+          take(); st.plays.push({ s: my, c: cs, k: kind });
+          const nx = (my + 1) % st.size;
+          if (nx === st.leader) bResolve(st); else st.turn = nx;
+        } else if (kind === 'open') {
+          if (st.plays.length) return;
+          const p = bSum(st.taken[my]);
+          if (p >= 31) { st.msg = `${me.nick} açdı: ${p} xal ✅`; bEndRound(st, my, `${p} xal açdı`); }
+          else { let b = (my + 1) % st.size; for (let i = 0; i < st.size; i++) if (i !== my && bSum(st.taken[i]) > bSum(st.taken[b])) b = i; st.msg = `${me.nick} açdı, amma ${p} xal idi ❌`; bEndRound(st, b, `${me.nick} səhv açdı`); }
+        } else if (kind === 'bura') {
+          if (st.plays.length || hand.filter((c) => c[1] === st.trump).length !== 3) return;
+          st.msg = `${me.nick}: BURA! 🔥`; bEndRound(st, my, 'Bura — 3 kozır');
+        } else return;
+        delete st.nicks;
+        return st;
+      });
+    } catch (e) { toast(errText(e)); }
+    bsel = []; drawBura();
+  }
+  const draw = () => { drawSeats(); if (T.type === 'domino') drawDomino(); else if (T.type === 'bura') drawBura(); else drawNard(); };
   tableCtl = {
     music,
     sit: async (i) => {
@@ -871,7 +996,7 @@ async function table(tid) {
     },
     start: async () => {
       if (mySeat() < 0 || !seatsOf(T).every(Boolean)) return;
-      const st = T.type === 'domino' ? dDeal(T.size, T.target) : nNew();
+      const st = T.type === 'domino' ? dDeal(T.size, T.target) : T.type === 'bura' ? bDeal(T.size, T.target) : nNew();
       try { await runTransaction(ref(db, `tables/${tid}/st`), (cur) => (cur && cur.phase !== 'over' ? undefined : st)); } catch (e) { toast(errText(e)); }
     },
     next: async () => {
@@ -897,6 +1022,8 @@ async function table(tid) {
       location.hash = '#games';
     },
     del: async () => { if (!confirm('Masa bağlansın?')) return; try { await remove(ref(db, 'tables/' + tid)); remove(ref(db, 'tablechat/' + tid)).catch(() => {}); location.hash = '#games'; } catch (e) { toast(errText(e)); } },
+    bpick: (i) => { bsel = bsel.includes(i) ? bsel.filter((x) => x !== i) : [...bsel, i]; drawBura(); },
+    bact: (k) => bAct(k),
     tile: (i) => {
       if (T.type !== 'domino' || !T.st) return;
       const st = dNorm(JSON.parse(JSON.stringify(T.st))), my = mySeat(); if (st.turn !== my || st.phase !== 'play') return;
@@ -2063,7 +2190,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'vrdel') vroomCtl?.del();
   else if (a === 'tournext') { tourStep++; drawTour(); }
   else if (a === 'tourskip') { tourStep = TOUR.length; drawTour(); }
-  else if (a === 'tsel') { tNew[d.k] = d.k === 'type' ? d.v : +d.v; drawTOpts(); }
+  else if (a === 'tsel') { tNew[d.k] = d.k === 'type' ? d.v : +d.v; if (d.k === 'type') { tNew.size = 2; tNew.target = d.v === 'bura' ? 5 : 365; } drawTOpts(); }
   else if (a === 'tsit') tableCtl?.sit(+d.i);
   else if (a === 'tstart') tableCtl?.start();
   else if (a === 'tleave') tableCtl?.leave();
@@ -2073,6 +2200,13 @@ document.addEventListener('click', async (e) => {
   else if (a === 'ddraw') tableCtl?.draw();
   else if (a === 'dpass') tableCtl?.pass();
   else if (a === 'dnext') tableCtl?.next();
+  else if (a === 'bpick') tableCtl?.bpick(+d.i);
+  else if (a === 'blead') tableCtl?.bact('lead');
+  else if (a === 'bbeat') tableCtl?.bact('beat');
+  else if (a === 'bdrop') tableCtl?.bact('drop');
+  else if (a === 'bopen') { if (confirm('Açırsan? 31-dən az xalın olsa, raundu uduzarsan.')) tableCtl?.bact('open'); }
+  else if (a === 'bbura') tableCtl?.bact('bura');
+  else if (a === 'bnext') tableCtl?.bact('next');
   else if (a === 'npt') tableCtl?.npt(+d.r);
   else if (a === 'noff') tableCtl?.noff();
   else if (a === 'nroll') tableCtl?.roll();

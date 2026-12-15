@@ -308,7 +308,7 @@
       ],
       "$tid": {
         ".write": "auth != null && (data.exists() || newData.child('owner').val() === auth.uid)",
-        ".validate": "!newData.exists() || (newData.child('type').val() === 'domino' || newData.child('type').val() === 'nard')"
+        ".validate": "!newData.exists() || newData.child('type').val() === 'domino' || newData.child('type').val() === 'nard' || newData.child('type').val() === 'bura'"
       }
     },
     "tablechat": {
