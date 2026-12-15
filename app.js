@@ -33,12 +33,12 @@ const avColor = (s) => PAL[[...String(s || '?')].reduce((a, c) => a + c.charCode
 const nickColor = (u) => (u && isHex(u.perks?.color)) ? u.perks.color : (u?.sex === 'Q' ? 'var(--q)' : 'var(--k)');
 const RANKS = { vip: 'VIP', moder: 'Moder' };
 function nickHtml(u, uid, link = true) {
-  const name = `<span class="nick" style="color:${nickColor(u)}">${esc(u?.nick || '?')}</span>`;
-  const tags = (u?.perks?.gold ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
+  const name = `<span class="nick ${isVip(u) ? 'vipn' : ''}" style="color:${nickColor(u)}">${esc(u?.nick || '?')}</span>`;
+  const tags = (isVip(u) ? '<span class="tag vip">👑 VIP</span>' : '') + (u?.perks?.gold ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
   return (link && uid ? `<a href="#profile/${uid}">${name}</a>` : name) + tags;
 }
 function avatar(u, cls = '', dot = false) {
-  return `<div class="av ${cls} ${u?.perks?.gold ? 'goldr' : ''}" style="background:${avColor(u?.nick)}">${esc([...(u?.nick || '?')][0])}${dot ? '<span class="dot"></span>' : ''}</div>`;
+  return `<div class="av ${cls} ${isVip(u) ? 'vipr' : u?.perks?.gold ? 'goldr' : ''}" style="background:${avColor(u?.nick)}">${esc([...(u?.nick || '?')][0])}${dot ? '<span class="dot"></span>' : ''}</div>`;
 }
 function clean(t) {
   t = String(t || '').trim().slice(0, 500);
@@ -171,7 +171,7 @@ async function startSession(user) {
     if (!s.exists()) { if (!registering) { signOut(auth); renderLogin('Profil tapılmadı, yenidən qeydiyyatdan keç.'); } return; }
     me = { ...s.val(), uid };
     if (me.banned && !isAdmin) { signOut(auth); renderLogin('Hesabın bloklanıb. Adminlə əlaqə saxla.'); return; }
-    if (first) { first = false; startPresence(); route(); } else {
+    if (first) { first = false; startPresence(); route(); setTimeout(maybeTour, 900); } else {
       if (lastXpSeen !== (me.xp || 0)) update(ref(db, 'online/' + uid), { xp: me.xp || 0 }).catch(() => {});
       refreshLive();
     }
@@ -192,7 +192,7 @@ function startPresence() {
   const oRef = ref(db, 'online/' + me.uid);
   watch(ref(db, '.info/connected'), (s) => {
     if (s.val() !== true) return;
-    onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, xp: me.xp || 0 }));
+    onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null }));
   }, sessionSubs);
 }
 function setWhere(w) { where = w; if (me) set(ref(db, `online/${me.uid}/where`), w).catch(() => {}); }
@@ -205,7 +205,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, table, wheel, meet };
+  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, table, vrooms, vroom, wheel, meet };
   const fn = pages[name] || home;
   if (name === 'admin' && !isAdmin) return home();
   fn(arg);
@@ -241,6 +241,7 @@ function home() {
         <a href="#msgs">Mesajlarım ${unreadTotal ? `<span class="unread">${unreadTotal}</span>` : '<span class="r">›</span>'}</a>
         <a href="#online">Online — Kişilər / Qadınlar <span class="r">${onlineCount}</span></a>
         <a href="#games">Oyunlar — Domino, Uzun nərd <span class="r">›</span></a>
+        <a href="#vrooms">🎙 Səsli otaqlar <span class="r">›</span></a>
         <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
         <a href="#wheel">🎡 Bəxt çarxı ${me.lastSpin === dayKey() ? '<span class="r">sabah</span>' : '<span class="unread">1</span>'}</a>
         <a href="#friends">Dostlarım ${frReq ? `<span class="unread">${frReq}</span>` : '<span class="r">›</span>'}</a>
@@ -279,7 +280,7 @@ function online() {
     document.getElementById('nk').textContent = nk; document.getElementById('nq').textContent = all.length - nk;
     document.getElementById('oc').textContent = all.length;
     const f = onlineFilter.toLowerCase();
-    const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || u.nick.toLowerCase().includes(f))).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || u.nick.toLowerCase().includes(f))).sort((a, b) => (isVip(b) ? 1 : 0) - (isVip(a) ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
     document.getElementById('olist').innerHTML = list.length ? list.map((u) => `
       <div class="person">${avatar({ nick: u.nick, perks: { gold: u.gold } }, '', true)}
         <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color) ? u.color : (u.sex === 'Q' ? 'var(--q)' : 'var(--k)')}">${esc(u.nick)}</a>${u.xp ? lvTag(u.xp) : ''}${u.gold ? '<span class="tag gold">Gold</span>' : ''}
@@ -1295,7 +1296,8 @@ async function sendVoice(cid, other, onick, dataUrl, sec) {
 }
 
 /* ---------- Meyxana: səsli söhbət (WebRTC) ---------- */
-function voiceRoom(rid, onState = () => {}) {
+function voiceRoom(rid, onState = () => {}, opts = {}) {
+  const canSpeak = opts.canSpeak || (() => true), MAX = opts.max || 6;
   const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
   let stream = null, pcs = {}, pend = {}, joined = false, muted = false, peers = {}, offs = [];
   const draw = () => {
@@ -1312,7 +1314,7 @@ function voiceRoom(rid, onState = () => {}) {
   const pcFor = (id) => {
     if (pcs[id]) return pcs[id];
     const pc = new RTCPeerConnection(ICE);
-    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    if (stream) stream.getTracks().forEach((t) => pc.addTrack(t, stream)); else pc.addTransceiver('audio', { direction: 'recvonly' });
     pc.onicecandidate = (e) => { if (e.candidate) send(id, 'ice', e.candidate.toJSON()); };
     pc.ontrack = (e) => {
       let a = document.getElementById('va_' + id);
@@ -1343,26 +1345,27 @@ function voiceRoom(rid, onState = () => {}) {
   };
   const ctl = {
     join: async () => {
-      if (Object.keys(peers).length >= 6) return toast('Səsli söhbət doludur (6 nəfər)');
-      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') return toast('Bu cihaz səsli söhbəti dəstəkləmir');
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-      catch (e) { return toast('Mikrofona icazə verilmədi'); }
+      const spk = canSpeak();
+      if (Object.keys(peers).length >= MAX) return toast(`Səsli söhbət doludur (${MAX} nəfər)`);
+      if (typeof RTCPeerConnection === 'undefined' || (spk && !navigator.mediaDevices?.getUserMedia)) return toast('Bu cihaz səsli söhbəti dəstəkləmir');
+      if (spk) { try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { return toast('Mikrofona icazə verilmədi'); } }
+      else stream = null;
       joined = true; muted = false;
       await remove(ref(db, `voice/${rid}/sig/${me.uid}`)).catch(() => {});
       const pRef = ref(db, `voice/${rid}/peers/${me.uid}`);
       onDisconnect(pRef).remove(); onDisconnect(ref(db, `voice/${rid}/sig/${me.uid}`)).remove();
       offs.push(onChildAdded(ref(db, `voice/${rid}/sig/${me.uid}`), (s) => { onSig(s.val()); remove(s.ref).catch(() => {}); }));
       const existing = (await get(ref(db, `voice/${rid}/peers`))).val() || {};
-      await set(pRef, { nick: me.nick, muted: false, ts: serverTimestamp() });
-      for (const id of Object.keys(existing)) if (id !== me.uid) {
+      await set(pRef, { nick: me.nick, muted: false, spk: spk, ts: serverTimestamp() });
+      for (const id of Object.keys(existing)) if (id !== me.uid && (spk || existing[id].spk !== false)) {
         const pc = pcFor(id); const of = await pc.createOffer(); await pc.setLocalDescription(of); send(id, 'offer', { type: of.type, sdp: of.sdp });
       }
-      onState(true); toast('Səsli söhbətə qoşuldun 🎙 Musiqinin səsi azaldıldı'); draw();
+      onState(true); toast(spk ? (opts.max ? '🎙 Səhnədəsən, danışa bilərsən' : 'Səsli söhbətə qoşuldun 🎙 Musiqinin səsi azaldıldı') : '🎧 Dinləyirsən'); draw();
     },
     leave,
     mute: () => { muted = !muted; stream?.getAudioTracks().forEach((t) => { t.enabled = !muted; }); set(ref(db, `voice/${rid}/peers/${me.uid}/muted`), muted).catch(() => {}); draw(); },
   };
-  watch(ref(db, `voice/${rid}/peers`), (s) => { peers = s.val() || {}; Object.keys(pcs).forEach((id) => { if (!peers[id]) drop(id); }); draw(); });
+  watch(ref(db, `voice/${rid}/peers`), (s) => { peers = s.val() || {}; Object.keys(pcs).forEach((id) => { if (!peers[id]) drop(id); }); draw(); opts.onPeers?.(peers); });
   pageSubs.push(() => { if (joined) leave(); });
   draw();
   return ctl;
@@ -1413,6 +1416,115 @@ function roomExtras(rid, getNow, getMembers, advance, addSong) {
   };
 }
 
+/* ---------- Səsli otaqlar (Clubhouse kimi) ---------- */
+function vrooms() {
+  setWhere('Səsli otaqlar');
+  $app.innerHTML = top('') + strip('🎙 Səsli otaqlar') + `<div class="page">
+    <form class="card pad" data-form="vrnew" style="display:flex;flex-direction:column;gap:10px">
+      <div class="small muted">Musiqisiz, yalnız söhbət. Səhnədə 6 nəfərə qədər danışır, qalanları dinləyir və ✋ ilə söz istəyir.</div>
+      <label><span class="hide">Otağın mövzusu</span><input class="inp" name="n" maxlength="40" placeholder="Mövzu: məs. Gecə söhbəti…" required></label>
+      <button class="btn gold">+ Otaq aç</button></form>
+    <div id="vrl" style="display:flex;flex-direction:column;gap:10px"><div class="empty">Yüklənir…</div></div></div>`;
+  watch(ref(db, 'vrooms'), (s) => {
+    const arr = []; s.forEach((c) => { const v = c.val(); const n = Object.keys(v.members || {}).length; if (n || v.owner === me.uid) arr.push({ id: c.key, ...v, n }); });
+    arr.sort((a, b) => b.n - a.n || (b.created || 0) - (a.created || 0));
+    const el = document.getElementById('vrl'); if (!el) return;
+    el.innerHTML = arr.length ? arr.map((r) => `<a class="card pad row" href="#vroom/${r.id}" style="gap:12px;color:var(--text)"><span style="font-size:30px">🎙</span>
+      <div class="grow" style="min-width:0"><b style="font-size:15px">${esc(r.name)}</b><div class="small muted">${esc(r.ownerNick)} · ${Object.keys(r.stage || {}).length} danışır · ${r.n} nəfər</div></div><span class="btn vio sm">Gir</span></a>`).join('')
+      : '<div class="empty">Hələ səsli otaq yoxdur. İlkini sən aç!</div>';
+  });
+}
+async function newVRoom(f) {
+  const name = clean(f.n.value).slice(0, 40); if (!name) return;
+  try { const r = await push(ref(db, 'vrooms'), { name, owner: me.uid, ownerNick: me.nick, created: serverTimestamp(), stage: { [me.uid]: me.nick } }); location.hash = '#vroom/' + r.key; }
+  catch (e) { toast(errText(e)); }
+}
+let vroomCtl = null;
+async function vroom(id) {
+  let R = (await get(ref(db, 'vrooms/' + id))).val();
+  if (!R) { toast('Otaq tapılmadı'); location.hash = '#vrooms'; return; }
+  setWhere('Səsli otaq: ' + R.name);
+  $app.innerHTML = top('') + strip('🎙 ' + esc(R.name)) + `<div class="page">
+    <div class="card" style="overflow:hidden"><div class="ttl">🎤 Səhnə <span id="vsn"></span></div><div id="vstage" class="vgrid"></div></div>
+    <div class="card pad" id="vme"></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">🎧 Dinləyənlər <span id="vln"></span></div><div id="vlis" class="vgrid"></div></div>
+    <div id="vhands"></div>
+    <div id="vbox" hidden></div><div id="vaud" hidden></div>
+    <div class="grid2"><a class="btn ghost" href="#vrooms">Bütün otaqlar</a>${R.owner === me.uid || isAdmin ? '<button class="btn red" data-act="vrdel">Otağı bağla</button>' : '<span></span>'}</div>
+  </div>`;
+  const mRef = ref(db, `vrooms/${id}/members/${me.uid}`);
+  onDisconnect(mRef).remove(); set(mRef, me.nick).catch(() => {});
+  pageSubs.push(() => { remove(mRef).catch(() => {}); onDisconnect(mRef).cancel(); remove(ref(db, `vrooms/${id}/hands/${me.uid}`)).catch(() => {}); });
+  let peers = {}, joined = false;
+  const isOwn = () => R.owner === me.uid || isAdmin;
+  const onStage = (uid) => !!R.stage?.[uid];
+  const voice = voiceRoom('v_' + id, (on) => { joined = on; draw(); }, { canSpeak: () => onStage(me.uid), onPeers: (p) => { peers = p; draw(); }, max: 30 });
+  const person = (uid, nick, extra = '') => {
+    const p = peers[uid];
+    return `<div class="vp">${avatar({ nick }, p && !p.muted && p.spk ? 'speak' : '')}<div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:72px">${uid === R.owner ? '⭐ ' : ''}${esc(nick)}</div>
+      <div class="small muted">${p ? (p.spk ? (p.muted ? '🔇' : '🎙') : '🎧') : '<span style="opacity:.5">gözləyir</span>'}</div>${extra}</div>`;
+  };
+  function draw() {
+    const st = document.getElementById('vstage'); if (!st) return;
+    const stage = Object.entries(R.stage || {}), mem = Object.entries(R.members || {}).filter(([u]) => !onStage(u));
+    document.getElementById('vsn').textContent = stage.length + '/6';
+    document.getElementById('vln').textContent = mem.length;
+    st.innerHTML = stage.map(([u, n]) => person(u, n, isOwn() && u !== me.uid ? `<button class="chip" data-act="vrdown" data-uid="${u}">Endir</button>` : '')).join('') || '<div class="empty">Səhnə boşdur</div>';
+    document.getElementById('vlis').innerHTML = mem.map(([u, n]) => person(u, n, isOwn() && stage.length < 6 ? `<button class="chip" data-act="vrup" data-uid="${u}">Səhnəyə</button>` : '')).join('') || '<div class="empty">Hələ dinləyən yoxdur</div>';
+    const hands = Object.entries(R.hands || {});
+    document.getElementById('vhands').innerHTML = isOwn() && hands.length ? `<div class="card" style="overflow:hidden"><div class="ttl">✋ Söz istəyənlər</div>${hands.map(([u, n]) => `<div class="person"><b class="grow">${esc(n)}</b><button class="btn gold sm" data-act="vrup" data-uid="${u}">Səhnəyə çıxar</button><button class="chip" data-act="vrno" data-uid="${u}">✕</button></div>`).join('')}</div>` : '';
+    const me1 = onStage(me.uid), myP = peers[me.uid];
+    const needRejoin = joined && myP && !!myP.spk !== me1;
+    document.getElementById('vme').innerHTML = !joined
+      ? `<button class="btn ${me1 ? 'gold' : 'vio'}" style="width:100%" data-act="vrjoin">${me1 ? '🎙 Səhnəyə çıx və danış' : '🎧 Qulaq as'}</button><div class="small muted" style="margin-top:8px;text-align:center">Qulaqlıq taxsan, səs əks-səda verməz</div>`
+      : needRejoin ? `<button class="btn gold" style="width:100%" data-act="vrjoin">${me1 ? '🎙 Səni səhnəyə dəvət etdilər — danış' : 'Dinləyiciyə keç'}</button>`
+      : `<div class="row" style="gap:8px;flex-wrap:wrap">${me1 ? `<button class="btn ${myP?.muted ? 'gold' : 'ghost'} sm" data-act="vmute">${myP?.muted ? '🔇 Səsi aç' : '🎙 Səsimi bağla'}</button>`
+        : (R.hands?.[me.uid] ? '<span class="small muted">✋ Söz istədin, gözlə…</span><button class="chip" data-act="vrhand">Geri al</button>' : '<button class="btn gold sm" data-act="vrhand">✋ Söz istə</button>')}
+        ${me1 && R.owner !== me.uid ? '<button class="chip" data-act="vrleave">Səhnədən düş</button>' : ''}<button class="btn red sm" data-act="vleave" style="margin-left:auto">Çıx</button></div>`;
+  }
+  vroomCtl = {
+    voice,
+    join: async () => { if (joined) await voice.leave(); voice.join(); },
+    hand: () => { const r = ref(db, `vrooms/${id}/hands/${me.uid}`); (R.hands?.[me.uid] ? remove(r) : set(r, me.nick)).catch((e) => toast(errText(e))); },
+    up: (uid) => { if (!isOwn()) return; if (Object.keys(R.stage || {}).length >= 6) return toast('Səhnədə 6 nəfər var'); update(ref(db, `vrooms/${id}`), { [`stage/${uid}`]: R.members?.[uid] || R.hands?.[uid] || '?', [`hands/${uid}`]: null }).catch((e) => toast(errText(e))); },
+    down: (uid) => { if (isOwn() || uid === me.uid) remove(ref(db, `vrooms/${id}/stage/${uid}`)).catch((e) => toast(errText(e))); },
+    no: (uid) => remove(ref(db, `vrooms/${id}/hands/${uid}`)).catch(() => {}),
+    del: async () => { if (!confirm('Otaq bağlansın?')) return; try { await remove(ref(db, 'vrooms/' + id)); remove(ref(db, 'voice/v_' + id)).catch(() => {}); location.hash = '#vrooms'; } catch (e) { toast(errText(e)); } },
+  };
+  pageSubs.push(() => { vroomCtl = null; });
+  watch(ref(db, 'vrooms/' + id), (s) => {
+    if (!s.exists()) { toast('Otaq bağlandı'); location.hash = '#vrooms'; return; }
+    const was = onStage(me.uid); R = s.val();
+    if (was && !onStage(me.uid) && joined) { toast('Səhnədən endirildin, indi dinləyirsən'); voice.leave().then(() => voice.join()); }
+    else if (!was && onStage(me.uid) && joined) toast('🎙 Səni səhnəyə dəvət etdilər! Danışmaq üçün düyməyə bas');
+    draw();
+  });
+}
+
+/* ---------- Yeni gələnlər üçün tur ---------- */
+const TOUR = [
+  ['☕', 'Çayxanaya xoş gəldin!', 'Burada söhbət edir, musiqi dinləyir və oyun oynayırsan. 5 addımda qısa tanış olaq.', null],
+  ['🏠', 'Dəhliz', 'Ana səhifə: balansın, saatlıq bonus və bütün bölmələr buradadır.', 'home'],
+  ['👥', 'Online', 'Kim saytdadır — kişilər və qadınlar ayrıca. Birinə toxun, profilinə bax və ya yaz.', 'online'],
+  ['💬', 'Mesajlar', 'Şəxsi yazışmaların. Səsli mesaj, reaksiya və cavab da var.', 'msgs'],
+  ['🎧', 'Musiqi otağı', 'Dostlarınla eyni anda eyni mahnını dinlə. Otaq aç, mahnı axtar, növbəyə qoy.', 'rooms'],
+  ['🎲', 'Oyunlar və səsli otaqlar', 'Dəhlizdən Domino, Uzun nərd və səsli otaqlara gir. Oynayarkən danışmaq və musiqi dinləmək olar. Xoş vaxt keçir!', null],
+];
+let tourStep = 0;
+function maybeTour() { let done = false; try { done = localStorage.getItem('cx_tour') === '1'; } catch (e) {} if (!done) { tourStep = 0; drawTour(); } }
+function drawTour() {
+  document.getElementById('tour')?.remove();
+  document.querySelectorAll('.tabbar a.hl').forEach((a) => a.classList.remove('hl'));
+  if (tourStep >= TOUR.length) { try { localStorage.setItem('cx_tour', '1'); } catch (e) {} return; }
+  const [ic, t, d, tab] = TOUR[tourStep];
+  if (tab) document.querySelector(`.tabbar a[href="#${tab}"]`)?.classList.add('hl');
+  const el = document.createElement('div'); el.id = 'tour'; el.className = 'tour';
+  el.innerHTML = `<div class="tourbox" role="dialog" aria-label="${esc(t)}"><div style="font-size:40px">${ic}</div><b style="font-size:19px">${esc(t)}</b><div class="muted" style="line-height:1.5">${esc(d)}</div>
+    <div class="row" style="gap:6px;justify-content:center">${TOUR.map((_, i) => `<i class="tdot ${i === tourStep ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="row" style="gap:8px;width:100%"><button class="btn ghost" data-act="tourskip" style="flex:1">Keç</button><button class="btn gold" data-act="tournext" style="flex:2">${tourStep === TOUR.length - 1 ? 'Başla' : 'Davam ›'}</button></div></div>`;
+  document.body.appendChild(el);
+}
+
 /* ---------- Top 10 & axtarış ---------- */
 async function topPage() {
   setWhere('Top 10');
@@ -1431,7 +1543,9 @@ const ITEMS = {
   color: ['Rəngli nick', 'Nickin seçdiyin rəngdə görünür'],
   gold: ['Gold User', 'Qızılı nişan və avatar çərçivəsi'],
   room: ['Şəxsi musiqi otağı', 'Siyahıda görünməyən, linklə girilən otaq'],
+  vip: ['👑 VIP — 30 gün', 'VIP nişanı, parlayan nick, Online siyahısında ən yuxarıda'],
 };
+const isVip = (u) => (u?.perks?.vip || u?.vip || 0) > nowMs();
 const COLORS = ['#ff8fb1', '#7fb2ff', '#e3c27a', '#4fd1a1', '#c4b2ff', '#ff9f6b', '#5fd0e0', '#f06b9a'];
 let shopCur = 'bal';
 function shopPage() {
@@ -1443,11 +1557,11 @@ function shopPage() {
       <div class="card pad row"><div class="grow row" style="gap:18px"><div><div class="small muted">AZN</div><b style="font-size:20px">${azn(me.azn)}</b></div><div><div class="small muted">Bal</div><b style="font-size:20px">${fmtBal(me.bal)}</b></div></div></div>
       <div class="tabs"><button data-act="cur" data-v="azn" class="${shopCur === 'azn' ? 'on' : ''}">AZN ilə</button><button data-act="cur" data-v="bal" class="${shopCur === 'bal' ? 'on' : ''}">Bal ilə</button></div>
       <div class="card" style="overflow:hidden">${keys.length ? keys.map((k) => {
-        const price = shop[k][shopCur]; const has = me.perks?.[k];
+        const price = shop[k][shopCur]; const has = k === 'vip' ? isVip(me) : me.perks?.[k];
         const pTxt = price == null ? '—' : shopCur === 'azn' ? azn(price) + ' AZN' : fmtBal(price) + ' Bal';
         const canBuy = price != null && (me[shopCur] || 0) >= price;
         return `<div style="border-bottom:1px solid #1f2533"><div class="person" style="border:0">
-          <div class="grow"><b>${ITEMS[k][0]}</b>${has && k !== 'color' ? ' <span class="tag gold">var</span>' : ''}<div class="small muted">${ITEMS[k][1]}</div></div>
+          <div class="grow"><b>${ITEMS[k][0]}</b>${has && k !== 'color' ? ` <span class="tag gold">${k === 'vip' ? 'bitir: ' + new Date(me.perks.vip).toLocaleDateString('az') : 'var'}</span>` : ''}<div class="small muted">${ITEMS[k][1]}</div></div>
           <b style="color:var(--gold-t);font-size:14px">${pTxt}</b>
           ${k === 'color' ? '' : `<button class="btn gl sm" data-act="buy" data-item="${k}" ${!canBuy || (has && k !== 'color') ? 'disabled' : ''}>Al</button>`}</div>
           ${k === 'color' && price != null ? `<div class="swatches">${COLORS.map((c) => `<button aria-label="Bu rəngi al" data-act="buy" data-item="color" data-color="${c}" style="background:${c}" ${canBuy ? '' : 'disabled'}></button>`).join('')}</div>` : ''}
@@ -1464,8 +1578,8 @@ async function buy(item, color) {
   if ((me[shopCur] || 0) < price) return toast('Balans çatmır');
   if (!confirm(`${ITEMS[item][0]} alınsın? Qiymət: ${shopCur === 'azn' ? azn(price) + ' AZN' : fmtBal(price) + ' Bal'}`)) return;
   try {
-    await update(ref(db), { [`users/${me.uid}/${shopCur}`]: me[shopCur] - price, [`users/${me.uid}/perks/${item}`]: item === 'color' ? color : true });
-    if (item === 'color' || item === 'gold') update(ref(db, 'online/' + me.uid), item === 'color' ? { color } : { gold: true }).catch(() => {});
+    await update(ref(db), { [`users/${me.uid}/${shopCur}`]: me[shopCur] - price, [`users/${me.uid}/perks/${item}`]: item === 'color' ? color : item === 'vip' ? nowMs() + 30 * 864e5 : true });
+    if (item === 'color' || item === 'gold' || item === 'vip') update(ref(db, 'online/' + me.uid), item === 'color' ? { color } : item === 'vip' ? { vip: nowMs() + 30 * 864e5 } : { gold: true }).catch(() => {});
     toast('Alındı!');
   } catch (e) { toast(errText(e)); }
 }
@@ -1919,9 +2033,9 @@ document.addEventListener('click', async (e) => {
   else if (a === 'rfav') roomCtl?.extras?.fav();
   else if (a === 'rreact') roomCtl?.extras?.react(d.e);
   else if (a === 'readd') roomCtl?.extras?.readd(d.vid, d.title);
-  else if (a === 'vjoin') (tableCtl || roomCtl)?.voice?.join();
-  else if (a === 'vleave') (tableCtl || roomCtl)?.voice?.leave();
-  else if (a === 'vmute') (tableCtl || roomCtl)?.voice?.mute();
+  else if (a === 'vjoin') (vroomCtl || tableCtl || roomCtl)?.voice?.join();
+  else if (a === 'vleave') (vroomCtl || tableCtl || roomCtl)?.voice?.leave();
+  else if (a === 'vmute') (vroomCtl || tableCtl || roomCtl)?.voice?.mute();
   else if (a === 'fradd') friendAdd(d.uid, d.nick);
   else if (a === 'frok') friendOk(d.uid);
   else if (a === 'frdel') friendDel(d.uid);
@@ -1940,6 +2054,15 @@ document.addEventListener('click', async (e) => {
   else if (a === 'rnext') roomCtl?.next();
   else if (a === 'unmute') roomCtl?.unlock();
   else if (a === 'addq') { const it = lastResults[+d.i]; if (it) { (tableCtl?.music || roomCtl)?.add(it); closeSearch(); } }
+  else if (a === 'vrjoin') vroomCtl?.join();
+  else if (a === 'vrhand') vroomCtl?.hand();
+  else if (a === 'vrup') vroomCtl?.up(d.uid);
+  else if (a === 'vrdown') vroomCtl?.down(d.uid);
+  else if (a === 'vrleave') vroomCtl?.down(me.uid);
+  else if (a === 'vrno') vroomCtl?.no(d.uid);
+  else if (a === 'vrdel') vroomCtl?.del();
+  else if (a === 'tournext') { tourStep++; drawTour(); }
+  else if (a === 'tourskip') { tourStep = TOUR.length; drawTour(); }
   else if (a === 'tsel') { tNew[d.k] = d.k === 'type' ? d.v : +d.v; drawTOpts(); }
   else if (a === 'tsit') tableCtl?.sit(+d.i);
   else if (a === 'tstart') tableCtl?.start();
@@ -1998,6 +2121,7 @@ document.addEventListener('submit', async (e) => {
   else if (k === 'rchat') sendRoomChat(f);
   else if (k === 'yts') doYtSearch(f);
   else if (k === 'tnew') newTable();
+  else if (k === 'vrnew') newVRoom(f);
   else if (k === 'tchat') sendTableChat(f);
   else if (k === 'newroom') newRoom(f);
   else if (k === 'status') { await set(ref(db, `users/${me.uid}/status`), clean(f.s.value).slice(0, 60)); toast('Yadda saxlandı'); }

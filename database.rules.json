@@ -68,7 +68,7 @@
         "perks": {
           "$item": {
             ".write": "auth.uid === $uid && root.child('shop').child($item).exists() && ((root.child('shop').child($item).child('bal').exists() && newData.parent().parent().child('bal').val() === data.parent().parent().child('bal').val() - root.child('shop').child($item).child('bal').val()) || (root.child('shop').child($item).child('azn').exists() && newData.parent().parent().child('azn').val() === data.parent().parent().child('azn').val() - root.child('shop').child($item).child('azn').val()))",
-            ".validate": "($item === 'color' && newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)) || ($item !== 'color' && newData.val() === true)"
+            ".validate": "($item === 'color' && newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)) || ($item === 'vip' && newData.isNumber() && newData.val() > now + 29 * 86400000 && newData.val() < now + 31 * 86400000 && (!data.exists() || data.val() < now)) || ($item !== 'color' && $item !== 'vip' && newData.val() === true)"
           }
         },
         "lastWin": {
@@ -317,6 +317,27 @@
         "$m": {
           ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
           ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 300"
+        }
+      }
+    },
+    "vrooms": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+        "members": {
+          "$u": {
+            ".write": "auth != null && auth.uid === $u && (!newData.exists() || root.child('vrooms').child($id).child('owner').exists())"
+          }
+        },
+        "hands": {
+          "$u": {
+            ".write": "auth != null && auth.uid === $u && (!newData.exists() || root.child('vrooms').child($id).child('owner').exists())"
+          }
+        },
+        "stage": {
+          "$u": {
+            ".write": "auth != null && auth.uid === $u && !newData.exists()"
+          }
         }
       }
     }

@@ -212,3 +212,20 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:60
 .dice{width:28px;height:28px;border-radius:7px;background:linear-gradient(145deg,#fff,#e6e0d2);box-shadow:0 2px 4px #000a;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:4px;gap:1px}
 .dice i{width:5px;height:5px;border-radius:50%;background:#1d1d22;place-self:center}
 .dice.used{opacity:.35}
+
+/* Səsli otaqlar */
+.vgrid{display:flex;flex-wrap:wrap;gap:14px;padding:14px}
+.vp{width:76px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.av.speak{box-shadow:0 0 0 3px #7ee08a,0 0 14px #7ee08a88}
+/* VIP */
+.tag.vip{background:linear-gradient(90deg,#6b3fd1,#d9b25f);color:#fff;border:0}
+.nick.vipn{background:linear-gradient(90deg,currentColor 30%,#fff6d6 50%,currentColor 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:vipshine 3s linear infinite}
+@keyframes vipshine{to{background-position:-200% 0}}
+.av.vipr{box-shadow:0 0 0 2px #d9b25f,0 0 0 4px #6b3fd1}
+/* Tur */
+.tour{position:fixed;inset:0 0 var(--navh,64px) 0;z-index:80;background:#000a;display:flex;align-items:center;justify-content:center;padding:20px;animation:fadein .2s}
+.tourbox{background:var(--card,#141821);border:1px solid var(--gold-line,#4a3d1c);border-radius:20px;padding:22px;max-width:340px;width:100%;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.tdot{width:7px;height:7px;border-radius:50%;background:#444}.tdot.on{background:var(--gold);width:18px;border-radius:4px}
+.tabbar a.hl{color:var(--gold-t)!important;position:relative;z-index:81;animation:hlp 1s infinite alternate}
+@keyframes hlp{to{transform:translateY(-4px)}}
+@keyframes fadein{from{opacity:0}}
