@@ -205,7 +205,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage };
+  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup };
   const fn = pages[name] || home;
   if (name === 'admin' && !isAdmin) return home();
   fn(arg);
@@ -224,7 +224,7 @@ function home() {
       ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
       <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
         <div class="grid2">
-          <div class="stat"><div class="k">AZN</div><div class="v">${azn(me.azn)}</div></div>
+          <a class="stat" href="#topup" style="color:inherit"><div class="k">AZN <span style="color:var(--gold-t)">+ artır</span></div><div class="v">${azn(me.azn)}</div></a>
           <div class="stat"><div class="k">Bal</div><div class="v">${fmtBal(me.bal)}</div></div>
         </div>
         ${settings.bonusOn === false ? '' : `<div class="row" style="background:#221d10;border:1px solid #4a3d1c;border-radius:10px;padding:8px 8px 8px 12px;font-size:13px;color:#ecd294">
@@ -1724,6 +1724,77 @@ async function bankOut() {
   catch (e) { toast(errText(e)); }
 }
 
+/* ---------- AZN artır (m10 ilə əl ödənişi) ---------- */
+const PAY_PACKS = [1, 3, 5, 10, 20];
+let payAmt = 5, payImg = null;
+function topup() {
+  setWhere('AZN artır');
+  const m10 = settings.m10 || '', name = settings.m10name || '';
+  $app.innerHTML = top('') + strip('💳 AZN artır') + `<div class="page">
+    <div class="card pad row"><div class="grow"><div class="small muted">Hazırkı AZN</div><b style="font-size:24px;color:var(--gold-t)">${azn(me.azn)}</b></div></div>
+    ${m10 ? `<form class="card pad" data-form="payreq" style="display:flex;flex-direction:column;gap:12px">
+      <div><b>1.</b> m10 tətbiqində bu nömrəyə pul köçür:</div>
+      <div class="row" style="gap:10px;background:#221d10;border:1px solid #4a3d1c;border-radius:12px;padding:12px"><div class="grow"><b style="font-size:20px;letter-spacing:.5px;color:var(--gold-t)">${esc(m10)}</b>${name ? `<div class="small muted">${esc(name)}</div>` : ''}</div><button type="button" class="btn gl sm" data-act="m10copy">Kopyala</button></div>
+      <div><b>2.</b> Məbləği seç:</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap" id="ppk">${PAY_PACKS.map((a) => `<button type="button" class="chip ${payAmt === a ? 'on' : ''}" data-act="paypk" data-v="${a}">${a} AZN</button>`).join('')}</div>
+      <label class="f">Və ya başqa məbləğ (AZN)<input class="inp" name="amt" type="number" inputmode="decimal" min="1" max="500" step="0.01" value="${payAmt}"></label>
+      <div><b>3.</b> Ödənişi təsdiqlə:</div>
+      <label class="f">Qəbz nömrəsi və ya qeyd<input class="inp" name="ref" maxlength="80" placeholder="Məs. qəbzin nömrəsi, və ya hansı nömrədən göndərdin"></label>
+      <label class="btn ghost" style="cursor:pointer">📎 Qəbzin şəklini əlavə et<input type="file" accept="image/*" name="img" hidden></label>
+      <div id="pimg" class="small muted"></div>
+      <button class="btn gold">Ödədim — təsdiqə göndər</button>
+      <div class="small muted">Admin ödənişi yoxlayıb təsdiqləyəndə AZN balansına əlavə olunacaq. Saxta istək göndərən bloklanır.</div>
+    </form>` : '<div class="card pad"><div class="empty">Ödəniş hələ qurulmayıb. Adminə yaz.</div></div>'}
+    <div class="card" style="overflow:hidden"><div class="ttl">Mənim istəklərim</div><div id="pl"><div class="empty">Yüklənir…</div></div></div>
+  </div>`;
+  const fi = document.querySelector('form[data-form=payreq] input[name=img]');
+  fi?.addEventListener('change', async () => {
+    const file = fi.files?.[0]; if (!file) return;
+    try { payImg = await shrinkImg(file, 900, 0.6); document.getElementById('pimg').innerHTML = `<img src="${payImg}" alt="Qəbz" style="max-width:120px;border-radius:8px"> <span>əlavə olundu ✓</span>`; }
+    catch (e) { toast('Şəkil oxunmadı'); }
+  });
+  watch(query(ref(db, 'payreq/' + me.uid), limitToLast(15)), (s) => {
+    const arr = []; s.forEach((c) => { arr.push(c.val()); }); arr.reverse();
+    const el = document.getElementById('pl'); if (!el) return;
+    const ST = { pending: ['⏳ Gözləyir', 'var(--gold-t)'], ok: ['✅ Təsdiqləndi', 'var(--green)'], no: ['❌ Rədd edildi', 'var(--red)'] };
+    el.innerHTML = arr.length ? arr.map((p) => `<div class="person"><div class="grow"><b>${azn(p.amt)} AZN</b><div class="small muted">${tm(p.ts)}${p.ref ? ' · ' + esc(p.ref) : ''}</div></div><b class="small" style="color:${ST[p.status]?.[1]}">${ST[p.status]?.[0] || ''}</b></div>`).join('') : '<div class="empty">Hələ istək yoxdur</div>';
+  });
+}
+function shrinkImg(file, max, q) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); let d = c.toDataURL('image/jpeg', q); if (d.length > 280000) d = c.toDataURL('image/jpeg', 0.35); d.length > 290000 ? rej('big') : res(d); };
+    img.onerror = rej; img.src = url;
+  });
+}
+async function sendPayReq(f) {
+  const a = Math.round(parseFloat(String(f.amt.value).replace(',', '.')) * 100);
+  if (!a || a < 100 || a > 50000) return toast('Məbləğ 1 ilə 500 AZN arası olmalıdır');
+  const pend = (await get(query(ref(db, 'payreq/' + me.uid), limitToLast(10)))).val() || {};
+  if (Object.values(pend).filter((p) => p.status === 'pending').length >= 3) return toast('Artıq 3 gözləyən istəyin var, admin baxsın');
+  try {
+    await push(ref(db, 'payreq/' + me.uid), { uid: me.uid, nick: me.nick, amt: a, ref: clean(f.ref.value).slice(0, 80) || null, img: payImg || null, status: 'pending', ts: serverTimestamp() });
+    payImg = null; toast('✅ Göndərildi. Admin təsdiqləyəndə AZN əlavə olunacaq'); f.reset(); f.amt.value = payAmt; document.getElementById('pimg').innerHTML = '';
+  } catch (e) { toast(errText(e)); }
+}
+async function adminPay(uid, id, ok) {
+  try {
+    const p = (await get(ref(db, `payreq/${uid}/${id}`))).val(); if (!p || p.status !== 'pending') return;
+    if (ok) {
+      const cur = (await get(ref(db, `users/${uid}/azn`))).val() || 0;
+      await update(ref(db), { [`users/${uid}/azn`]: cur + p.amt, [`payreq/${uid}/${id}/status`]: 'ok', [`payreq/${uid}/${id}/img`]: null, [`payreq/${uid}/${id}/done`]: serverTimestamp() });
+      const cid = [me.uid, uid].sort().join('_');
+      push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `✅ Ödənişin təsdiqləndi: +${azn(p.amt)} AZN`, ts: serverTimestamp() }).catch(() => {});
+      dmInbox(uid, p.nick, `✅ +${azn(p.amt)} AZN təsdiqləndi`);
+      toast(`+${azn(p.amt)} AZN verildi`);
+    } else {
+      if (!confirm('Rədd edilsin?')) return;
+      await update(ref(db), { [`payreq/${uid}/${id}/status`]: 'no', [`payreq/${uid}/${id}/img`]: null });
+      toast('Rədd edildi');
+    }
+  } catch (e) { toast(errText(e)); }
+}
+
 /* ---------- Top 10 & axtarış ---------- */
 async function topPage() {
   setWhere('Top 10');
@@ -1766,7 +1837,8 @@ function shopPage() {
           ${k === 'color' && price != null ? `<div class="swatches">${COLORS.map((c) => `<button aria-label="Bu rəngi al" data-act="buy" data-item="color" data-color="${c}" style="background:${c}" ${canBuy ? '' : 'disabled'}></button>`).join('')}</div>` : ''}
         </div>`;
       }).join('') : '<div class="empty">Mağaza hələ hazırlanmayıb</div>'}</div>
-      <div class="note">Balans artırmaq üçün adminə yaz. Mağazada yalnız görünüş satılır.</div>
+      <a class="btn gold" href="#topup">💳 AZN artır (m10)</a>
+      <div class="note">AZN-i m10 ilə artırmaq olar. Mağazada yalnız görünüş satılır.</div>
     </div>`;
   };
   draw(); live.any = draw;
@@ -2108,6 +2180,12 @@ function admin() {
       <div class="row pad" style="padding-bottom:6px"><label class="grow"><span class="hide">Süz</span><input class="inp" id="auf" placeholder="Nick və ya ID ilə süz…" autocomplete="off"></label><button class="btn ghost" data-act="aureload" aria-label="Yenilə">⟳</button></div>
       <div class="tabs pad" style="padding-top:0;padding-bottom:8px" id="aut"></div>
       <div id="aul"><div class="empty">Yüklənir…</div></div></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">💳 Ödəniş istəkləri <span id="apc"></span></div><div id="apl"><div class="empty">Yüklənir…</div></div></div>
+    <form class="card pad" data-form="m10set" style="display:flex;flex-direction:column;gap:8px"><b>m10 hesabın</b>
+      <div class="small muted">İstifadəçilər “AZN artır” səhifəsində bu nömrəni görüb pul köçürəcək.</div>
+      <label><span class="hide">m10 nömrəsi</span><input class="inp" name="n" placeholder="+994 50 123 45 67" value="${esc(settings.m10 || '')}" autocomplete="off"></label>
+      <label><span class="hide">Ad</span><input class="inp" name="nm" placeholder="Ad Soyad (istəyə görə)" value="${esc(settings.m10name || '')}" autocomplete="off"></label>
+      <button class="btn gold">Yadda saxla</button></form>
     <div class="card" style="overflow:hidden"><div class="ttl">Şikayətlər <span id="arc"></span></div><div id="ar"></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">Musiqi otaqları</div><div id="arm"></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">Mağaza qiymətləri <span>AZN manatla</span></div><form data-form="prices" id="apr"></form></div>
@@ -2136,7 +2214,7 @@ function admin() {
       : '<div class="pad"><button type="button" class="btn gold" style="width:100%" data-act="gseed">Standart hədiyyələri yarat (gül, ürək, maşın…)</button></div>'; };
   live.any = () => { drawSet(); drawGifts(); }; drawSet(); drawGifts();
   const stats = { online: 0, users: '…', today: '…', rooms: 0, reports: 0, yt: 0 };
-  const drawStats = () => { const el = document.getElementById('ast'); if (el) el.innerHTML = [['Online indi', stats.online], ['Qeydiyyatlı', stats.users], ['Bu gün qeydiyyat', stats.today], ['Musiqi otağı', stats.rooms], ['Yeni şikayət', stats.reports], ['Bu gün YouTube', stats.yt + ' / 100']].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join(''); };
+  const drawStats = () => { const el = document.getElementById('ast'); if (el) el.innerHTML = [['Online indi', stats.online], ['Qeydiyyatlı', stats.users], ['Bu gün qeydiyyat', stats.today], ['Musiqi otağı', stats.rooms], ['Yeni şikayət', stats.reports], ['Ödəniş gözləyir', stats.pay || 0], ['Bu gün YouTube', stats.yt + ' / 100']].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join(''); };
   // bütün istifadəçilər siyahısı
   let allUsers = [], onlineSet = {}, auTab = 'all', auShow = 30;
   const drawUsers = () => {
@@ -2169,6 +2247,18 @@ function admin() {
   loadUsers();
   watch(ref(db, 'online'), (s) => { stats.online = s.size; onlineSet = {}; s.forEach((c) => { onlineSet[c.key] = true; }); drawStats(); drawUsers(); });
   watch(ref(db, 'stats/yt/' + dayKey()), (s) => { stats.yt = s.val() || 0; drawStats(); });
+  watch(ref(db, 'payreq'), (s) => {
+    const arr = []; s.forEach((u) => { u.forEach((c) => { const v = c.val(); if (v.status === 'pending') arr.push({ id: c.key, ...v }); }); });
+    arr.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    stats.pay = arr.length; drawStats();
+    const el = document.getElementById('apl'); if (!el) return;
+    document.getElementById('apc').textContent = arr.length ? arr.length + ' gözləyir' : '';
+    el.innerHTML = arr.length ? arr.map((p) => `<div class="person" style="align-items:flex-start;gap:10px">
+      ${p.img && /^data:image\/jpeg;base64,/.test(p.img) ? `<a href="${p.img}" target="_blank" rel="noopener"><img src="${p.img}" alt="Qəbz" style="width:56px;height:56px;object-fit:cover;border-radius:8px"></a>` : '<span style="font-size:26px">💳</span>'}
+      <div class="grow"><a href="#profile/${p.uid}"><b>${esc(p.nick)}</b></a> · <b style="color:var(--gold-t)">${azn(p.amt)} AZN</b><div class="small muted">${tm(p.ts)}${p.ref ? ' · ' + esc(p.ref) : ''}</div>
+        <div class="row" style="gap:6px;margin-top:6px"><button class="btn gold sm" data-act="payok" data-uid="${p.uid}" data-id="${p.id}">Təsdiqlə</button><button class="btn ghost sm" data-act="payno" data-uid="${p.uid}" data-id="${p.id}">Rədd et</button></div></div></div>`).join('')
+      : '<div class="empty">Gözləyən ödəniş yoxdur</div>';
+  });
   watch(ref(db, 'reports'), (s) => {
     stats.reports = s.size; drawStats(); document.getElementById('arc').textContent = s.size;
     const arr = []; s.forEach((c) => { arr.push({ id: c.key, ...c.val() }); }); arr.reverse();
@@ -2255,6 +2345,10 @@ document.addEventListener('click', async (e) => {
   else if (a === 'addq') { const it = lastResults[+d.i]; if (it) { (tableCtl?.music || roomCtl)?.add(it); closeSearch(); } }
   else if (a === 'vrjoin') vroomCtl?.join();
   else if (a === 'bankout') bankOut();
+  else if (a === 'paypk') { payAmt = +d.v; const f = document.querySelector('form[data-form=payreq]'); if (f) f.amt.value = d.v; document.querySelectorAll('#ppk .chip').forEach((b) => b.classList.toggle('on', b === el)); }
+  else if (a === 'm10copy') { try { await navigator.clipboard.writeText(settings.m10 || ''); toast('Nömrə kopyalandı'); } catch (e) { toast(settings.m10 || ''); } }
+  else if (a === 'payok') adminPay(d.uid, d.id, true);
+  else if (a === 'payno') adminPay(d.uid, d.id, false);
   else if (a === 'balto') { bankTo = d.nick || ''; location.hash = '#bank'; }
   else if (a === 'vrhand') vroomCtl?.hand();
   else if (a === 'vrup') vroomCtl?.up(d.uid);
@@ -2345,6 +2439,8 @@ document.addEventListener('submit', async (e) => {
     for (const key of Object.keys(giftcat)) { const v = f['g_' + key]?.value; if (v !== undefined && v !== '') upd[`giftcat/${key}/bal`] = Math.max(1, Math.round(+v)); }
     await update(ref(db), upd); toast('Hədiyyə qiymətləri yadda saxlandı');
   }
+  else if (k === 'payreq') sendPayReq(f);
+  else if (k === 'm10set') { await update(ref(db, 'settings'), { m10: f.n.value.trim() || null, m10name: f.nm.value.trim() || null }); toast('m10 yadda saxlandı'); }
   else if (k === 'ytkey') { await set(ref(db, 'settings/ytKey'), f.k.value.trim() || null); toast('Açar yadda saxlandı'); }
   else if (k === 'announce') { await set(ref(db, 'settings/announce'), f.a.value.trim() || null); toast('Elan yeniləndi'); }
   else if (k === 'prices') {
