@@ -1269,26 +1269,29 @@ async function room(rid) {
         <button class="cb play" data-act="rplay" aria-label="Oxut / dayandır" id="bp">${PAUSE}</button>
         <div class="grow" style="padding-left:4px"><div id="nt" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="small" style="color:var(--v-dim)" id="ni"></div></div>
       </div>
-      <div class="row" id="rbar" style="padding:0 10px 10px;gap:6px;flex-wrap:wrap"></div>
     </div>
+    <form class="vcard pad" data-form="yts" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row"><label class="grow"><span class="hide">Mahnı axtar</span><input class="vinp" name="q" placeholder="🔍 Mahnı axtar və ya YouTube linki…" autocomplete="off"></label><button class="btn vio">Axtar</button></div>
+      <div id="yr" style="display:flex;flex-direction:column;gap:10px"></div>
+    </form>
     <div class="vcard">
       <div class="ttl">Otaq chat-ı <span id="mc2"></span></div>
-      <div class="rchat" id="rch"></div>
+      <div class="rchat" id="rch" style="max-height:340px;min-height:160px"></div>
       ${me.muted ? '<div class="small muted" style="padding:10px 14px;border-top:1px solid var(--v-line)">Sən susdurulmusan.</div>' : `
       <form class="row" data-form="rchat" data-rid="${rid}" style="padding:10px;border-top:1px solid var(--v-line)"><label class="grow"><span class="hide">Mesaj</span><input class="vinp" name="t" maxlength="300" placeholder="Mesaj yaz…" autocomplete="off"></label><button class="btn gold" data-keep>Göndər</button></form>`}
     </div>
-    <form class="vcard pad" data-form="yts" style="display:flex;flex-direction:column;gap:10px">
-      <div class="row"><label class="grow"><span class="hide">Mahnı axtar</span><input class="vinp" name="q" placeholder="Mahnı axtar və ya YouTube linki yapışdır…" autocomplete="off"></label><button class="btn vio">Axtar</button></div>
-      <div id="yr" style="display:flex;flex-direction:column;gap:10px"></div>
-    </form>
-    <div class="vcard"><div class="ttl">Növbə <span id="qc"></span></div><div id="ql"></div></div>
-    <div class="vcard"><div class="ttl">🎤 Səsli söhbət</div><div id="vbox"></div><div id="vaud" style="display:none"></div></div>
-    <div class="vcard"><div class="ttl">🕘 Son çalınanlar</div><div id="rhist"></div></div>
-    <div class="vcard"><div class="ttl">❤️ Sevimlilərim</div><div id="rfavs"></div></div>
-    <div class="vcard">
-      <button class="vrow" data-act="share" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px">Linki paylaş <span class="small" style="color:var(--v-dim)">›</span></button>
-      ${R.owner === me.uid || isAdmin ? `<button class="vrow" data-act="delroom" data-rid="${rid}" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px;color:var(--red)">Otağı bağla <span class="small">›</span></button>` : ''}
-      <a class="vrow" href="#rooms">Bütün otaqlar <span class="small" style="color:var(--v-dim)">›</span></a>
+    <button class="vcard" data-act="rmore" id="rmoreb" style="width:100%;padding:12px;color:#c4b2ff;font:700 14px Inter,sans-serif;cursor:pointer">⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)</button>
+    <div id="rmore" style="display:none;flex-direction:column;gap:12px">
+      <div class="vcard"><div class="ttl">Reaksiya və səs</div><div class="row" id="rbar" style="padding:10px;gap:6px;flex-wrap:wrap"></div></div>
+      <div class="vcard"><div class="ttl">Növbə <span id="qc"></span></div><div id="ql"></div></div>
+      <div class="vcard"><div class="ttl">🎤 Səsli söhbət</div><div id="vbox"></div><div id="vaud" style="display:none"></div></div>
+      <div class="vcard"><div class="ttl">🕘 Son çalınanlar</div><div id="rhist"></div></div>
+      <div class="vcard"><div class="ttl">❤️ Sevimlilərim</div><div id="rfavs"></div></div>
+      <div class="vcard">
+        <button class="vrow" data-act="share" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px">Linki paylaş <span class="small" style="color:var(--v-dim)">›</span></button>
+        ${R.owner === me.uid || isAdmin ? `<button class="vrow" data-act="delroom" data-rid="${rid}" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px;color:var(--red)">Otağı bağla <span class="small">›</span></button>` : ''}
+        <a class="vrow" href="#rooms">Bütün otaqlar <span class="small" style="color:var(--v-dim)">›</span></a>
+      </div>
     </div>
   </div></div>`;
 
@@ -1421,6 +1424,7 @@ document.addEventListener('mousedown', (e) => { if (e.target.closest('[data-keep
 
 /* ---------- YouTube axtarış ---------- */
 let lastResults = [];
+function closeSearch() { lastResults = []; const yr = document.getElementById('yr'); if (yr) yr.innerHTML = ''; const q = document.querySelector('form[data-form=yts] input'); if (q) { q.value = ''; q.blur(); } }
 const ytId = (s) => { const m = String(s).match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/); return m ? m[1] : (/^[\w-]{11}$/.test(s.trim()) ? s.trim() : null); };
 const decodeHtml = (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 async function ytSearch(q) {
@@ -1449,9 +1453,9 @@ async function doYtSearch(f) {
   const box = document.getElementById('yr'); box.innerHTML = '<div class="small" style="color:var(--v-dim)">Axtarılır…</div>';
   try {
     lastResults = await ytSearch(q);
-    box.innerHTML = lastResults.length ? lastResults.map((r, i) => `<div class="res">${r.th && /^https:\/\/i\.ytimg\.com\//.test(r.th) ? `<img src="${esc(r.th)}" alt="">` : '<div class="th"></div>'}
+    box.innerHTML = (lastResults.length ? '<div class="row" style="justify-content:space-between"><span class="small" style="color:var(--v-dim)">Seç, növbəyə düşsün</span><button type="button" class="chip" data-act="yclose">✕ Bağla</button></div>' : '') + (lastResults.length ? lastResults.map((r, i) => `<div class="res">${r.th && /^https:\/\/i\.ytimg\.com\//.test(r.th) ? `<img src="${esc(r.th)}" alt="">` : '<div class="th"></div>'}
       <div class="grow"><div style="font-size:13px;font-weight:600">${esc(r.title)}</div><div class="small" style="color:var(--v-dim)">${esc(r.ch)}</div></div>
-      <button type="button" class="btn gl sm" data-act="addq" data-i="${i}" aria-label="Növbəyə əlavə et" style="width:36px;padding:0;font-size:18px">+</button></div>`).join('') : '<div class="small" style="color:var(--v-dim)">Heç nə tapılmadı</div>';
+      <button type="button" class="btn gl sm" data-act="addq" data-i="${i}" aria-label="Növbəyə əlavə et" style="width:36px;padding:0;font-size:18px">+</button></div>`).join('') : '<div class="small" style="color:var(--v-dim)">Heç nə tapılmadı</div>');
   } catch (e) { box.innerHTML = `<div class="small" style="color:var(--red)">${esc(errText(e))}</div>`; }
 }
 
@@ -1632,7 +1636,9 @@ document.addEventListener('click', async (e) => {
   else if (a === 'rplay') roomCtl?.play();
   else if (a === 'rnext') roomCtl?.next();
   else if (a === 'unmute') roomCtl?.unlock();
-  else if (a === 'addq') { const it = lastResults[+d.i]; if (it) roomCtl?.add(it); }
+  else if (a === 'addq') { const it = lastResults[+d.i]; if (it) { roomCtl?.add(it); closeSearch(); } }
+  else if (a === 'yclose') closeSearch();
+  else if (a === 'rmore') { const m = document.getElementById('rmore'), open = m.style.display === 'none'; m.style.display = open ? 'flex' : 'none'; el.textContent = open ? '▴ Gizlət' : '⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)'; }
   else if (a === 'share') { const url = location.href; try { if (navigator.share) await navigator.share({ title: 'Çayxana · Meyxana', url }); else { await navigator.clipboard.writeText(url); toast('Link kopyalandı'); } } catch (x) {} }
   else if (a === 'delroom') { if (confirm('Otaq bağlansın?')) { try { await remove(ref(db, 'roomchat/' + d.rid)); await remove(ref(db, 'rooms/' + d.rid)); } catch (x) { toast(errText(x)); } } }
   // admin
