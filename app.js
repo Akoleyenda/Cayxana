@@ -67,10 +67,22 @@ const I = {
 };
 const svg = (p, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}>${p}</svg>`;
 function top(active) {
-  const items = [['home', '#home', 'Dəhliz', I.home], ['online', '#online', 'Online', I.online], ['msgs', '#msgs', 'Mesajlar', I.msg], ['rooms', '#rooms', 'Meyxana', I.mey], ['profile', '#profile/' + me.uid, 'Profil', I.user]];
-  if (isAdmin) items.push(['admin', '#admin', 'Admin panel', I.admin]);
-  return `<div class="top"><a class="logo" href="#home">Çayxana</a>${items.map(([k, h, l, p]) =>
-    `<a class="ic ${k === active ? 'on' : ''}" href="${h}" aria-label="${l}">${svg(p)}${k === 'msgs' ? `<span class="badge" id="ub">${unreadTotal || ''}</span>` : ''}</a>`).join('')}</div>`;
+  const tabs = [['home', '#home', 'Dəhliz', I.home], ['online', '#online', 'Online', I.online], ['msgs', '#msgs', 'Mesajlar', I.msg], ['rooms', '#rooms', 'Meyxana', I.mey], ['profile', '#profile/' + me.uid, 'Profil', I.user]];
+  return `<div class="top"><a class="logo" href="#home">Çayxana</a>
+    ${isAdmin ? `<a class="ic ${active === 'admin' ? 'on' : ''}" href="#admin" aria-label="Admin panel">${svg(I.admin)}</a>` : ''}</div>
+  <nav class="tabbar">${tabs.map(([k, h, l, p]) =>
+    `<a class="${k === active ? 'on' : ''}" href="${h}">${svg(p)}<span>${l}</span>${k === 'msgs' ? `<span class="badge" id="ub">${unreadTotal || ''}</span>` : ''}</a>`).join('')}</nav>`;
+}
+/* ---------- tətbiq kimi yüklə ---------- */
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (live.any) live.any(); });
+window.addEventListener('appinstalled', () => { installEvt = null; toast('Çayxana telefona yükləndi!'); });
+async function installApp() {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; if (live.any) live.any(); }
+  else if (isIOS()) toast('Safari-də aşağıdakı “Paylaş” düyməsini bas, sonra “Ana ekrana əlavə et” seç.');
+  else toast('Chrome menyusunda (⋮) “Tətbiqi quraşdır” və ya “Ana ekrana əlavə et” seç.');
 }
 const strip = (t, r = '') => `<div class="strip">${t}${r ? `<span>${r}</span>` : ''}</div>`;
 
@@ -217,6 +229,7 @@ function home() {
         <div class="grow"><div style="font:800 18px 'Playfair Display',Georgia,serif">Meyxana</div><div style="font-size:13px;color:var(--v-text)">Dostlarınla eyni anda musiqi dinlə</div></div>
         <b style="color:#c4b2ff;font-size:14px">Keç ›</b></a>`}
       <div class="card list" style="overflow:hidden">
+        ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:15px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
         <a href="#msgs">Mesajlarım ${unreadTotal ? `<span class="unread">${unreadTotal}</span>` : '<span class="r">›</span>'}</a>
         <a href="#online">Online — Kişilər / Qadınlar <span class="r">${onlineCount}</span></a>
         <a href="#shop">Mağaza <span class="r">›</span></a>
@@ -782,6 +795,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'authTab') { authTab = d.v; renderLogin(); }
   else if (a === 'sex') { regSex = d.v; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); }
   else if (a === 'logout') logout();
+  else if (a === 'install') installApp();
   else if (a === 'bonus') claimBonus();
   else if (a === 'otab') { onlineTab = d.v; online(); }
   else if (a === 'report') report(d.uid, d.nick);
