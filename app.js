@@ -1032,7 +1032,7 @@ async function sendVoice(cid, other, onick, dataUrl, sec) {
 }
 
 /* ---------- Meyxana: səsli söhbət (WebRTC) ---------- */
-function voiceRoom(rid) {
+function voiceRoom(rid, onState = () => {}) {
   const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
   let stream = null, pcs = {}, pend = {}, joined = false, muted = false, peers = {}, offs = [];
   const draw = () => {
@@ -1076,7 +1076,7 @@ function voiceRoom(rid) {
     stream?.getTracks().forEach((t) => t.stop()); stream = null;
     await remove(ref(db, `voice/${rid}/peers/${me.uid}`)).catch(() => {});
     remove(ref(db, `voice/${rid}/sig/${me.uid}`)).catch(() => {});
-    draw();
+    onState(false); draw();
   };
   const ctl = {
     join: async () => {
@@ -1094,7 +1094,7 @@ function voiceRoom(rid) {
       for (const id of Object.keys(existing)) if (id !== me.uid) {
         const pc = pcFor(id); const of = await pc.createOffer(); await pc.setLocalDescription(of); send(id, 'offer', { type: of.type, sdp: of.sdp });
       }
-      toast('Səsli söhbətə qoşuldun 🎙'); draw();
+      onState(true); toast('Səsli söhbətə qoşuldun 🎙 Musiqinin səsi azaldıldı'); draw();
     },
     leave,
     mute: () => { muted = !muted; stream?.getAudioTracks().forEach((t) => { t.enabled = !muted; }); set(ref(db, `voice/${rid}/peers/${me.uid}/muted`), muted).catch(() => {}); draw(); },
@@ -1208,6 +1208,12 @@ async function buy(item, color) {
 }
 
 /* ---------- Meyxana: otaqlar ---------- */
+const THEMES = {
+  gece: { n: 'Gecə', ic: '🌙', c: '#3b2a7a' }, klassika: { n: 'Klassika', ic: '🎻', c: '#6b4a1f' }, toy: { n: 'Toy', ic: '💃', c: '#7a2a4a' },
+  rep: { n: 'Rep', ic: '🎤', c: '#333344' }, pop: { n: 'Pop', ic: '⭐', c: '#2a4a7a' }, sakit: { n: 'Sakit', ic: '🍃', c: '#2a5a4a' }, radio: { n: 'Radio', ic: '📻', c: '#7a5a1f' },
+};
+const theme = (r) => THEMES[r?.theme] || THEMES.gece;
+let newRoomTheme = 'gece';
 function rooms() {
   setWhere('Meyxana');
   if (settings.meyOn === false && !isAdmin) { $app.innerHTML = top('rooms') + '<div class="mey"><div class="empty">Meyxana müvəqqəti bağlıdır</div></div>'; return; }
@@ -1216,18 +1222,20 @@ function rooms() {
     <div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="small" style="color:var(--v-dim);font-weight:600;letter-spacing:.8px">MEYXANA</div><h1 style="margin:2px 0 0;font:800 26px 'Playfair Display',Georgia,serif;color:#f1eefc">Otaqlar</h1></div><span class="small" style="color:var(--v-dim)" id="rc"></span></div>
     <form class="vcard pad" data-form="newroom" style="display:flex;flex-direction:column;gap:10px">
       <label><span class="hide">Otağın adı</span><input class="vinp" name="n" maxlength="30" placeholder="Yeni otağın adı…" required></label>
+      <div class="row" style="gap:6px;flex-wrap:wrap" id="thm">${Object.entries(THEMES).filter(([k]) => k !== 'radio').map(([k, t]) => `<button type="button" class="chip ${newRoomTheme === k ? 'on' : ''}" data-act="rtheme" data-v="${k}">${t.ic} ${t.n}</button>`).join('')}</div>
       ${me.perks?.room || isAdmin ? '<label class="row small" style="color:var(--v-text)"><input type="checkbox" name="p" style="width:18px;height:18px;accent-color:var(--gold)">Şəxsi otaq (yalnız linklə)</label>' : ''}
+      ${isAdmin ? '<label class="row small" style="color:var(--gold-t)"><input type="checkbox" name="radio" style="width:18px;height:18px;accent-color:var(--gold)">📻 Rəsmi radio otağı (həmişə musiqi çalır)</label>' : ''}
       <button class="btn gold">+ Otaq yarat</button></form>
     <div id="rl" style="display:flex;flex-direction:column;gap:10px"><div class="empty">Yüklənir…</div></div>
   </div></div>`;
   watch(ref(db, 'rooms'), (s) => {
     const arr = []; s.forEach((c) => { const v = c.val(); if (!v.private || v.owner === me.uid || isAdmin) arr.push({ id: c.key, ...v }); });
     const cnt = (r) => Object.keys(r.members || {}).length;
-    arr.sort((a, b) => cnt(b) - cnt(a) || (b.created || 0) - (a.created || 0));
+    arr.sort((a, b) => (b.radio ? 1 : 0) - (a.radio ? 1 : 0) || cnt(b) - cnt(a) || (b.created || 0) - (a.created || 0));
     document.getElementById('rc').textContent = `${arr.length} otaq · ${arr.reduce((a, r) => a + cnt(r), 0)} nəfər`;
     document.getElementById('rl').innerHTML = arr.length ? arr.map((r) => `
-      <div class="vcard room"><div class="ico">${svg(I.mey, 'width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"')}</div>
-        <div class="grow"><b style="font-size:15px">${esc(r.name)}</b>${r.private ? ' <span class="tag gold">şəxsi</span>' : ''}
+      <div class="vcard room" style="${r.radio ? 'border-color:var(--gold-line)' : ''}"><div class="ico" style="background:${theme(r).c};font-size:26px">${theme(r).ic}</div>
+        <div class="grow"><b style="font-size:15px">${esc(r.name)}</b>${r.radio ? ' <span class="tag gold">RƏSMİ</span>' : ''}${r.private ? ' <span class="tag gold">şəxsi</span>' : ''}
           <div class="small" style="color:var(--v-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.now?.title ? 'İndi: ' + esc(r.now.title) : 'Mahnı yoxdur'}</div>
           <div class="small" style="color:var(--v-dim)">${esc(r.ownerNick)} · ${cnt(r)} nəfər</div></div>
         <a class="btn vio sm" href="#room/${r.id}">Qoşul</a></div>`).join('') : '<div class="empty">Hələ otaq yoxdur. İlk otağı sən yarat!</div>';
@@ -1236,7 +1244,8 @@ function rooms() {
 async function newRoom(f) {
   const name = clean(f.n.value).slice(0, 30); if (!name) return;
   try {
-    const r = await push(ref(db, 'rooms'), { name, owner: me.uid, ownerNick: me.nick, private: !!f.p?.checked, created: serverTimestamp() });
+    const radio = !!f.radio?.checked && isAdmin;
+    const r = await push(ref(db, 'rooms'), { name, owner: me.uid, ownerNick: me.nick, private: !!f.p?.checked, created: serverTimestamp(), theme: radio ? 'radio' : newRoomTheme, ...(radio ? { radio: true, cfg: { ctl: 'owner', add: 'all', auto: true } } : { cfg: { ctl: 'all', add: 'all', auto: true, dj: false } }) });
     location.hash = '#room/' + r.key;
   } catch (e) { toast(errText(e)); }
 }
@@ -1259,7 +1268,7 @@ async function room(rid) {
   pageSubs.push(() => update(ref(db, 'online/' + me.uid), { room: null }).catch(() => {}));
   $app.innerHTML = top('rooms') + `
   <div class="mey"><div class="page" style="padding:12px">
-    <div class="row" style="justify-content:space-between;padding:0 2px"><div class="row" style="align-items:baseline"><h1 style="margin:0;font:800 22px 'Playfair Display',Georgia,serif;color:#f1eefc">${esc(R.name)}</h1><span class="small" style="color:var(--v-dim)" id="mc"></span></div><span class="small" style="color:var(--green);font-weight:600">● canlı</span></div>
+    <div class="row" style="justify-content:space-between;padding:0 2px"><div class="row" style="align-items:baseline"><h1 style="margin:0;font:800 22px 'Playfair Display',Georgia,serif;color:#f1eefc">${theme(R).ic} ${esc(R.name)}</h1><span class="small" style="color:var(--v-dim)" id="mc"></span></div><span class="small" style="color:var(--green);font-weight:600">● canlı</span></div>
     <div class="vcard">
       <div class="video"><div id="yt"></div><div class="idle" id="idle">${svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', 'width="40" height="40" fill="none" stroke="#8f86b3" stroke-width="1.6"')}<span>Mahnı yoxdur. Aşağıdan axtar və əlavə et.</span></div>
         <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div><div class="floats" id="rfl"></div></div>
@@ -1268,6 +1277,7 @@ async function room(rid) {
         <button class="cb" data-act="rnext" aria-label="Növbəti" id="bn"><svg viewBox="0 0 24 24" fill="none" stroke="#e0d6ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/></svg></button>
         <button class="cb play" data-act="rplay" aria-label="Oxut / dayandır" id="bp">${PAUSE}</button>
         <div class="grow" style="padding-left:4px"><div id="nt" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="small" style="color:var(--v-dim)" id="ni"></div></div>
+        <button class="cb" data-act="rmini" aria-label="Kiçik ekran / yalnız səs" title="Kiçik ekran" style="font-size:15px">🎧</button>
       </div>
     </div>
     <form class="vcard pad" data-form="yts" style="display:flex;flex-direction:column;gap:10px">
@@ -1282,7 +1292,9 @@ async function room(rid) {
     </div>
     <button class="vcard" data-act="rmore" id="rmoreb" style="width:100%;padding:12px;color:#c4b2ff;font:700 14px Inter,sans-serif;cursor:pointer">⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)</button>
     <div id="rmore" style="display:none;flex-direction:column;gap:12px">
-      <div class="vcard"><div class="ttl">Reaksiya və səs</div><div class="row" id="rbar" style="padding:10px;gap:6px;flex-wrap:wrap"></div></div>
+      <div class="vcard"><div class="ttl">Reaksiya və səs</div><div class="row" id="rbar" style="padding:10px;gap:6px;flex-wrap:wrap"></div>
+        <label class="row small" style="padding:0 14px 12px;gap:10px;color:var(--v-text)">🔊 Musiqi səsi<input type="range" min="0" max="100" id="rvol" style="flex:1;accent-color:var(--gold)"></label></div>
+      <div class="vcard" id="rset"></div>
       <div class="vcard"><div class="ttl">Növbə <span id="qc"></span></div><div id="ql"></div></div>
       <div class="vcard"><div class="ttl">🎤 Səsli söhbət</div><div id="vbox"></div><div id="vaud" style="display:none"></div></div>
       <div class="vcard"><div class="ttl">🕘 Son çalınanlar</div><div id="rhist"></div></div>
@@ -1300,14 +1312,39 @@ async function room(rid) {
   onDisconnect(mRef).remove(); set(mRef, me.nick);
   pageSubs.push(() => { remove(mRef).catch(() => {}); onDisconnect(mRef).cancel(); });
 
-  let now = null, queue = [], members = {}, player = null, ready = false, loaded = null, unlocked = false;
-  const canCtl = () => true; // otaqdakı hər kəs idarə edə bilər
+  let now = null, queue = [], members = {}, player = null, ready = false, loaded = null, unlocked = false, cfg = R.cfg || {}, isFriendOfOwner = false, hist = [];
+  const isOwner = () => R.owner === me.uid || isAdmin;
+  const canCtl = () => cfg.ctl !== 'owner' || isOwner();
+  const canAdd = () => isOwner() || cfg.add === 'all' || !cfg.add || (cfg.add === 'friends' && isFriendOfOwner);
+  let vol = 100; try { vol = +localStorage.getItem('cx_vol') || 100; } catch (e) {}
+  let voiceOn = false;
+  const applyVol = () => { try { player?.setVolume(voiceOn ? Math.min(vol, 30) : vol); } catch (e) {} };
+  let mini = false; try { mini = localStorage.getItem('cx_mini') === '1'; } catch (e) {}
+  const applyMini = () => { document.querySelector('.mey .video')?.classList.toggle('mini', mini); };
+  applyMini();
+  const rv = document.getElementById('rvol'); if (rv) { rv.value = vol; rv.addEventListener('input', () => { vol = +rv.value; try { localStorage.setItem('cx_vol', vol); } catch (e) {} applyVol(); }); }
+  const drawSet = () => {
+    const el = document.getElementById('rset'); if (!el) return;
+    const ms = Object.entries(members).filter(([id]) => id !== me.uid);
+    const opt = (k, v, l) => `<button class="chip ${((cfg[k] || (k === 'add' || k === 'ctl' ? 'all' : '')) === v) ? 'on' : ''}" data-act="rcfg" data-k="${k}" data-v="${v}" ${isOwner() ? '' : 'disabled'}>${l}</button>`;
+    const tog = (k, l, def) => { const on = cfg[k] === undefined ? def : !!cfg[k]; return `<div class="vrow" style="font-size:14px"><span>${l}</span><button class="sw ${on ? 'on' : ''}" data-act="rcfg" data-k="${k}" data-v="${on ? '0' : '1'}" ${isOwner() ? '' : 'disabled'} aria-label="${l}"><i></i></button></div>`; };
+    el.innerHTML = `<div class="ttl">⚙️ Otaq qaydaları <span>${isOwner() ? 'sən idarə edirsən' : 'yalnız sahibi dəyişir'}</span></div>
+      <div class="pad" style="display:flex;flex-direction:column;gap:8px;padding-bottom:4px">
+        <div class="small" style="color:var(--v-dim)">Mahnı əlavə etmək</div><div class="row" style="gap:6px;flex-wrap:wrap">${opt('add', 'all', 'Hamı')}${opt('add', 'friends', 'Sahibin dostları')}${opt('add', 'owner', 'Yalnız sahibi')}</div>
+        <div class="small" style="color:var(--v-dim)">Dayandırmaq / keçmək</div><div class="row" style="gap:6px;flex-wrap:wrap">${opt('ctl', 'all', 'Hamı')}${opt('ctl', 'owner', 'Yalnız sahibi')}</div></div>
+      ${tog('dj', '🎧 DJ növbəsi (hər kəs növbə ilə)', false)}${tog('auto', '🔁 Avto-pleylist (növbə boşalanda)', true)}
+      ${isOwner() && ms.length ? `<div class="small pad" style="color:var(--v-dim);padding-bottom:0">Otaqdakılar</div>${ms.map(([id, nick]) => `<div class="vrow" style="font-size:14px"><a href="#profile/${id}" style="color:#f1eefc">${esc(nick)}</a><button class="chip" data-act="rkick" data-uid="${id}" data-nick="${esc(nick)}" style="color:var(--red)">Çıxar</button></div>`).join('')}` : ''}`;
+  };
+  watch(ref(db, `rooms/${rid}/cfg`), (s) => { cfg = s.val() || {}; drawSet(); drawNow(); });
+  watch(ref(db, `rooms/${rid}/banned/${me.uid}`), (s) => { if (s.val() === true && !isAdmin) { toast('Səni bu otaqdan çıxarıblar'); location.hash = '#rooms'; } });
+  if (R.owner !== me.uid) watch(ref(db, `friends/${R.owner}/${me.uid}`), (s) => { isFriendOfOwner = s.val() === 'ok'; });
+  watch(query(ref(db, `roomhist/${rid}`), limitToLast(40)), (s) => { hist = []; s.forEach((c) => { hist.push(c.val()); }); });
   let quietUntil = 0; const quiet = () => { quietUntil = Date.now() + 2000; };
   const pos = () => !now ? 0 : now.paused ? (now.pos || 0) : Math.max(0, (nowMs() - now.startAt) / 1000);
 
   watch(ref(db, `rooms/${rid}/owner`), (s) => { if (!s.exists()) { toast('Otaq bağlandı'); location.hash = '#rooms'; } else R = { ...R, owner: s.val() }; });
   watch(ref(db, `rooms/${rid}/members`), (s) => {
-    members = s.val() || {}; const n = Object.keys(members).length;
+    members = s.val() || {}; const n = Object.keys(members).length; drawSet();
     document.getElementById('mc').textContent = n + ' nəfər'; document.getElementById('mc2').textContent = n + ' nəfər';
     drawNow();
   });
@@ -1333,6 +1370,7 @@ async function room(rid) {
     document.getElementById('bp').innerHTML = now && !now.paused ? PAUSE : PLAY;
     document.getElementById('bp').disabled = !canCtl() || !now;
     document.getElementById('bn').disabled = !canCtl() || !now;
+    const sf = document.querySelector('form[data-form=yts]'); if (sf) sf.style.display = canAdd() ? '' : 'none';
     roomCtl?.extras?.drawBar();
   }
   function sync() {
@@ -1348,14 +1386,29 @@ async function room(rid) {
     if (Math.abs(player.getCurrentTime() - pos()) > 3) { quiet(); player.seekTo(pos(), true); }
     if (st !== 1 && st !== 3 && unlocked) { quiet(); player.playVideo(); }
   }
+  async function pickAuto() {
+    if (cfg.auto === false && !R.radio) return null;
+    const recent = new Set(hist.slice(-8).map((h) => h.vid)); if (now) recent.add(now.vid);
+    const pool = [...new Map(hist.filter((h) => !recent.has(h.vid)).map((h) => [h.vid, h])).values()];
+    if (pool.length >= 3) { const h = pool[Math.floor(Math.random() * pool.length)]; return { vid: h.vid, title: h.title, by: '🔁 Avto', byUid: null, auto: true }; }
+    try {
+      const base = (now?.title || hist[hist.length - 1]?.title || '').replace(/\(.*?\)|\[.*?\]|official|video|lyrics|klip/gi, '').split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
+      if (!base) return null;
+      const res = (await ytSearch(base)).filter((r) => !recent.has(r.vid));
+      if (!res.length) return null;
+      const r = res[Math.floor(Math.random() * Math.min(res.length, 5))];
+      return { vid: r.vid, title: r.title, by: '🔁 Avto', byUid: null, auto: true };
+    } catch (e) { return null; }
+  }
   async function advance(fromVid) {
-    const nxt = queue[0] || null;
+    let nxt = (cfg.dj && now?.byUid ? queue.find((q) => q.byUid !== now.byUid) : null) || queue[0] || null;
+    if (!nxt) nxt = await pickAuto();
     const tx = await runTransaction(ref(db, `rooms/${rid}/now`), (cur) => {
       if ((cur?.vid || null) !== (fromVid || null)) return; // başqası artıq keçirib
-      return nxt ? { vid: nxt.vid, title: nxt.title, by: nxt.by, startAt: nowMs() + 1500, paused: false } : null;
+      return nxt ? { vid: nxt.vid, title: nxt.title, by: nxt.by, byUid: nxt.byUid || null, startAt: nowMs() + 1500, paused: false } : null;
     });
     if (tx.committed && nxt) {
-      remove(ref(db, `rooms/${rid}/queue/${nxt.key}`)).catch(() => {});
+      if (nxt.key) remove(ref(db, `rooms/${rid}/queue/${nxt.key}`)).catch(() => {});
       push(ref(db, `roomhist/${rid}`), { vid: nxt.vid, title: nxt.title, by: nxt.by, ts: serverTimestamp() }).catch(() => {});
       if (fromVid) remove(ref(db, `roomlive/${rid}/votes/${fromVid}`)).catch(() => {});
     }
@@ -1370,19 +1423,24 @@ async function room(rid) {
     },
     next: () => { if (now && canCtl()) advance(now.vid); },
     add: async (item) => {
+      if (!canAdd()) return toast(cfg.add === 'friends' ? 'Bu otaqda yalnız sahibin dostları mahnı əlavə edə bilər' : 'Bu otaqda yalnız sahibi mahnı əlavə edir');
+      if (cfg.dj && !isOwner() && queue.filter((q) => q.byUid === me.uid).length >= 2) return toast('DJ növbəsi: növbədə ən çox 2 mahnın ola bilər');
       try {
         const fresh = (await get(ref(db, `rooms/${rid}/now`))).val();
-        if (!fresh) {
-          await set(ref(db, `rooms/${rid}/now`), { vid: item.vid, title: item.title, by: me.nick, startAt: nowMs() + 1500, paused: false });
+        if (!fresh || fresh.auto) {
+          await set(ref(db, `rooms/${rid}/now`), { vid: item.vid, title: item.title, by: me.nick, byUid: me.uid, startAt: nowMs() + 1500, paused: false });
           push(ref(db, `roomhist/${rid}`), { vid: item.vid, title: item.title, by: me.nick, ts: serverTimestamp() }).catch(() => {});
-        } else await push(ref(db, `rooms/${rid}/queue`), { vid: item.vid, title: item.title, by: me.nick, ts: serverTimestamp() });
+        } else await push(ref(db, `rooms/${rid}/queue`), { vid: item.vid, title: item.title, by: me.nick, byUid: me.uid, ts: serverTimestamp() });
         toast('Növbəyə əlavə olundu'); addXp(3); bumpStat('song'); progress('song');
       } catch (e) { toast(errText(e)); }
     },
+    setCfg: (k, v) => { if (!isOwner()) return; const val = v === '1' ? true : v === '0' ? false : v; set(ref(db, `rooms/${rid}/cfg/${k}`), val).catch((e) => toast(errText(e))); },
+    kick: async (uid, nick) => { if (!isOwner() || !confirm(`${nick} otaqdan çıxarılsın?`)) return; try { await update(ref(db), { [`rooms/${rid}/banned/${uid}`]: true, [`rooms/${rid}/members/${uid}`]: null }); toast(`${nick} çıxarıldı`); } catch (e) { toast(errText(e)); } },
+    mini: () => { mini = !mini; try { localStorage.setItem('cx_mini', mini ? '1' : '0'); } catch (e) {} applyMini(); toast(mini ? '🎧 Kiçik ekran: video kiçildi, musiqi davam edir' : 'Böyük ekran'); },
     unlock: () => { unlocked = true; document.getElementById('tap').style.display = 'none'; if (player && ready) { quiet(); player.unMute(); if (!now?.paused) player.playVideo(); sync(); } },
   };
   roomCtl.extras = roomExtras(rid, () => now, () => members, advance, roomCtl.add);
-  roomCtl.voice = voiceRoom(rid);
+  roomCtl.voice = voiceRoom(rid, (on) => { voiceOn = on; applyVol(); });
   pageSubs.push(() => { roomCtl = null; });
 
   // player
@@ -1391,7 +1449,7 @@ async function room(rid) {
   player = new YT.Player('yt', {
     playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
     events: {
-      onReady: () => { ready = true; drawNow(); sync(); },
+      onReady: () => { ready = true; applyVol(); drawNow(); sync(); },
       onStateChange: (e) => {
         if (e.data === 0 && now) { advance(now.vid); return; }
         // YouTube-un öz düyməsi ilə dayandırıb/oxudanda hamıya göndər
@@ -1638,6 +1696,10 @@ document.addEventListener('click', async (e) => {
   else if (a === 'unmute') roomCtl?.unlock();
   else if (a === 'addq') { const it = lastResults[+d.i]; if (it) { roomCtl?.add(it); closeSearch(); } }
   else if (a === 'yclose') closeSearch();
+  else if (a === 'rtheme') { newRoomTheme = d.v; document.querySelectorAll('#thm .chip').forEach((b) => b.classList.toggle('on', b === el)); }
+  else if (a === 'rcfg') roomCtl?.setCfg(d.k, d.v);
+  else if (a === 'rkick') roomCtl?.kick(d.uid, d.nick);
+  else if (a === 'rmini') roomCtl?.mini();
   else if (a === 'rmore') { const m = document.getElementById('rmore'), open = m.style.display === 'none'; m.style.display = open ? 'flex' : 'none'; el.textContent = open ? '▴ Gizlət' : '⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)'; }
   else if (a === 'share') { const url = location.href; try { if (navigator.share) await navigator.share({ title: 'Çayxana · Meyxana', url }); else { await navigator.clipboard.writeText(url); toast('Link kopyalandı'); } } catch (x) {} }
   else if (a === 'delroom') { if (confirm('Otaq bağlansın?')) { try { await remove(ref(db, 'roomchat/' + d.rid)); await remove(ref(db, 'rooms/' + d.rid)); } catch (x) { toast(errText(x)); } } }
