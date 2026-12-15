@@ -205,7 +205,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, table, vrooms, vroom, wheel, meet };
+  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage };
   const fn = pages[name] || home;
   if (name === 'admin' && !isAdmin) return home();
   fn(arg);
@@ -242,6 +242,7 @@ function home() {
         <a href="#online">Online — Kişilər / Qadınlar <span class="r">${onlineCount}</span></a>
         <a href="#games">Oyunlar — Domino, Uzun nərd <span class="r">›</span></a>
         <a href="#vrooms">🎙 Səsli otaqlar <span class="r">›</span></a>
+        <a href="#bank">🪙 Bank və bal köçürmə ${me.bank ? '<span class="r">🏦</span>' : '<span class="r">›</span>'}</a>
         <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
         <a href="#wheel">🎡 Bəxt çarxı ${me.lastSpin === dayKey() ? '<span class="r">sabah</span>' : '<span class="unread">1</span>'}</a>
         <a href="#friends">Dostlarım ${frReq ? `<span class="unread">${frReq}</span>` : '<span class="r">›</span>'}</a>
@@ -353,7 +354,7 @@ async function profile(uid) {
       <div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><a class="btn ghost" href="#games">Oyunlar</a></div>` : `
       ${ign ? '<div class="card pad small" style="color:#f0c46a">Bu istifadəçini iqnor etmisən: sənə yaza bilmir.</div>' : ''}
       <div class="grid2"><a class="btn gold" href="#chat/${uid}">Mesaj yaz</a>${frBtn}</div>
-      <button class="btn gl" data-act="giftpick">🎁 Hədiyyə at</button>
+      <div class="grid2"><button class="btn gl" data-act="giftpick">🎁 Hədiyyə at</button><button class="btn gl" data-act="balto" data-nick="${esc(u.nick)}">💸 Bal göndər</button></div>
       ${showGifts ? `<div class="card" style="overflow:hidden"><div class="ttl">Hədiyyə seç <span>balın: ${fmtBal(me.bal)}</span></div>
         ${Object.keys(cat).length ? Object.entries(cat).map(([k, g]) => `<div class="person"><span style="font-size:28px">${esc(g.icon)}</span><div class="grow"><b>${esc(g.name)}</b><div class="small muted">${fmtBal(g.bal)} bal</div></div>
           <button class="btn gold sm" data-act="giftsend" data-type="${k}" data-uid="${uid}" data-nick="${esc(u.nick)}" ${(me.bal || 0) < g.bal ? 'disabled' : ''}>Göndər</button></div>`).join('') : '<div class="empty">Hədiyyə kataloqu hələ boşdur</div>'}</div>` : ''}
@@ -1652,6 +1653,77 @@ function drawTour() {
   document.body.appendChild(el);
 }
 
+/* ---------- Çayxana pulu: köçürmə və bank ---------- */
+const TX_FEE = 0.05, BANK_RATE = 0.01, BANK_MAX_DAYS = 30;
+let bankTo = '';
+const bankInterest = (b) => (b ? Math.floor(b.amt * BANK_RATE * Math.min(BANK_MAX_DAYS, Math.max(0, (nowMs() - b.ts) / 864e5))) : 0);
+function bankPage() {
+  setWhere('Bank');
+  const draw = () => {
+    const b = me.bank, int = bankInterest(b);
+    $app.innerHTML = top('') + strip('🪙 Çayxana bankı') + `<div class="page">
+      <div class="card pad row" style="gap:18px"><div class="grow"><div class="small muted">Balın</div><b style="font-size:24px;color:var(--gold-t)">${fmtBal(me.bal)}</b></div>
+        <div style="text-align:right"><div class="small muted">Bankda</div><b style="font-size:18px">${fmtBal(b ? b.amt + int : 0)}</b></div></div>
+      <form class="card pad" data-form="txsend" style="display:flex;flex-direction:column;gap:10px">
+        <b>💸 Bal göndər</b>
+        <div class="small muted">Dostuna bal köçür. Köçürmə haqqı ${TX_FEE * 100}% (ən azı 1 bal) — o pul yox olur, buna görə bal getdikcə qiymətli olur.</div>
+        <label><span class="hide">Kimə (nick)</span><input class="inp" name="to" placeholder="Kimə — nick" value="${esc(bankTo)}" autocomplete="off" required></label>
+        <label><span class="hide">Məbləğ</span><input class="inp" name="amt" type="number" inputmode="numeric" min="10" step="1" placeholder="Neçə bal? (ən azı 10)" required></label>
+        <div class="small muted" id="txfee"></div>
+        <button class="btn gold">Göndər</button></form>
+      <div class="card pad" style="display:flex;flex-direction:column;gap:10px">
+        <b>🏦 Əmanət</b>
+        ${b ? `<div class="row" style="gap:10px"><div class="grow"><div>${fmtBal(b.amt)} bal qoyulub</div><div class="small muted">Gəlir: <b style="color:var(--green)">+${fmtBal(int)}</b> · gündə ${BANK_RATE * 100}% (ən çox ${BANK_MAX_DAYS} gün)</div></div><button class="btn gold sm" data-act="bankout">Götür</button></div>`
+        : `<div class="small muted">Balını banka qoy, hər gün ${BANK_RATE * 100}% gəlir gətirsin (ən çox ${BANK_MAX_DAYS} gün). İstədiyin vaxt faizi ilə birlikdə götürərsən.</div>
+          <form class="row" data-form="bankin" style="gap:8px"><label class="grow"><span class="hide">Məbləğ</span><input class="inp" name="amt" type="number" inputmode="numeric" min="100" step="1" placeholder="Ən azı 100 bal" required></label><button class="btn gold">Qoy</button></form>`}
+      </div>
+      <div class="card" style="overflow:hidden"><div class="ttl">🧾 Son köçürmələr</div><div id="txl"><div class="empty">Yüklənir…</div></div></div>
+    </div>`;
+    const f = document.querySelector('form[data-form=txsend]');
+    f?.amt.addEventListener('input', () => { const a = Math.floor(+f.amt.value || 0); const fee = a ? Math.max(1, Math.ceil(a * TX_FEE)) : 0; document.getElementById('txfee').textContent = a >= 10 ? `Alan alacaq: ${fmtBal(a - fee)} bal · haqq: ${fee}` : ''; });
+  };
+  draw(); live.any = draw;
+  watch(query(ref(db, 'txlog/' + me.uid), limitToLast(20)), (s) => {
+    const arr = []; s.forEach((c) => { arr.push(c.val()); }); arr.reverse();
+    const el = document.getElementById('txl'); if (!el) return;
+    el.innerHTML = arr.length ? arr.map((t) => `<div class="person"><span style="font-size:20px">${t.in ? '📥' : '📤'}</span><div class="grow"><b>${esc(t.nick)}</b><div class="small muted">${tm(t.ts)}</div></div><b style="color:${t.in ? 'var(--green)' : 'var(--red)'}">${t.in ? '+' : '−'}${fmtBal(t.amt)}</b></div>`).join('') : '<div class="empty">Hələ köçürmə yoxdur</div>';
+  });
+}
+async function txSend(f) {
+  const nick = f.to.value.trim(), amt = Math.floor(+f.amt.value || 0);
+  if (amt < 10) return toast('Ən azı 10 bal');
+  if (amt > (me.bal || 0)) return toast('Balans çatmır');
+  const s = await get(ref(db, 'nicks/' + nick.toLowerCase())); if (!s.exists()) return toast('Belə nick yoxdur');
+  const to = s.val(); if (to === me.uid) return toast('Özünə göndərmək olmaz');
+  const fee = Math.max(1, Math.ceil(amt * TX_FEE)), net = amt - fee;
+  if (!confirm(`${nick} adlı istifadəçiyə ${fmtBal(amt)} bal göndərilsin? O ${fmtBal(net)} bal alacaq.`)) return;
+  try {
+    const toBal = (await get(ref(db, `users/${to}/bal`))).val() || 0;
+    const id = push(ref(db, 'txlog/' + to)).key;
+    await update(ref(db), {
+      [`users/${me.uid}/bal`]: (me.bal || 0) - amt,
+      [`users/${me.uid}/tx`]: { to, amt, net, ts: serverTimestamp() },
+      [`users/${to}/bal`]: toBal + net,
+      [`txlog/${to}/${id}`]: { from: me.uid, nick: me.nick, amt: net, in: true, ts: serverTimestamp() },
+      [`txlog/${me.uid}/${id}`]: { from: me.uid, nick, amt, in: false, ts: serverTimestamp() },
+    });
+    bankTo = ''; toast(`💸 ${fmtBal(net)} bal göndərildi`);
+    const cid = [me.uid, to].sort().join('_'); push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `💸 Sənə ${fmtBal(net)} bal göndərdim`, ts: serverTimestamp() }).catch(() => {}); dmInbox(to, nick, `💸 ${fmtBal(net)} bal göndərdim`);
+  } catch (e) { toast(/permission|İcazə/i.test(errText(e)) ? 'Köçürmə alınmadı, bir az sonra yenə cəhd et' : errText(e)); }
+}
+async function bankIn(f) {
+  const amt = Math.floor(+f.amt.value || 0);
+  if (amt < 100) return toast('Ən azı 100 bal'); if (amt > (me.bal || 0)) return toast('Balans çatmır');
+  try { await update(ref(db), { [`users/${me.uid}/bal`]: (me.bal || 0) - amt, [`users/${me.uid}/bank`]: { amt, ts: serverTimestamp() } }); toast('🏦 Banka qoyuldu'); }
+  catch (e) { toast(errText(e)); }
+}
+async function bankOut() {
+  const b = me.bank; if (!b) return;
+  const total = b.amt + bankInterest(b);
+  try { await update(ref(db), { [`users/${me.uid}/bal`]: (me.bal || 0) + total, [`users/${me.uid}/bank`]: null }); toast(`🏦 ${fmtBal(total)} bal götürüldü`); }
+  catch (e) { toast(errText(e)); }
+}
+
 /* ---------- Top 10 & axtarış ---------- */
 async function topPage() {
   setWhere('Top 10');
@@ -2182,6 +2254,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'unmute') roomCtl?.unlock();
   else if (a === 'addq') { const it = lastResults[+d.i]; if (it) { (tableCtl?.music || roomCtl)?.add(it); closeSearch(); } }
   else if (a === 'vrjoin') vroomCtl?.join();
+  else if (a === 'bankout') bankOut();
+  else if (a === 'balto') { bankTo = d.nick || ''; location.hash = '#bank'; }
   else if (a === 'vrhand') vroomCtl?.hand();
   else if (a === 'vrup') vroomCtl?.up(d.uid);
   else if (a === 'vrdown') vroomCtl?.down(d.uid);
@@ -2256,6 +2330,8 @@ document.addEventListener('submit', async (e) => {
   else if (k === 'yts') doYtSearch(f);
   else if (k === 'tnew') newTable();
   else if (k === 'vrnew') newVRoom(f);
+  else if (k === 'txsend') txSend(f);
+  else if (k === 'bankin') bankIn(f);
   else if (k === 'tchat') sendTableChat(f);
   else if (k === 'newroom') newRoom(f);
   else if (k === 'status') { await set(ref(db, `users/${me.uid}/status`), clean(f.s.value).slice(0, 60)); toast('Yadda saxlandı'); }

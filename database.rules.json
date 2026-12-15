@@ -57,7 +57,7 @@
           ".validate": "newData.isString() && newData.val().length <= 60"
         },
         "bal": {
-          ".write": "auth.uid === $uid && ((!data.exists() && newData.val() === 1000) || (data.exists() && newData.isNumber() && newData.val() >= 0 && newData.val() < data.val()) || (data.exists() && newData.val() === data.val() + 300 && newData.parent().child('lastBonus').val() === now && (!data.parent().child('lastBonus').exists() || data.parent().child('lastBonus').val() <= now - 3600000) && root.child('settings/bonusOn').val() !== false) || (data.exists() && newData.isNumber() && newData.val() > data.val() && newData.val() <= data.val() + 50 && newData.parent().child('lastWin').val() === now && (!data.parent().child('lastWin').exists() || data.parent().child('lastWin').val() <= now - 60000)))"
+          ".write": "(auth.uid === $uid && ((!data.exists() && newData.val() === 1000) || (data.exists() && newData.isNumber() && newData.val() >= 0 && newData.val() < data.val()) || (data.exists() && newData.val() === data.val() + 300 && newData.parent().child('lastBonus').val() === now && (!data.parent().child('lastBonus').exists() || data.parent().child('lastBonus').val() <= now - 3600000) && root.child('settings/bonusOn').val() !== false) || (data.exists() && newData.isNumber() && newData.val() > data.val() && newData.val() <= data.val() + 50 && newData.parent().child('lastWin').val() === now && (!data.parent().child('lastWin').exists() || data.parent().child('lastWin').val() <= now - 60000)))) || (auth != null && auth.uid !== $uid && data.exists() && newData.parent().parent().child(auth.uid).child('tx').child('ts').val() === now && newData.parent().parent().child(auth.uid).child('tx').child('to').val() === $uid && newData.val() === data.val() + newData.parent().parent().child(auth.uid).child('tx').child('net').val()) || (auth.uid === $uid && data.exists() && data.parent().child('bank').exists() && !newData.parent().child('bank').exists() && newData.val() > data.val() && newData.val() <= data.val() + data.parent().child('bank').child('amt').val() * 1.3 && newData.val() <= data.val() + data.parent().child('bank').child('amt').val() + data.parent().child('bank').child('amt').val() * 0.01 * (now - data.parent().child('bank').child('ts').val()) / 86400000)"
         },
         "lastBonus": {
           ".write": "auth.uid === $uid && newData.val() === now"
@@ -93,6 +93,13 @@
         },
         "lastSpin": {
           ".write": "auth.uid === $uid && newData.isString() && newData.val().length === 10"
+        },
+        "tx": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.child('ts').val() === now && newData.child('amt').isNumber() && newData.child('amt').val() >= 10 && newData.child('amt').val() % 1 === 0 && newData.child('to').isString() && newData.child('to').val() !== $uid && newData.child('net').isNumber() && newData.child('net').val() >= 0 && newData.child('net').val() % 1 === 0 && newData.child('net').val() <= newData.child('amt').val() * 0.95 && newData.parent().child('bal').val() === data.parent().child('bal').val() - newData.child('amt').val() && root.child('users').child(newData.child('to').val()).child('nick').exists()"
+        },
+        "bank": {
+          ".write": "auth.uid === $uid && ((!data.exists() && newData.child('ts').val() === now && newData.child('amt').isNumber() && newData.child('amt').val() >= 100 && newData.child('amt').val() % 1 === 0 && newData.parent().child('bal').val() === data.parent().child('bal').val() - newData.child('amt').val()) || (data.exists() && !newData.exists()))"
         }
       }
     },
@@ -338,6 +345,14 @@
           "$u": {
             ".write": "auth != null && auth.uid === $u && !newData.exists()"
           }
+        }
+      }
+    },
+    "txlog": {
+      "$u": {
+        ".read": "auth != null && auth.uid === $u",
+        "$id": {
+          ".write": "auth != null && !data.exists() && newData.child('from').val() === auth.uid"
         }
       }
     }
