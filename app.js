@@ -1,7 +1,7 @@
 import { firebaseConfig, YOUTUBE_API_KEY, BAD_WORDS } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getDatabase, ref, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, query, orderByChild, limitToLast, limitToFirst, increment } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+import { getDatabase, ref, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, query, orderByChild, limitToLast, limitToFirst, increment, onChildAdded } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
@@ -34,7 +34,7 @@ const nickColor = (u) => (u && isHex(u.perks?.color)) ? u.perks.color : (u?.sex 
 const RANKS = { vip: 'VIP', moder: 'Moder' };
 function nickHtml(u, uid, link = true) {
   const name = `<span class="nick" style="color:${nickColor(u)}">${esc(u?.nick || '?')}</span>`;
-  const tags = (u?.perks?.gold ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
+  const tags = (u?.xp ? lvTag(u.xp) : '') + (u?.perks?.gold ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
   return (link && uid ? `<a href="#profile/${uid}">${name}</a>` : name) + tags;
 }
 function avatar(u, cls = '', dot = false) {
@@ -166,12 +166,16 @@ onAuthStateChanged(auth, (user) => {
 async function startSession(user) {
   const uid = user.uid;
   isAdmin = (await get(ref(db, 'admins/' + uid))).val() === true;
-  let first = true;
+  let first = true, lastXpSeen = null;
   watch(ref(db, 'users/' + uid), (s) => {
     if (!s.exists()) { if (!registering) { signOut(auth); renderLogin('Profil tapılmadı, yenidən qeydiyyatdan keç.'); } return; }
     me = { ...s.val(), uid };
     if (me.banned && !isAdmin) { signOut(auth); renderLogin('Hesabın bloklanıb. Adminlə əlaqə saxla.'); return; }
-    if (first) { first = false; startPresence(); route(); } else refreshLive();
+    if (first) { first = false; startPresence(); route(); } else {
+      if (lastXpSeen !== (me.xp || 0)) update(ref(db, 'online/' + uid), { xp: me.xp || 0 }).catch(() => {});
+      refreshLive();
+    }
+    lastXpSeen = me.xp || 0;
   }, sessionSubs);
   watch(ref(db, 'settings'), (s) => { settings = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'shop'), (s) => { shop = s.val() || {}; refreshLive(); }, sessionSubs);
@@ -188,7 +192,7 @@ function startPresence() {
   const oRef = ref(db, 'online/' + me.uid);
   watch(ref(db, '.info/connected'), (s) => {
     if (s.val() !== true) return;
-    onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold }));
+    onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, xp: me.xp || 0 }));
   }, sessionSubs);
 }
 function setWhere(w) { where = w; if (me) set(ref(db, `online/${me.uid}/where`), w).catch(() => {}); }
@@ -201,7 +205,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, duel, butulka, quiz };
+  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, duel, butulka, quiz, wheel, meet };
   const fn = pages[name] || home;
   if (name === 'admin' && !isAdmin) return home();
   fn(arg);
@@ -227,6 +231,7 @@ function home() {
           <span class="grow"><b>Saatlıq bonus:</b> +300 bal</span>
           ${ready ? '<button class="btn gold sm" data-act="bonus">Götür</button>' : `<b style="padding:0 6px">${left} dəq</b>`}</div>`}
       </div>
+      ${dailyCard()}
       ${settings.meyOn === false && !isAdmin ? '' : `<a href="#rooms" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:16px;gap:14px;color:#fff">
         <div style="width:52px;height:52px;border-radius:14px;background:var(--v-acc);display:flex;align-items:center;justify-content:center">${svg(I.mey, 'width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"')}</div>
         <div class="grow"><div style="font:800 18px 'Playfair Display',Georgia,serif">Meyxana</div><div style="font-size:13px;color:var(--v-text)">Dostlarınla eyni anda musiqi dinlə</div></div>
@@ -236,6 +241,8 @@ function home() {
         <a href="#msgs">Mesajlarım ${unreadTotal ? `<span class="unread">${unreadTotal}</span>` : '<span class="r">›</span>'}</a>
         <a href="#online">Online — Kişilər / Qadınlar <span class="r">${onlineCount}</span></a>
         <a href="#games">Oyunlar — Duel, Butulka, Viktorina <span class="r">›</span></a>
+        <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
+        <a href="#wheel">🎡 Bəxt çarxı ${me.lastSpin === dayKey() ? '<span class="r">sabah</span>' : '<span class="unread">1</span>'}</a>
         <a href="#friends">Dostlarım ${frReq ? `<span class="unread">${frReq}</span>` : '<span class="r">›</span>'}</a>
         <a href="#shop">Mağaza <span class="r">›</span></a>
         <a href="#top">Top 10 <span class="r">›</span></a>
@@ -275,7 +282,7 @@ function online() {
     const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || u.nick.toLowerCase().includes(f))).sort((a, b) => (b.ts || 0) - (a.ts || 0));
     document.getElementById('olist').innerHTML = list.length ? list.map((u) => `
       <div class="person">${avatar({ nick: u.nick, perks: { gold: u.gold } }, '', true)}
-        <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color) ? u.color : (u.sex === 'Q' ? 'var(--q)' : 'var(--k)')}">${esc(u.nick)}</a>${u.gold ? '<span class="tag gold">Gold</span>' : ''}
+        <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color) ? u.color : (u.sex === 'Q' ? 'var(--q)' : 'var(--k)')}">${esc(u.nick)}</a>${u.xp ? lvTag(u.xp) : ''}${u.gold ? '<span class="tag gold">Gold</span>' : ''}
         <div class="small muted">${esc(u.age)} yaş · ${esc(u.where || '')}</div></div>
         ${u.uid === me.uid ? '<span class="small muted">sən</span>' : `<a class="btn gl sm" href="#chat/${u.uid}">Yaz</a>`}
       </div>`).join('') : '<div class="empty">Hələ heç kim yoxdur</div>';
@@ -302,50 +309,6 @@ function msgs() {
   get(ref(db, 'inbox/' + me.uid)).then(draw); live.inbox = draw;
 }
 
-/* ---------- Şəxsi yazışma ---------- */
-async function chat(other) {
-  if (!other || other === me.uid) return home();
-  setWhere('Mesajlar');
-  const os = await get(ref(db, 'users/' + other));
-  if (!os.exists()) { toast('İstifadəçi tapılmadı'); return msgs(); }
-  const o = os.val();
-  const cid = [me.uid, other].sort().join('_');
-  $app.innerHTML = top('msgs') + `
-  <div class="thread">
-    <div class="head"><a href="#msgs" class="btn ghost sm" aria-label="Geri" style="width:40px;padding:0">‹</a>${avatar(o)}
-      <div class="grow">${nickHtml(o, other)}<div class="small" id="ost" style="color:var(--dim)">…</div></div>
-      <button class="btn ghost sm" data-act="report" data-uid="${other}" data-nick="${esc(o.nick)}">Şikayət</button></div>
-    <div class="body" id="tb"><div class="empty">Yüklənir…</div></div>
-    ${me.muted ? '<div class="composer"><span class="muted small">Sən susdurulmusan, mesaj yaza bilməzsən.</span></div>' : `
-    <form class="composer" data-form="dm" data-other="${other}" data-cid="${cid}" data-onick="${esc(o.nick)}">
-      <label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off"></label>
-      <button class="btn gold" data-keep>Göndər</button></form>`}
-  </div>`;
-  watch(ref(db, 'online/' + other), (s) => { const el = document.getElementById('ost'); if (el) { el.textContent = s.exists() ? 'online' : 'offline'; el.style.color = s.exists() ? 'var(--green)' : 'var(--dim)'; } });
-  watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(100)), (s) => {
-    const tb = document.getElementById('tb'); if (!tb) return;
-    const arr = []; s.forEach((c) => { arr.push(c.val()); });
-    tb.innerHTML = arr.length ? arr.map((m) => `<div class="bub ${m.from === me.uid ? 'me' : 'them'}">${esc(m.text)}<div class="t">${tm(m.ts)}</div></div>`).join('') : '<div class="empty">İlk mesajı sən yaz</div>';
-    tb.scrollTop = tb.scrollHeight;
-    update(ref(db, `inbox/${me.uid}/${other}`), { unread: 0 }).catch(() => {});
-  });
-}
-async function sendDm(f) {
-  if (f.dataset.busy) return;
-  const raw = f.t.value, text = clean(raw); if (!text) return;
-  const other = f.dataset.other, cid = f.dataset.cid;
-  f.dataset.busy = '1'; f.t.value = ''; f.t.focus();
-  try {
-    await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text, ts: serverTimestamp() });
-  } catch (e) { f.t.value = raw; delete f.dataset.busy; toast('Mesaj getmədi: ' + errText(e)); return; }
-  delete f.dataset.busy;
-  try {
-    await update(ref(db), {
-      [`inbox/${me.uid}/${other}/nick`]: f.dataset.onick, [`inbox/${me.uid}/${other}/last`]: 'Sən: ' + text, [`inbox/${me.uid}/${other}/ts`]: serverTimestamp(), [`inbox/${me.uid}/${other}/unread`]: 0,
-      [`inbox/${other}/${me.uid}/nick`]: me.nick, [`inbox/${other}/${me.uid}/last`]: text, [`inbox/${other}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${other}/${me.uid}/unread`]: increment(1),
-    });
-  } catch (e) { console.warn('inbox', e); }
-}
 async function report(uid, nick) {
   const why = prompt(`${nick} haqqında şikayət: səbəbi yaz`);
   if (!why || !why.trim()) return;
@@ -358,7 +321,8 @@ async function profile(uid) {
   uid = uid || me.uid;
   const own = uid === me.uid;
   setWhere('Profil');
-  let u = null, on = null, fr = null, ign = false, gifts = [], showGifts = false;
+  let u = null, on = null, fr = null, ign = false, gifts = [], showGifts = false, visits = [];
+  recordVisit(uid);
   const draw = () => {
     if (!u) { $app.innerHTML = top('profile') + '<div class="empty">İstifadəçi tapılmadı</div>'; return; }
     const inRoom = on && on.where && on.where.startsWith('Meyxana');
@@ -377,7 +341,8 @@ async function profile(uid) {
         <h1 style="margin:0;font-size:23px">${nickHtml(u, uid, false)}</h1>
         <div class="small" style="color:${on ? 'var(--green)' : 'var(--dim)'}">${on ? '● online · ' + esc(on.where || '') : 'offline'}</div>
         ${u.status ? `<div class="muted" style="font-size:14px">Status: ${esc(u.status)}</div>` : ''}
-        <div class="row small muted" style="gap:14px;margin-top:4px"><span>🏆 ${u.wins || 0} qələbə</span><span>🎁 ${gifts.length} hədiyyə</span></div>
+        <div class="row small muted" style="gap:14px;margin-top:4px"><span>⭐ Səviyyə ${lvl(u.xp)}</span><span>🏆 ${u.wins || 0} qələbə</span><span>🎁 ${gifts.length} hədiyyə</span></div>
+        ${badgesOf(u).length ? `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:center">${badgesOf(u).map(([ic, n]) => `<span class="tag gold" style="margin:0">${ic} ${n}</span>`).join('')}</div>` : ''}
       </div>
       ${inRoom && on.room ? `<a href="#room/${esc(on.room)}" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:12px 14px;color:#fff;gap:12px">${svg(I.mey, 'width="24" height="24" fill="none" stroke="#c4b2ff" stroke-width="2" stroke-linecap="round"')}<span class="grow small" style="color:var(--v-text)">İndi Meyxanada dinləyir</span><b style="color:#c4b2ff;font-size:13px">Qoşul ›</b></a>` : ''}
       ${own ? `
@@ -395,6 +360,7 @@ async function profile(uid) {
       ${gifts.length ? `<div class="card" style="overflow:hidden"><div class="ttl">Hədiyyələri <span>${gifts.length}</span></div>
         <div class="row pad" style="flex-wrap:wrap;gap:10px">${Object.entries(byType).map(([t, n]) => `<div style="background:var(--card2);border-radius:12px;padding:8px 12px;display:flex;align-items:center;gap:6px"><span style="font-size:24px">${esc(cat[t]?.icon || '🎁')}</span><b>×${n}</b></div>`).join('')}</div>
         ${gifts.slice(0, 6).map((g) => `<div class="person small"><span style="font-size:20px">${esc(cat[g.type]?.icon || '🎁')}</span><span class="grow"><a href="#profile/${g.from}">${esc(g.fromNick)}</a> göndərib</span><span class="muted">${tm(g.ts)}</span></div>`).join('')}</div>` : ''}
+      ${own ? visitsCard(visits) : ''}
       <div class="card list" style="overflow:hidden;font-size:14px">
         <div><span class="muted">ID</span><b>${u.id || '—'}</b></div>
         <div><span class="muted">Cins</span><b>${u.sex === 'Q' ? 'Qadın' : 'Kişi'}</b></div>
@@ -411,6 +377,7 @@ async function profile(uid) {
   watch(ref(db, 'users/' + uid), (s) => { u = s.val(); draw(); });
   watch(ref(db, 'online/' + uid), (s) => { on = s.val(); if (u) draw(); });
   watch(query(ref(db, 'gifts/' + uid), limitToLast(200)), (s) => { gifts = []; s.forEach((c) => { gifts.push(c.val()); }); gifts.reverse(); if (u) draw(); });
+  if (own) watch(query(ref(db, 'visits/' + uid), orderByChild('ts'), limitToLast(20)), (s) => { visits = []; s.forEach((c) => { visits.push({ uid: c.key, ...c.val() }); }); visits.reverse(); if (u) draw(); });
   if (!own) {
     watch(ref(db, `friends/${me.uid}/${uid}`), (s) => { fr = s.val(); if (u) draw(); });
     watch(ref(db, `ignore/${me.uid}/${uid}`), (s) => { ign = s.exists(); if (u) draw(); });
@@ -432,7 +399,7 @@ async function sendGift(type, to, toNick) {
   const id = push(ref(db, 'gifts/' + to)).key;
   try {
     await update(ref(db), { [`users/${me.uid}/bal`]: me.bal - g.bal, [`gifts/${to}/${id}`]: { type, from: me.uid, fromNick: me.nick, ts: serverTimestamp() } });
-    toast(`${g.icon} Hədiyyə göndərildi!`);
+    toast(`${g.icon} Hədiyyə göndərildi!`); addXp(5); bumpStat('gift'); progress('gift');
     const cid = [me.uid, to].sort().join('_');
     push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `${g.icon} Sənə hədiyyə göndərdim: ${g.name}`, ts: serverTimestamp() }).catch(() => {});
     update(ref(db), { [`inbox/${to}/${me.uid}/nick`]: me.nick, [`inbox/${to}/${me.uid}/last`]: `${g.icon} Hədiyyə: ${g.name}`, [`inbox/${to}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${to}/${me.uid}/unread`]: increment(1) }).catch(() => {});
@@ -482,7 +449,8 @@ function friends() {
 let friendsCtl = null;
 
 /* ---------- Qələbə mükafatı (bal) ---------- */
-async function claimWin(prize, extra = {}) {
+async function claimWin(prize, extra = {}, kind = null) {
+  addXp(20); progress('win'); if (kind) bumpStat(kind);
   try {
     await update(ref(db), { [`users/${me.uid}/bal`]: (me.bal || 0) + prize, [`users/${me.uid}/lastWin`]: serverTimestamp(), [`users/${me.uid}/wins`]: (me.wins || 0) + 1, ...extra });
     toast(`Qələbə! +${prize} bal`);
@@ -565,7 +533,7 @@ function duel(id) {
     const oppUid = info.a === me.uid ? info.b : info.a;
     const winner = beats(mine, theirs) ? me.uid : oppUid;
     const tx = await runTransaction(ref(db, `duels/${id}/info/winner`), (v) => (v ? undefined : winner)).catch(() => null);
-    if (winner === me.uid && (tx?.committed || info.winner === me.uid)) claimWin(30);
+    if (winner === me.uid && (tx?.committed || info.winner === me.uid)) claimWin(30, {}, 'duel');
   };
   const startPoll = () => {
     clearInterval(poll);
@@ -734,7 +702,7 @@ function quiz() {
       if (ok) {
         const tx = await runTransaction(ref(db, 'quiz/current/win'), (w) => (w ? undefined : { uid: me.uid, nick: me.nick, ans: text, ts: nowMs() })).catch(() => null);
         ok = !!tx?.committed;
-        if (ok) claimWin(20);
+        if (ok) claimWin(20, {}, 'quiz');
       }
       push(ref(db, 'quiz/chat'), { uid: me.uid, nick: me.nick, text, ok, ts: serverTimestamp() }).catch((e) => toast(errText(e)));
     },
@@ -742,6 +710,445 @@ function quiz() {
   pageSubs.push(() => { quizCtl = null; });
 }
 let quizCtl = null;
+
+/* ---------- Səviyyə (XP), nişanlar, statistika ---------- */
+const lvl = (xp) => Math.floor(Math.sqrt((xp || 0) / 5)) + 1;
+const lvlXp = (L) => 5 * (L - 1) * (L - 1); // bu səviyyənin başlanğıcı
+let xpPending = 0, xpTimer = null, xpLast = 0;
+function addXp(n) {
+  if (!me) return;
+  xpPending += n;
+  const flush = async () => {
+    xpTimer = null;
+    if (!me || !xpPending) return;
+    if (Date.now() - xpLast < 3200) { xpTimer = setTimeout(flush, 3300 - (Date.now() - xpLast)); return; }
+    const add = Math.min(xpPending, 25); xpPending -= add; xpLast = Date.now();
+    const before = lvl(me.xp);
+    try {
+      await update(ref(db), { [`users/${me.uid}/xp`]: (me.xp || 0) + add, [`users/${me.uid}/lastXp`]: serverTimestamp() });
+      const after = lvl((me.xp || 0) + add);
+      if (after > before) toast(`⭐ Təbriklər! Səviyyə ${after}`);
+    } catch (e) { xpPending += add; }
+    if (xpPending) xpTimer = setTimeout(flush, 3300);
+  };
+  if (!xpTimer) xpTimer = setTimeout(flush, 50);
+}
+function bumpStat(k) { if (me) set(ref(db, `users/${me.uid}/stats/${k}`), (me.stats?.[k] || 0) + 1).catch(() => {}); }
+const BADGES = [
+  ['msg', 100, '💬', 'Söhbətcil'], ['duel', 10, '⚔️', 'Döyüşçü'], ['quiz', 10, '🧠', 'Bilici'],
+  ['gift', 10, '🎁', 'Səxavətli'], ['song', 20, '🎧', 'Meyxana DJ'], ['spin', 7, '🎡', 'Bəxtəvər'],
+];
+function badgesOf(u) {
+  const b = BADGES.filter(([k, n]) => (u?.stats?.[k] || 0) >= n).map(([, , ic, name]) => [ic, name]);
+  const L = lvl(u?.xp);
+  if (L >= 25) b.unshift(['👑', 'Əfsanə']); else if (L >= 10) b.unshift(['⭐', 'Təcrübəli']);
+  return b;
+}
+const lvTag = (xp) => `<span class="tag lv">Lv ${lvl(xp)}</span>`;
+
+/* ---------- Gündəlik tapşırıqlar ---------- */
+const DAILY = [
+  { k: 'msg', t: '5 mesaj yaz', n: 5, r: 50 },
+  { k: 'win', t: '1 oyun qazan (duel və ya viktorina)', n: 1, r: 50 },
+  { k: 'song', t: 'Meyxanada 1 mahnı əlavə et', n: 1, r: 30 },
+  { k: 'gift', t: '1 hədiyyə göndər', n: 1, r: 30 },
+];
+const daily = () => (me?.daily?.d === dayKey() ? me.daily : { d: dayKey() });
+function progress(k) {
+  if (!me) return;
+  const d = daily();
+  if (d[k] >= (DAILY.find((x) => x.k === k)?.n || 99)) return;
+  const p = `users/${me.uid}/daily`;
+  const upd = me.daily?.d === dayKey() ? { [`${p}/${k}`]: (d[k] || 0) + 1 } : { [p]: { d: dayKey(), [k]: 1 } };
+  update(ref(db), upd).catch(() => {});
+}
+async function claimReward(amount, extra = {}) {
+  try { await update(ref(db), { [`users/${me.uid}/bal`]: (me.bal || 0) + amount, [`users/${me.uid}/lastWin`]: serverTimestamp(), ...extra }); toast(`+${amount} bal`); return true; }
+  catch (e) { toast('Mükafatı 1 dəqiqədən sonra götür (dəqiqədə 1 mükafat)'); return false; }
+}
+async function claimDaily(k) {
+  const t = DAILY.find((x) => x.k === k), d = daily();
+  if (!t || (d[k] || 0) < t.n || d.done?.[k]) return;
+  await claimReward(t.r, { [`users/${me.uid}/daily/done/${k}`]: true });
+}
+function dailyCard() {
+  const d = daily();
+  const L = lvl(me.xp), cur = (me.xp || 0) - lvlXp(L), need = lvlXp(L + 1) - lvlXp(L);
+  return `<div class="card pad" style="display:flex;flex-direction:column;gap:10px">
+    <div class="row"><b style="font-size:16px" class="grow">⭐ Səviyyə ${L}</b><span class="small muted">${me.xp || 0} XP · növbəti: ${lvlXp(L + 1)}</span></div>
+    <div class="bar"><i style="width:${Math.min(100, (cur / need) * 100)}%"></i></div>
+    <div class="row" style="margin-top:4px"><b class="grow">📋 Gündəlik tapşırıqlar</b><a href="#wheel" class="btn gl sm">🎡 Bəxt çarxı${me.lastSpin === dayKey() ? '' : ' <span class="unread" style="margin-left:4px">1</span>'}</a></div>
+    ${DAILY.map((t) => { const v = Math.min(d[t.k] || 0, t.n), ok = v >= t.n, done = d.done?.[t.k];
+      return `<div class="row small" style="gap:10px"><span style="width:18px">${done ? '✅' : ok ? '🎁' : '⬜'}</span><span class="grow">${t.t} <span class="muted">(${v}/${t.n})</span></span>
+        ${done ? '<span class="muted">alındı</span>' : ok ? `<button class="btn gold sm" data-act="dclaim" data-k="${t.k}">+${t.r} bal</button>` : `<span class="muted">+${t.r}</span>`}</div>`; }).join('')}
+  </div>`;
+}
+
+/* ---------- Bəxt çarxı ---------- */
+const WHEEL = [{ t: '+10 bal', v: 10 }, { t: 'Boş', v: 0 }, { t: '+30 bal', v: 30 }, { t: '+20 XP', xp: 20 }, { t: '+20 bal', v: 20 }, { t: 'Boş', v: 0 }, { t: '+50 bal', v: 50 }, { t: '+15 XP', xp: 15 }];
+const WHEEL_W = [16, 14, 12, 12, 14, 14, 6, 12]; // ehtimal çəkiləri
+function wheel() {
+  setWhere('Bəxt çarxı');
+  const n = WHEEL.length, seg = 360 / n;
+  const cols = ['#2a2414', '#17122a', '#14233a', '#2e1522'];
+  const grad = WHEEL.map((_, i) => `${cols[i % cols.length]} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
+  const used = me.lastSpin === dayKey();
+  $app.innerHTML = top('') + strip('🎡 Bəxt çarxı', 'gündə 1 dəfə pulsuz') + `<div class="page" style="align-items:center">
+    <div style="position:relative;width:300px;height:300px;margin:10px auto">
+      <div style="position:absolute;left:50%;top:-6px;transform:translateX(-50%);z-index:2;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:24px solid var(--gold)"></div>
+      <div id="wh" style="width:300px;height:300px;border-radius:50%;border:6px solid var(--gold);background:conic-gradient(${grad});position:relative;transition:transform 4.5s cubic-bezier(.12,.7,.15,1)">
+        ${WHEEL.map((w, i) => `<div style="position:absolute;left:50%;top:50%;transform:rotate(${i * seg + seg / 2}deg) translateY(-110px) rotate(90deg);transform-origin:0 0;font-weight:800;font-size:13px;color:${w.v || w.xp ? '#ecd294' : '#8b94a7'};white-space:nowrap;margin-left:-26px">${w.t}</div>`).join('')}
+        <div style="position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:26px">🍵</div>
+      </div></div>
+    <div class="card pad" id="wres" style="text-align:center;width:100%">${used ? 'Bu gün artıq fırlatmısan. Sabah yenə gəl!' : 'Fırlat və bəxtini yoxla!'}</div>
+    <button class="btn gold full" data-act="wspin" ${used ? 'disabled' : ''}>Fırlat</button>
+  </div>`;
+}
+let wheelBusy = false;
+async function wheelSpin() {
+  if (wheelBusy || me.lastSpin === dayKey()) return;
+  wheelBusy = true;
+  const total = WHEEL_W.reduce((a, b) => a + b, 0); let r = Math.random() * total, i = 0;
+  while (r >= WHEEL_W[i]) { r -= WHEEL_W[i]; i++; }
+  const seg = 360 / WHEEL.length, target = 360 * 6 + (360 - (i * seg + seg / 2));
+  try { await set(ref(db, `users/${me.uid}/lastSpin`), dayKey()); } catch (e) { wheelBusy = false; return toast(errText(e)); }
+  bumpStat('spin');
+  const wh = document.getElementById('wh'); if (wh) wh.style.transform = `rotate(${target}deg)`;
+  setTimeout(async () => {
+    wheelBusy = false;
+    const w = WHEEL[i], res = document.getElementById('wres');
+    if (w.v) { const ok = await claimReward(w.v); if (res) res.innerHTML = ok ? `🎉 <b>${w.t}</b> qazandın!` : `🎉 ${w.t}! (1 dəqiqə sonra yenidən cəhd et)`; }
+    else if (w.xp) { addXp(w.xp); if (res) res.innerHTML = `⭐ <b>${w.t}</b> qazandın!`; }
+    else if (res) res.textContent = 'Bu dəfə boş düşdü 😅 Sabah yenə cəhd et!';
+  }, 4700);
+}
+
+/* ---------- Profilimə kim baxıb ---------- */
+function recordVisit(uid) {
+  if (!me || uid === me.uid) return;
+  set(ref(db, `visits/${uid}/${me.uid}`), { nick: me.nick, sex: me.sex || 'K', ts: serverTimestamp() }).catch(() => {});
+}
+function visitsCard(list) {
+  if (!list.length) return '<div class="card pad small muted">Hələ profilinə baxan olmayıb.</div>';
+  return `<div class="card" style="overflow:hidden"><div class="ttl">👣 Profilimə baxanlar <span>${list.length}</span></div>
+    ${list.slice(0, 20).map((v) => `<a class="person" href="#profile/${v.uid}" style="color:var(--text)">${avatar({ nick: v.nick })}<span class="grow nick" style="color:${v.sex === 'Q' ? 'var(--q)' : 'var(--k)'}">${esc(v.nick)}</span><span class="small muted">${tm(v.ts)}</span></a>`).join('')}</div>`;
+}
+
+/* ---------- Tanışlıq (kartlar) ---------- */
+let meetTab = 'cards', meetSex = null;
+function meet() {
+  setWhere('Tanışlıq');
+  if (!meetSex) meetSex = me.sex === 'Q' ? 'K' : 'Q';
+  $app.innerHTML = top('') + strip('💞 Tanışlıq') + `<div class="page">
+    <div class="tabs"><button data-act="mtab" data-v="cards" class="${meetTab === 'cards' ? 'on' : ''}">Kartlar</button><button data-act="mtab" data-v="match" class="${meetTab === 'match' ? 'on' : ''}">Uyğunluqlar (<span id="mmc">0</span>)</button></div>
+    <div id="mbody"><div class="empty">Yüklənir…</div></div></div>`;
+  let users = [], mine = {}, matches = {}, onl = {}, idx = 0;
+  const queue = () => users.filter((u) => u.uid !== me.uid && !u.banned && !(u.uid in mine) && (meetSex === 'all' || (meetSex === 'Q' ? u.sex === 'Q' : u.sex !== 'Q')))
+    .sort((a, b) => (onl[b.uid] ? 1 : 0) - (onl[a.uid] ? 1 : 0) || (b.xp || 0) - (a.xp || 0));
+  const draw = () => {
+    const el = document.getElementById('mbody'); if (!el) return;
+    document.getElementById('mmc').textContent = Object.keys(matches).length;
+    if (meetTab === 'match') {
+      const ids = Object.keys(matches).sort((a, b) => (matches[b] || 0) - (matches[a] || 0));
+      el.innerHTML = `<div class="card" style="overflow:hidden">${ids.map((id) => { const u = users.find((x) => x.uid === id) || { nick: '?' };
+        return `<div class="person">${avatar(u, '', !!onl[id])}<div class="grow">${nickHtml(u, id)}<div class="small muted">${esc(u.age || '')} yaş · uyğunluq ${tm(matches[id])}</div></div><a class="btn gold sm" href="#chat/${id}">Yaz</a></div>`; }).join('') || '<div class="empty">Hələ uyğunluq yoxdur. Kartlarda ❤️ bas!</div>'}</div>`;
+      return;
+    }
+    const q = queue(), u = q[0];
+    el.innerHTML = `<div class="tabs" style="margin-bottom:10px">${[['Q', 'Qadınlar'], ['K', 'Kişilər'], ['all', 'Hamısı']].map(([k, l]) => `<button data-act="msex" data-v="${k}" class="${meetSex === k ? 'on' : ''}" style="height:38px;font-size:13px">${l}</button>`).join('')}</div>` +
+      (!u ? '<div class="card empty">Hələlik başqa kart yoxdur. Sonra yenə bax!</div>' : `
+      <div class="card meetcard" id="mcard">
+        <div class="mc-top" style="background:${avColor(u.nick)}"><span>${esc([...u.nick][0])}</span>${onl[u.uid] ? '<i class="mc-on">● online</i>' : ''}</div>
+        <div class="pad" style="display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:22px">${nickHtml(u, u.uid, false)}</div>
+          <div class="muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} yaş</div>
+          ${u.status ? `<div style="font-size:15px">“${esc(u.status)}”</div>` : ''}
+          <div class="row" style="gap:6px;flex-wrap:wrap">${badgesOf(u).map(([ic, n]) => `<span class="tag gold" style="margin:0">${ic} ${n}</span>`).join('')}</div>
+        </div></div>
+      <div class="row" style="justify-content:center;gap:28px;margin-top:12px">
+        <button class="mbtn" data-act="mpass" data-uid="${u.uid}" aria-label="Keç">✕</button>
+        <a class="mbtn" href="#profile/${u.uid}" aria-label="Profil" style="font-size:22px">👤</a>
+        <button class="mbtn like" data-act="mlike" data-uid="${u.uid}" data-nick="${esc(u.nick)}" aria-label="Bəyən">❤</button>
+      </div><div class="note" style="margin-top:8px">Sağa sürüşdür: bəyən · sola: keç. İkiniz də bəyənsəniz, yazışa bilərsiniz.</div>`);
+    const card = document.getElementById('mcard'); if (!card) return;
+    let sx = null, dx = 0;
+    card.addEventListener('pointerdown', (e) => { sx = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
+    card.addEventListener('pointermove', (e) => { if (sx === null) return; dx = e.clientX - sx; card.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`; });
+    card.addEventListener('pointerup', () => { card.style.transition = ''; if (dx > 100) meetCtl.like(u.uid, u.nick); else if (dx < -100) meetCtl.pass(u.uid); else card.style.transform = ''; sx = null; });
+  };
+  meetCtl = {
+    tab: (v) => { meetTab = v; draw(); }, sex: (v) => { meetSex = v; draw(); },
+    pass: async (uid) => { mine[uid] = false; draw(); set(ref(db, `likes/${me.uid}/${uid}`), false).catch(() => {}); },
+    like: async (uid, nick) => {
+      mine[uid] = true; draw();
+      try {
+        await set(ref(db, `likes/${me.uid}/${uid}`), true);
+        const back = await get(ref(db, `likes/${uid}/${me.uid}`));
+        if (back.val() === true) {
+          await update(ref(db), { [`matches/${me.uid}/${uid}`]: serverTimestamp(), [`matches/${uid}/${me.uid}`]: serverTimestamp() });
+          toast(`💞 ${nick} ilə uyğunluq! İndi yaza bilərsiniz.`);
+          const cid = [me.uid, uid].sort().join('_');
+          push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: '💞 Tanışlıqda bir-birimizi bəyəndik!', ts: serverTimestamp() }).catch(() => {});
+          update(ref(db), { [`inbox/${uid}/${me.uid}/nick`]: me.nick, [`inbox/${uid}/${me.uid}/last`]: '💞 Uyğunluq!', [`inbox/${uid}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${uid}/${me.uid}/unread`]: increment(1) }).catch(() => {});
+        } else toast('❤️ Bəyəndin');
+        addXp(1);
+      } catch (e) { toast(errText(e)); }
+    },
+  };
+  pageSubs.push(() => { meetCtl = null; });
+  get(ref(db, 'users')).then((s) => { users = []; s.forEach((c) => { users.push({ uid: c.key, ...c.val() }); }); draw(); });
+  get(ref(db, 'likes/' + me.uid)).then((s) => { mine = s.val() || {}; draw(); }).catch(() => {});
+  watch(ref(db, 'matches/' + me.uid), (s) => { matches = s.val() || {}; draw(); });
+  watch(ref(db, 'online'), (s) => { onl = s.val() || {}; });
+}
+let meetCtl = null;
+
+/* ---------- Şəxsi yazışma (səsli mesaj, reaksiya, cavab, yazır…, oxundu) ---------- */
+const REACTS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
+async function chat(other) {
+  if (!other || other === me.uid) return home();
+  setWhere('Mesajlar');
+  const os = await get(ref(db, 'users/' + other));
+  if (!os.exists()) { toast('İstifadəçi tapılmadı'); return msgs(); }
+  const o = os.val();
+  const cid = [me.uid, other].sort().join('_');
+  let list = [], seenOther = 0, typingOther = 0, sel = null, replyTo = null, rec = null;
+  $app.innerHTML = top('msgs') + `
+  <div class="thread">
+    <div class="head"><a href="#msgs" class="btn ghost sm" aria-label="Geri" style="width:40px;padding:0">‹</a>${avatar(o)}
+      <div class="grow">${nickHtml(o, other)}<div class="small" id="ost" style="color:var(--dim)">…</div></div>
+      <button class="btn ghost sm" data-act="report" data-uid="${other}" data-nick="${esc(o.nick)}">Şikayət</button></div>
+    <div class="body" id="tb"><div class="empty">Yüklənir…</div></div>
+    <div id="rbarq"></div>
+    ${me.muted ? '<div class="composer"><span class="muted small">Sən susdurulmusan, mesaj yaza bilməzsən.</span></div>' : `
+    <form class="composer" data-form="dm" data-other="${other}" data-cid="${cid}" data-onick="${esc(o.nick)}">
+      <button type="button" class="btn ghost" data-act="rec" data-keep aria-label="Səsli mesaj" id="recb" style="width:44px;padding:0;font-size:18px">🎤</button>
+      <label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off" id="dmi"></label>
+      <button class="btn gold" data-keep>Göndər</button></form>`}
+  </div>`;
+  const status = () => {
+    const el = document.getElementById('ost'); if (!el) return;
+    if (nowMs() - typingOther < 4000) { el.textContent = 'yazır…'; el.style.color = 'var(--gold-t)'; return; }
+    el.textContent = el.dataset.on === '1' ? 'online' : 'offline'; el.style.color = el.dataset.on === '1' ? 'var(--green)' : 'var(--dim)';
+  };
+  const drawQuote = () => {
+    const el = document.getElementById('rbarq'); if (!el) return;
+    el.innerHTML = replyTo ? `<div class="replybar"><div class="grow"><b>${replyTo.from === me.uid ? 'Özünə' : esc(o.nick)}</b> mesajına cavab<div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(replyTo.text)}</div></div><button class="btn ghost sm" data-act="replyx" aria-label="Ləğv">✕</button></div>` : '';
+  };
+  const draw = () => {
+    const tb = document.getElementById('tb'); if (!tb) return;
+    const atBottom = tb.scrollHeight - tb.scrollTop - tb.clientHeight < 80;
+    const lastMine = [...list].reverse().find((m) => m.from === me.uid);
+    tb.innerHTML = list.length ? list.map((m) => {
+      const mine = m.from === me.uid;
+      const rx = Object.values(m.r || {}); const rc = {}; rx.forEach((e) => { rc[e] = (rc[e] || 0) + 1; });
+      return `<div class="bwrap ${mine ? 'me' : 'them'}"><div class="bub ${mine ? 'me' : 'them'}" data-act="msgtap" data-id="${m.id}">`
+        + (m.re ? `<div class="quote">${esc(m.re.text)}</div>` : '')
+        + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx">${esc(m.text)}</span>`)
+        + `<div class="t">${tm(m.ts)}${mine && m === lastMine ? (seenOther >= (m.ts || 0) ? ' <b style="color:#3b6ea5">✓✓</b>' : ' ✓') : ''}</div></div>`
+        + (Object.keys(rc).length ? `<div class="rx">${Object.entries(rc).map(([e, n]) => `${e}${n > 1 ? n : ''}`).join(' ')}</div>` : '')
+        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:13px;font-weight:700">↩ Cavab</button></div>` : '')
+        + '</div>'; }).join('') : '<div class="empty">İlk mesajı sən yaz</div>';
+    if (atBottom || !draw.done) tb.scrollTop = tb.scrollHeight;
+    draw.done = true;
+  };
+  watch(ref(db, 'online/' + other), (s) => { const el = document.getElementById('ost'); if (el) { el.dataset.on = s.exists() ? '1' : '0'; status(); } });
+  watch(ref(db, `dm/${cid}/typing/${other}`), (s) => { typingOther = s.val() || 0; status(); });
+  watch(ref(db, `dm/${cid}/seen/${other}`), (s) => { seenOther = s.val() || 0; draw(); });
+  const t = setInterval(status, 1500); pageSubs.push(() => clearInterval(t));
+  let seenT = 0;
+  watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(100)), (s) => {
+    list = []; s.forEach((c) => { list.push({ id: c.key, ...c.val() }); });
+    draw();
+    update(ref(db, `inbox/${me.uid}/${other}`), { unread: 0 }).catch(() => {});
+    if (Date.now() - seenT > 1500) { seenT = Date.now(); set(ref(db, `dm/${cid}/seen/${me.uid}`), serverTimestamp()).catch(() => {}); }
+  });
+  let typT = 0;
+  document.getElementById('dmi')?.addEventListener('input', () => { if (Date.now() - typT > 2500) { typT = Date.now(); set(ref(db, `dm/${cid}/typing/${me.uid}`), serverTimestamp()).catch(() => {}); } });
+  chatCtl = {
+    cid, other,
+    tap: (id) => { sel = sel === id ? null : id; draw(); },
+    react: (id, e) => { const m = list.find((x) => x.id === id); const cur = m?.r?.[me.uid]; sel = null; set(ref(db, `dm/${cid}/msgs/${id}/r/${me.uid}`), cur === e ? null : e).catch((x) => toast(errText(x))); },
+    reply: (id) => { const m = list.find((x) => x.id === id); if (!m) return; replyTo = { id, from: m.from, text: (m.voice ? '🎤 Səsli mesaj' : m.text).slice(0, 80) }; sel = null; draw(); drawQuote(); document.getElementById('dmi')?.focus(); },
+    replyClear: () => { replyTo = null; drawQuote(); },
+    takeReply: () => { const r = replyTo; replyTo = null; drawQuote(); return r; },
+    rec: async () => {
+      const btn = document.getElementById('recb');
+      if (rec) { rec.stop(); return; }
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast('Bu cihaz səs yazmağı dəstəkləmir');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((x) => MediaRecorder.isTypeSupported?.(x)) || '';
+        const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+        const chunks = []; const started = Date.now();
+        mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        mr.onstop = () => {
+          stream.getTracks().forEach((x) => x.stop()); clearInterval(tick); rec = null;
+          if (btn) { btn.textContent = '🎤'; btn.classList.remove('recon'); }
+          if (Date.now() - started < 800) return toast('Çox qısa oldu');
+          const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+          const fr = new FileReader();
+          fr.onload = () => sendVoice(cid, other, o.nick, fr.result, Math.round((Date.now() - started) / 1000));
+          fr.readAsDataURL(blob);
+        };
+        mr.start(); rec = mr;
+        const tick = setInterval(() => { const sec = Math.round((Date.now() - started) / 1000); if (btn) btn.textContent = `⏹ ${sec}`; if (sec >= 30) mr.stop(); }, 500);
+        if (btn) { btn.classList.add('recon'); btn.textContent = '⏹ 0'; }
+        toast('Yazılır… dayandırmaq üçün yenə bas (maks. 30 san)');
+      } catch (e) { toast('Mikrofona icazə verilmədi'); }
+    },
+  };
+  pageSubs.push(() => { if (rec) try { rec.stop(); } catch (e) {} chatCtl = null; });
+}
+let chatCtl = null;
+async function dmInbox(other, onick, last) {
+  try {
+    await update(ref(db), {
+      [`inbox/${me.uid}/${other}/nick`]: onick, [`inbox/${me.uid}/${other}/last`]: 'Sən: ' + last, [`inbox/${me.uid}/${other}/ts`]: serverTimestamp(), [`inbox/${me.uid}/${other}/unread`]: 0,
+      [`inbox/${other}/${me.uid}/nick`]: me.nick, [`inbox/${other}/${me.uid}/last`]: last, [`inbox/${other}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${other}/${me.uid}/unread`]: increment(1),
+    });
+  } catch (e) { console.warn('inbox', e); }
+}
+async function sendDm(f) {
+  if (f.dataset.busy) return;
+  const raw = f.t.value, text = clean(raw); if (!text) return;
+  const other = f.dataset.other, cid = f.dataset.cid;
+  f.dataset.busy = '1'; f.t.value = ''; f.t.focus();
+  const re = chatCtl?.takeReply() || null;
+  try {
+    await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text, ts: serverTimestamp(), ...(re ? { re } : {}) });
+  } catch (e) { f.t.value = raw; delete f.dataset.busy; toast(/permission|İcazə/i.test(errText(e)) ? 'Mesaj getmədi (bu istifadəçi səni iqnor edib ola bilər)' : 'Mesaj getmədi: ' + errText(e)); return; }
+  delete f.dataset.busy;
+  set(ref(db, `dm/${cid}/typing/${me.uid}`), null).catch(() => {});
+  dmInbox(other, f.dataset.onick, text);
+  addXp(2); bumpStat('msg'); progress('msg');
+}
+async function sendVoice(cid, other, onick, dataUrl, sec) {
+  if (!dataUrl || dataUrl.length > 480000) return toast('Səsli mesaj çox böyükdür (maks. 30 san)');
+  try {
+    await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `🎤 Səsli mesaj (${sec} san)`, voice: dataUrl, ts: serverTimestamp() });
+    dmInbox(other, onick, '🎤 Səsli mesaj'); addXp(2); bumpStat('msg'); progress('msg');
+  } catch (e) { toast('Səsli mesaj getmədi: ' + errText(e)); }
+}
+
+/* ---------- Meyxana: səsli söhbət (WebRTC) ---------- */
+function voiceRoom(rid) {
+  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+  let stream = null, pcs = {}, pend = {}, joined = false, muted = false, peers = {}, offs = [];
+  const draw = () => {
+    const el = document.getElementById('vbox'); if (!el) return;
+    const ids = Object.keys(peers);
+    el.innerHTML = `<div class="row" style="flex-wrap:wrap;gap:10px;padding:12px 14px">${ids.length ? ids.map((id) => { const p = peers[id], st = pcs[id]?.connectionState;
+      return `<div style="text-align:center;width:64px">${avatar({ nick: p.nick }, id === me.uid ? 'goldr' : '')}<div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nick)}</div><div class="small" style="color:var(--v-dim)">${p.muted ? '🔇' : '🎙'}${id !== me.uid && joined ? (st === 'connected' ? '' : ' …') : ''}</div></div>`; }).join('') : '<span class="small" style="color:var(--v-dim)">Hələ heç kim danışmır</span>'}</div>
+      <div class="row" style="padding:0 14px 12px;gap:8px">${joined
+        ? `<button class="btn ${muted ? 'gold' : 'ghost'} sm" data-act="vmute">${muted ? '🔇 Səsi aç' : '🎙 Səsimi bağla'}</button><button class="btn red sm" data-act="vleave">Çıx</button>`
+        : `<button class="btn vio sm" data-act="vjoin">🎤 Səsli söhbətə qoşul</button><span class="small" style="color:var(--v-dim)">maks. 6 nəfər</span>`}</div>`;
+  };
+  const send = (to, type, data) => push(ref(db, `voice/${rid}/sig/${to}`), { from: me.uid, type, data: JSON.parse(JSON.stringify(data)), ts: serverTimestamp() }).catch(() => {});
+  const drop = (id) => { try { pcs[id]?.close(); } catch (e) {} delete pcs[id]; document.getElementById('va_' + id)?.remove(); };
+  const pcFor = (id) => {
+    if (pcs[id]) return pcs[id];
+    const pc = new RTCPeerConnection(ICE);
+    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    pc.onicecandidate = (e) => { if (e.candidate) send(id, 'ice', e.candidate.toJSON()); };
+    pc.ontrack = (e) => {
+      let a = document.getElementById('va_' + id);
+      if (!a) { a = document.createElement('audio'); a.id = 'va_' + id; a.autoplay = true; a.setAttribute('playsinline', ''); document.getElementById('vaud')?.appendChild(a); }
+      a.srcObject = e.streams[0]; a.play().catch(() => {});
+    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') drop(id); draw(); };
+    pcs[id] = pc; return pc;
+  };
+  const flush = (id) => { (pend[id] || []).forEach((c) => pcs[id]?.addIceCandidate(c).catch(() => {})); pend[id] = []; };
+  const onSig = async (m) => {
+    if (!joined || !m || m.from === me.uid) return;
+    try {
+      const pc = pcFor(m.from);
+      if (m.type === 'offer') { await pc.setRemoteDescription(m.data); const a = await pc.createAnswer(); await pc.setLocalDescription(a); send(m.from, 'answer', { type: a.type, sdp: a.sdp }); flush(m.from); }
+      else if (m.type === 'answer') { await pc.setRemoteDescription(m.data); flush(m.from); }
+      else if (m.type === 'ice') { if (pc.remoteDescription) pc.addIceCandidate(m.data).catch(() => {}); else (pend[m.from] ||= []).push(m.data); }
+    } catch (e) { console.warn('voice', e); }
+  };
+  const leave = async () => {
+    joined = false;
+    offs.forEach((f) => f()); offs = [];
+    Object.keys(pcs).forEach(drop);
+    stream?.getTracks().forEach((t) => t.stop()); stream = null;
+    await remove(ref(db, `voice/${rid}/peers/${me.uid}`)).catch(() => {});
+    remove(ref(db, `voice/${rid}/sig/${me.uid}`)).catch(() => {});
+    draw();
+  };
+  const ctl = {
+    join: async () => {
+      if (Object.keys(peers).length >= 6) return toast('Səsli söhbət doludur (6 nəfər)');
+      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') return toast('Bu cihaz səsli söhbəti dəstəkləmir');
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+      catch (e) { return toast('Mikrofona icazə verilmədi'); }
+      joined = true; muted = false;
+      await remove(ref(db, `voice/${rid}/sig/${me.uid}`)).catch(() => {});
+      const pRef = ref(db, `voice/${rid}/peers/${me.uid}`);
+      onDisconnect(pRef).remove(); onDisconnect(ref(db, `voice/${rid}/sig/${me.uid}`)).remove();
+      offs.push(onChildAdded(ref(db, `voice/${rid}/sig/${me.uid}`), (s) => { onSig(s.val()); remove(s.ref).catch(() => {}); }));
+      const existing = (await get(ref(db, `voice/${rid}/peers`))).val() || {};
+      await set(pRef, { nick: me.nick, muted: false, ts: serverTimestamp() });
+      for (const id of Object.keys(existing)) if (id !== me.uid) {
+        const pc = pcFor(id); const of = await pc.createOffer(); await pc.setLocalDescription(of); send(id, 'offer', { type: of.type, sdp: of.sdp });
+      }
+      toast('Səsli söhbətə qoşuldun 🎙'); draw();
+    },
+    leave,
+    mute: () => { muted = !muted; stream?.getAudioTracks().forEach((t) => { t.enabled = !muted; }); set(ref(db, `voice/${rid}/peers/${me.uid}/muted`), muted).catch(() => {}); draw(); },
+  };
+  watch(ref(db, `voice/${rid}/peers`), (s) => { peers = s.val() || {}; Object.keys(pcs).forEach((id) => { if (!peers[id]) drop(id); }); draw(); });
+  pageSubs.push(() => { if (joined) leave(); });
+  draw();
+  return ctl;
+}
+
+/* ---------- Meyxana: səs, reaksiya, tarixçə, sevimlilər ---------- */
+function roomExtras(rid, getNow, getMembers, advance, addSong) {
+  let votes = {}, favs = {}, seen = {}; const t0 = Date.now();
+  const drawBar = () => {
+    const now = getNow(), v = (now && votes[now.vid]) || {};
+    const up = Object.values(v).filter((x) => x === 'up').length, sk = Object.values(v).filter((x) => x === 'skip').length;
+    const need = Math.max(2, Math.ceil(Object.keys(getMembers()).length / 2));
+    const el = document.getElementById('rbar'); if (!el) return;
+    el.innerHTML = now ? `<button class="chip ${v[me.uid] === 'up' ? 'on' : ''}" data-act="rvote" data-v="up">👍 ${up}</button>
+      <button class="chip ${v[me.uid] === 'skip' ? 'on' : ''}" data-act="rvote" data-v="skip">⏭ ${sk}/${need}</button>
+      <button class="chip ${favs[now.vid] ? 'on' : ''}" data-act="rfav">${favs[now.vid] ? '❤️' : '🤍'}</button>
+      <span class="grow"></span>${['🔥', '😂', '❤️', '👏', '💃'].map((e) => `<button class="chip" data-act="rreact" data-e="${e}">${e}</button>`).join('')}` : '';
+    if (now && sk >= need && Object.keys(getMembers()).length >= 2) advance(now.vid);
+  };
+  watch(ref(db, `roomlive/${rid}/votes`), (s) => { votes = s.val() || {}; drawBar(); });
+  watch(ref(db, `roomlive/${rid}/react`), (s) => {
+    const all = s.val() || {};
+    for (const [uid, r] of Object.entries(all)) {
+      if (!r?.ts || r.ts < t0 - 2000 || seen[uid] === r.ts) continue;
+      seen[uid] = r.ts;
+      const box = document.getElementById('rfl'); if (!box) continue;
+      const el = document.createElement('div'); el.className = 'fly'; el.textContent = r.e; el.style.left = (10 + Math.random() * 75) + '%';
+      box.appendChild(el); setTimeout(() => el.remove(), 2600);
+    }
+  });
+  watch(query(ref(db, `roomhist/${rid}`), limitToLast(15)), (s) => {
+    const arr = []; s.forEach((c) => { arr.push(c.val()); }); arr.reverse();
+    const el = document.getElementById('rhist'); if (!el) return;
+    el.innerHTML = arr.length ? arr.map((h) => `<div class="vrow" style="font-size:14px;gap:10px"><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(h.title)}</span><span class="small" style="color:var(--v-dim)">${esc(h.by)}</span><button class="chip" data-act="readd" data-vid="${esc(h.vid)}" data-title="${esc(h.title)}" aria-label="Yenidən əlavə et">+</button></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Hələ heç nə çalınmayıb</div>';
+  });
+  watch(ref(db, `favs/${me.uid}`), (s) => {
+    favs = s.val() || {}; drawBar();
+    const el = document.getElementById('rfavs'); if (!el) return;
+    const arr = Object.entries(favs).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
+    el.innerHTML = arr.length ? arr.map(([vid, f]) => `<div class="vrow" style="font-size:14px;gap:10px"><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">❤️ ${esc(f.title)}</span><button class="chip" data-act="readd" data-vid="${esc(vid)}" data-title="${esc(f.title)}" aria-label="Növbəyə əlavə et">+</button></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Bəyəndiyin mahnılarda 🤍 bas, burada qalsın</div>';
+  });
+  return {
+    drawBar,
+    vote: (v) => { const now = getNow(); if (!now) return; const cur = votes[now.vid]?.[me.uid]; set(ref(db, `roomlive/${rid}/votes/${now.vid}/${me.uid}`), cur === v ? null : v).catch(() => {}); },
+    fav: () => { const now = getNow(); if (!now) return; const was = !!favs[now.vid]; set(ref(db, `favs/${me.uid}/${now.vid}`), was ? null : { title: now.title, ts: serverTimestamp() }).then(() => toast(was ? 'Sevimlilərdən çıxarıldı' : '❤️ Sevimlilərə əlavə olundu')).catch(() => {}); },
+    react: (e) => { set(ref(db, `roomlive/${rid}/react/${me.uid}`), { e, ts: serverTimestamp() }).catch(() => {}); },
+    readd: (vid, title) => addSong({ vid, title }),
+  };
+}
 
 /* ---------- Top 10 & axtarış ---------- */
 async function topPage() {
@@ -855,13 +1262,14 @@ async function room(rid) {
     <div class="row" style="justify-content:space-between;padding:0 2px"><div class="row" style="align-items:baseline"><h1 style="margin:0;font:800 22px 'Playfair Display',Georgia,serif;color:#f1eefc">${esc(R.name)}</h1><span class="small" style="color:var(--v-dim)" id="mc"></span></div><span class="small" style="color:var(--green);font-weight:600">● canlı</span></div>
     <div class="vcard">
       <div class="video"><div id="yt"></div><div class="idle" id="idle">${svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', 'width="40" height="40" fill="none" stroke="#8f86b3" stroke-width="1.6"')}<span>Mahnı yoxdur. Aşağıdan axtar və əlavə et.</span></div>
-        <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div></div>
+        <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div><div class="floats" id="rfl"></div></div>
       <div class="prog"><i id="pg"></i></div>
       <div class="ctrl">
         <button class="cb" data-act="rnext" aria-label="Növbəti" id="bn"><svg viewBox="0 0 24 24" fill="none" stroke="#e0d6ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/></svg></button>
         <button class="cb play" data-act="rplay" aria-label="Oxut / dayandır" id="bp">${PAUSE}</button>
         <div class="grow" style="padding-left:4px"><div id="nt" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="small" style="color:var(--v-dim)" id="ni"></div></div>
       </div>
+      <div class="row" id="rbar" style="padding:0 10px 10px;gap:6px;flex-wrap:wrap"></div>
     </div>
     <div class="vcard">
       <div class="ttl">Otaq chat-ı <span id="mc2"></span></div>
@@ -874,6 +1282,9 @@ async function room(rid) {
       <div id="yr" style="display:flex;flex-direction:column;gap:10px"></div>
     </form>
     <div class="vcard"><div class="ttl">Növbə <span id="qc"></span></div><div id="ql"></div></div>
+    <div class="vcard"><div class="ttl">🎤 Səsli söhbət</div><div id="vbox"></div><div id="vaud" style="display:none"></div></div>
+    <div class="vcard"><div class="ttl">🕘 Son çalınanlar</div><div id="rhist"></div></div>
+    <div class="vcard"><div class="ttl">❤️ Sevimlilərim</div><div id="rfavs"></div></div>
     <div class="vcard">
       <button class="vrow" data-act="share" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px">Linki paylaş <span class="small" style="color:var(--v-dim)">›</span></button>
       ${R.owner === me.uid || isAdmin ? `<button class="vrow" data-act="delroom" data-rid="${rid}" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px;color:var(--red)">Otağı bağla <span class="small">›</span></button>` : ''}
@@ -919,6 +1330,7 @@ async function room(rid) {
     document.getElementById('bp').innerHTML = now && !now.paused ? PAUSE : PLAY;
     document.getElementById('bp').disabled = !canCtl() || !now;
     document.getElementById('bn').disabled = !canCtl() || !now;
+    roomCtl?.extras?.drawBar();
   }
   function sync() {
     if (!ready || !player) return;
@@ -939,7 +1351,11 @@ async function room(rid) {
       if ((cur?.vid || null) !== (fromVid || null)) return; // başqası artıq keçirib
       return nxt ? { vid: nxt.vid, title: nxt.title, by: nxt.by, startAt: nowMs() + 1500, paused: false } : null;
     });
-    if (tx.committed && nxt) remove(ref(db, `rooms/${rid}/queue/${nxt.key}`)).catch(() => {});
+    if (tx.committed && nxt) {
+      remove(ref(db, `rooms/${rid}/queue/${nxt.key}`)).catch(() => {});
+      push(ref(db, `roomhist/${rid}`), { vid: nxt.vid, title: nxt.title, by: nxt.by, ts: serverTimestamp() }).catch(() => {});
+      if (fromVid) remove(ref(db, `roomlive/${rid}/votes/${fromVid}`)).catch(() => {});
+    }
   }
   // controls exposed to the click handler
   roomCtl = {
@@ -953,13 +1369,17 @@ async function room(rid) {
     add: async (item) => {
       try {
         const fresh = (await get(ref(db, `rooms/${rid}/now`))).val();
-        if (!fresh) { await set(ref(db, `rooms/${rid}/now`), { vid: item.vid, title: item.title, by: me.nick, startAt: nowMs() + 1500, paused: false }); }
-        else await push(ref(db, `rooms/${rid}/queue`), { vid: item.vid, title: item.title, by: me.nick, ts: serverTimestamp() });
-        toast('Növbəyə əlavə olundu');
+        if (!fresh) {
+          await set(ref(db, `rooms/${rid}/now`), { vid: item.vid, title: item.title, by: me.nick, startAt: nowMs() + 1500, paused: false });
+          push(ref(db, `roomhist/${rid}`), { vid: item.vid, title: item.title, by: me.nick, ts: serverTimestamp() }).catch(() => {});
+        } else await push(ref(db, `rooms/${rid}/queue`), { vid: item.vid, title: item.title, by: me.nick, ts: serverTimestamp() });
+        toast('Növbəyə əlavə olundu'); addXp(3); bumpStat('song'); progress('song');
       } catch (e) { toast(errText(e)); }
     },
     unlock: () => { unlocked = true; document.getElementById('tap').style.display = 'none'; if (player && ready) { quiet(); player.unMute(); if (!now?.paused) player.playVideo(); sync(); } },
   };
+  roomCtl.extras = roomExtras(rid, () => now, () => members, advance, roomCtl.add);
+  roomCtl.voice = voiceRoom(rid);
   pageSubs.push(() => { roomCtl = null; });
 
   // player
@@ -992,7 +1412,7 @@ async function sendRoomChat(f) {
   if (f.dataset.busy) return;
   const raw = f.t.value, text = clean(raw); if (!text) return;
   f.dataset.busy = '1'; f.t.value = ''; f.t.focus();
-  try { await push(ref(db, `roomchat/${f.dataset.rid}`), { uid: me.uid, nick: me.nick, color: isHex(me.perks?.color) ? me.perks.color : null, text, ts: serverTimestamp() }); }
+  try { await push(ref(db, `roomchat/${f.dataset.rid}`), { uid: me.uid, nick: me.nick, color: isHex(me.perks?.color) ? me.perks.color : null, text, ts: serverTimestamp() }); addXp(1); bumpStat('msg'); progress('msg'); }
   catch (e) { f.t.value = raw; toast('Mesaj getmədi: ' + errText(e)); }
   delete f.dataset.busy;
 }
@@ -1170,6 +1590,24 @@ document.addEventListener('click', async (e) => {
   else if (a === 'sex') { regSex = d.v; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); }
   else if (a === 'logout') logout();
   else if (a === 'install') installApp();
+  else if (a === 'dclaim') claimDaily(d.k);
+  else if (a === 'wspin') wheelSpin();
+  else if (a === 'mtab') meetCtl?.tab(d.v);
+  else if (a === 'msex') meetCtl?.sex(d.v);
+  else if (a === 'mpass') meetCtl?.pass(d.uid);
+  else if (a === 'mlike') meetCtl?.like(d.uid, d.nick);
+  else if (a === 'msgtap') { if (!e.target.closest('audio')) chatCtl?.tap(d.id); }
+  else if (a === 'mreact') chatCtl?.react(d.id, d.e);
+  else if (a === 'mreply') chatCtl?.reply(d.id);
+  else if (a === 'replyx') chatCtl?.replyClear();
+  else if (a === 'rec') chatCtl?.rec();
+  else if (a === 'rvote') roomCtl?.extras?.vote(d.v);
+  else if (a === 'rfav') roomCtl?.extras?.fav();
+  else if (a === 'rreact') roomCtl?.extras?.react(d.e);
+  else if (a === 'readd') roomCtl?.extras?.readd(d.vid, d.title);
+  else if (a === 'vjoin') roomCtl?.voice?.join();
+  else if (a === 'vleave') roomCtl?.voice?.leave();
+  else if (a === 'vmute') roomCtl?.voice?.mute();
   else if (a === 'fradd') friendAdd(d.uid, d.nick);
   else if (a === 'frok') friendOk(d.uid);
   else if (a === 'frdel') friendDel(d.uid);

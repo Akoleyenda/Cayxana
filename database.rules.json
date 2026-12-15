@@ -76,6 +76,23 @@
         },
         "wins": {
           ".write": "auth.uid === $uid && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.parent().child('lastWin').val() === now"
+        },
+        "xp": {
+          ".write": "auth.uid === $uid && newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 25 && newData.parent().child('lastXp').val() === now && (!data.parent().child('lastXp').exists() || data.parent().child('lastXp').val() <= now - 3000)"
+        },
+        "lastXp": {
+          ".write": "auth.uid === $uid && newData.val() === now"
+        },
+        "stats": {
+          "$k": {
+            ".write": "auth.uid === $uid && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+          }
+        },
+        "daily": {
+          ".write": "auth.uid === $uid"
+        },
+        "lastSpin": {
+          ".write": "auth.uid === $uid && newData.isString() && newData.val().length === 10"
         }
       }
     },
@@ -91,7 +108,23 @@
         "msgs": {
           "$m": {
             ".write": "auth != null && !data.exists() && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && !root.child('ignore').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists()",
-            ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500"
+            ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && (!newData.child('voice').exists() || (newData.child('voice').isString() && newData.child('voice').val().length < 500000 && newData.child('voice').val().beginsWith('data:audio/')))",
+            "r": {
+              "$u": {
+                ".write": "auth != null && auth.uid === $u && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+                ".validate": "newData.isString() && newData.val().length <= 8"
+              }
+            }
+          }
+        },
+        "typing": {
+          "$u": {
+            ".write": "auth != null && auth.uid === $u && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))"
+          }
+        },
+        "seen": {
+          "$u": {
+            ".write": "auth != null && auth.uid === $u && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))"
           }
         }
       }
@@ -239,6 +272,89 @@
         "$c": {
           ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true",
           ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 300"
+        }
+      }
+    },
+    "visits": {
+      "$u": {
+        ".read": "auth != null && auth.uid === $u",
+        ".indexOn": [
+          "ts"
+        ],
+        "$v": {
+          ".write": "auth != null && auth.uid === $v"
+        }
+      }
+    },
+    "likes": {
+      "$u": {
+        ".read": "auth != null && auth.uid === $u",
+        "$o": {
+          ".read": "auth != null && auth.uid === $o",
+          ".write": "auth != null && auth.uid === $u",
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+    "matches": {
+      "$u": {
+        ".read": "auth != null && auth.uid === $u",
+        "$o": {
+          ".write": "auth != null && (auth.uid === $u || auth.uid === $o) && newData.parent().parent().parent().child('likes').child($u).child($o).val() === true && newData.parent().parent().parent().child('likes').child($o).child($u).val() === true"
+        }
+      }
+    },
+    "roomlive": {
+      "$rid": {
+        ".read": "auth != null",
+        "votes": {
+          ".write": "auth != null && !newData.exists()",
+          "$vid": {
+            ".write": "auth != null && !newData.exists()",
+            "$u": {
+              ".write": "auth != null && auth.uid === $u && root.child('rooms').child($rid).child('owner').exists()"
+            }
+          }
+        },
+        "react": {
+          "$u": {
+            ".write": "auth != null && auth.uid === $u && root.child('rooms').child($rid).child('owner').exists()",
+            ".validate": "newData.child('e').isString() && newData.child('e').val().length <= 8"
+          }
+        }
+      }
+    },
+    "roomhist": {
+      "$rid": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "$h": {
+          ".write": "auth != null && !data.exists() && root.child('rooms').child($rid).child('owner').exists()"
+        }
+      }
+    },
+    "favs": {
+      "$u": {
+        ".read": "auth != null && auth.uid === $u",
+        ".write": "auth != null && auth.uid === $u"
+      }
+    },
+    "voice": {
+      "$rid": {
+        "peers": {
+          ".read": "auth != null",
+          "$u": {
+            ".write": "auth != null && auth.uid === $u"
+          }
+        },
+        "sig": {
+          "$to": {
+            ".read": "auth != null && auth.uid === $to",
+            ".write": "auth != null && auth.uid === $to",
+            "$m": {
+              ".write": "auth != null && ((!data.exists() && newData.child('from').val() === auth.uid) || auth.uid === $to)"
+            }
+          }
         }
       }
     }
