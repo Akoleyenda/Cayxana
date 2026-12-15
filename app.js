@@ -301,7 +301,7 @@ async function chat(other) {
     ${me.muted ? '<div class="composer"><span class="muted small">Sən susdurulmusan, mesaj yaza bilməzsən.</span></div>' : `
     <form class="composer" data-form="dm" data-other="${other}" data-cid="${cid}" data-onick="${esc(o.nick)}">
       <label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off"></label>
-      <button class="btn gold">Göndər</button></form>`}
+      <button class="btn gold" data-keep>Göndər</button></form>`}
   </div>`;
   watch(ref(db, 'online/' + other), (s) => { const el = document.getElementById('ost'); if (el) { el.textContent = s.exists() ? 'online' : 'offline'; el.style.color = s.exists() ? 'var(--green)' : 'var(--dim)'; } });
   watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(100)), (s) => {
@@ -313,16 +313,20 @@ async function chat(other) {
   });
 }
 async function sendDm(f) {
-  const text = clean(f.t.value); if (!text) return;
+  if (f.dataset.busy) return;
+  const raw = f.t.value, text = clean(raw); if (!text) return;
   const other = f.dataset.other, cid = f.dataset.cid;
-  f.t.value = '';
+  f.dataset.busy = '1'; f.t.value = ''; f.t.focus();
   try {
     await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text, ts: serverTimestamp() });
+  } catch (e) { f.t.value = raw; delete f.dataset.busy; toast('Mesaj getmədi: ' + errText(e)); return; }
+  delete f.dataset.busy;
+  try {
     await update(ref(db), {
       [`inbox/${me.uid}/${other}/nick`]: f.dataset.onick, [`inbox/${me.uid}/${other}/last`]: 'Sən: ' + text, [`inbox/${me.uid}/${other}/ts`]: serverTimestamp(), [`inbox/${me.uid}/${other}/unread`]: 0,
       [`inbox/${other}/${me.uid}/nick`]: me.nick, [`inbox/${other}/${me.uid}/last`]: text, [`inbox/${other}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${other}/${me.uid}/unread`]: increment(1),
     });
-  } catch (e) { toast(errText(e)); }
+  } catch (e) { console.warn('inbox', e); }
 }
 async function report(uid, nick) {
   const why = prompt(`${nick} haqqında şikayət: səbəbi yaz`);
@@ -492,7 +496,7 @@ async function room(rid) {
       <div class="ttl">Otaq chat-ı <span id="mc2"></span></div>
       <div class="rchat" id="rch"></div>
       ${me.muted ? '<div class="small muted" style="padding:10px 14px;border-top:1px solid var(--v-line)">Sən susdurulmusan.</div>' : `
-      <form class="row" data-form="rchat" data-rid="${rid}" style="padding:10px;border-top:1px solid var(--v-line)"><label class="grow"><span class="hide">Mesaj</span><input class="vinp" name="t" maxlength="300" placeholder="Mesaj yaz…" autocomplete="off"></label><button class="btn gold">Göndər</button></form>`}
+      <form class="row" data-form="rchat" data-rid="${rid}" style="padding:10px;border-top:1px solid var(--v-line)"><label class="grow"><span class="hide">Mesaj</span><input class="vinp" name="t" maxlength="300" placeholder="Mesaj yaz…" autocomplete="off"></label><button class="btn gold" data-keep>Göndər</button></form>`}
     </div>
     <form class="vcard pad" data-form="yts" style="display:flex;flex-direction:column;gap:10px">
       <div class="row"><label class="grow"><span class="hide">Mahnı axtar</span><input class="vinp" name="q" placeholder="Mahnı axtar və ya YouTube linki yapışdır…" autocomplete="off"></label><button class="btn vio">Axtar</button></div>
@@ -512,7 +516,8 @@ async function room(rid) {
   pageSubs.push(() => { remove(mRef).catch(() => {}); onDisconnect(mRef).cancel(); });
 
   let now = null, queue = [], members = {}, player = null, ready = false, loaded = null, unlocked = false;
-  const canCtl = () => R.owner === me.uid || isAdmin || !members[R.owner];
+  const canCtl = () => true; // otaqdakı hər kəs idarə edə bilər
+  let quietUntil = 0; const quiet = () => { quietUntil = Date.now() + 2000; };
   const pos = () => !now ? 0 : now.paused ? (now.pos || 0) : Math.max(0, (nowMs() - now.startAt) / 1000);
 
   watch(ref(db, `rooms/${rid}/owner`), (s) => { if (!s.exists()) { toast('Otaq bağlandı'); location.hash = '#rooms'; } else R = { ...R, owner: s.val() }; });
@@ -547,11 +552,15 @@ async function room(rid) {
   function sync() {
     if (!ready || !player) return;
     if (!now || !now.vid) { if (loaded) { player.stopVideo(); loaded = null; } return; }
-    if (loaded !== now.vid) { loaded = now.vid; player.loadVideoById({ videoId: now.vid, startSeconds: pos() }); if (now.paused) setTimeout(() => player.pauseVideo(), 700); return; }
+    if (loaded !== now.vid) { loaded = now.vid; quiet(); player.loadVideoById({ videoId: now.vid, startSeconds: pos() }); if (now.paused) setTimeout(() => { quiet(); player.pauseVideo(); }, 800); return; }
     const st = player.getPlayerState();
-    if (now.paused) { if (st === 1) player.pauseVideo(); return; }
-    if (Math.abs(player.getCurrentTime() - pos()) > 3) player.seekTo(pos(), true);
-    if (st !== 1 && st !== 3 && unlocked) player.playVideo();
+    if (now.paused) {
+      if (st === 1 || st === 3) { quiet(); player.pauseVideo(); }
+      if (Math.abs(player.getCurrentTime() - pos()) > 2) { quiet(); player.seekTo(pos(), true); player.pauseVideo(); }
+      return;
+    }
+    if (Math.abs(player.getCurrentTime() - pos()) > 3) { quiet(); player.seekTo(pos(), true); }
+    if (st !== 1 && st !== 3 && unlocked) { quiet(); player.playVideo(); }
   }
   async function advance(fromVid) {
     const nxt = queue[0] || null;
@@ -566,7 +575,7 @@ async function room(rid) {
     rid,
     play: () => {
       if (!now || !canCtl()) return;
-      if (now.paused) update(ref(db, `rooms/${rid}/now`), { paused: false, startAt: nowMs() - (now.pos || 0) * 1000 });
+      if (now.paused) { unlocked = true; update(ref(db, `rooms/${rid}/now`), { paused: false, startAt: nowMs() - (now.pos || 0) * 1000 }); }
       else update(ref(db, `rooms/${rid}/now`), { paused: true, pos: pos() });
     },
     next: () => { if (now && canCtl()) advance(now.vid); },
@@ -578,7 +587,7 @@ async function room(rid) {
         toast('Növbəyə əlavə olundu');
       } catch (e) { toast(errText(e)); }
     },
-    unlock: () => { unlocked = true; document.getElementById('tap').style.display = 'none'; if (player && ready) { player.unMute(); player.playVideo(); sync(); } },
+    unlock: () => { unlocked = true; document.getElementById('tap').style.display = 'none'; if (player && ready) { quiet(); player.unMute(); if (!now?.paused) player.playVideo(); sync(); } },
   };
   pageSubs.push(() => { roomCtl = null; });
 
@@ -589,7 +598,13 @@ async function room(rid) {
     playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
     events: {
       onReady: () => { ready = true; drawNow(); sync(); },
-      onStateChange: (e) => { if (e.data === 0 && now) advance(now.vid); },
+      onStateChange: (e) => {
+        if (e.data === 0 && now) { advance(now.vid); return; }
+        // YouTube-un öz düyməsi ilə dayandırıb/oxudanda hamıya göndər
+        if (!now || Date.now() < quietUntil || document.visibilityState !== 'visible' || loaded !== now.vid) return;
+        if (e.data === 2 && !now.paused) update(ref(db, `rooms/${rid}/now`), { paused: true, pos: player.getCurrentTime() });
+        else if (e.data === 1 && now.paused) { unlocked = true; update(ref(db, `rooms/${rid}/now`), { paused: false, startAt: nowMs() - player.getCurrentTime() * 1000 }); }
+      },
       onError: () => { if (now) setTimeout(() => advance(now.vid), 1500); },
     },
   });
@@ -603,10 +618,15 @@ async function room(rid) {
 }
 let roomCtl = null;
 async function sendRoomChat(f) {
-  const text = clean(f.t.value); if (!text) return; f.t.value = '';
+  if (f.dataset.busy) return;
+  const raw = f.t.value, text = clean(raw); if (!text) return;
+  f.dataset.busy = '1'; f.t.value = ''; f.t.focus();
   try { await push(ref(db, `roomchat/${f.dataset.rid}`), { uid: me.uid, nick: me.nick, color: isHex(me.perks?.color) ? me.perks.color : null, text, ts: serverTimestamp() }); }
-  catch (e) { toast(errText(e)); }
+  catch (e) { f.t.value = raw; toast('Mesaj getmədi: ' + errText(e)); }
+  delete f.dataset.busy;
 }
+// Göndər basanda klaviatura bağlanıb düymə yerindən qaçmasın: fokusu inputda saxla
+document.addEventListener('mousedown', (e) => { if (e.target.closest('[data-keep]')) e.preventDefault(); });
 
 /* ---------- YouTube axtarış ---------- */
 let lastResults = [];
@@ -655,6 +675,10 @@ function admin() {
     <div class="card"><div class="ttl">İstifadəçi</div>
       <form class="row pad" data-form="afind"><label class="grow"><span class="hide">Nick</span><input class="inp" name="n" placeholder="Dəqiq nick…" autocomplete="off"></label><button class="btn gold">Tap</button></form>
       <div id="au"></div></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">Bütün istifadəçilər <span id="aulc"></span></div>
+      <div class="row pad" style="padding-bottom:6px"><label class="grow"><span class="hide">Süz</span><input class="inp" id="auf" placeholder="Nick və ya ID ilə süz…" autocomplete="off"></label><button class="btn ghost" data-act="aureload" aria-label="Yenilə">⟳</button></div>
+      <div class="tabs pad" style="padding-top:0;padding-bottom:8px" id="aut"></div>
+      <div id="aul"><div class="empty">Yüklənir…</div></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">Şikayətlər <span id="arc"></span></div><div id="ar"></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">Meyxana otaqları</div><div id="arm"></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">Mağaza qiymətləri <span>AZN manatla</span></div><form data-form="prices" id="apr"></form></div>
@@ -677,10 +701,39 @@ function admin() {
       '<div class="pad"><button class="btn gold" style="width:100%">Qiymətləri yadda saxla</button></div>';
   };
   live.any = drawSet; drawSet();
-  const stats = { online: 0, users: '…', rooms: 0, reports: 0, yt: 0 };
-  const drawStats = () => { const el = document.getElementById('ast'); if (el) el.innerHTML = [['Online indi', stats.online], ['Qeydiyyatlı', stats.users], ['Meyxana otağı', stats.rooms], ['Yeni şikayət', stats.reports], ['Bu gün YouTube axtarışı', stats.yt + ' / 100']].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join(''); };
-  watch(ref(db, 'online'), (s) => { stats.online = s.size; drawStats(); });
-  get(ref(db, 'meta/lastId')).then((s) => { stats.users = s.exists() ? s.val() - 100000 : 0; drawStats(); });
+  const stats = { online: 0, users: '…', today: '…', rooms: 0, reports: 0, yt: 0 };
+  const drawStats = () => { const el = document.getElementById('ast'); if (el) el.innerHTML = [['Online indi', stats.online], ['Qeydiyyatlı', stats.users], ['Bu gün qeydiyyat', stats.today], ['Meyxana otağı', stats.rooms], ['Yeni şikayət', stats.reports], ['Bu gün YouTube', stats.yt + ' / 100']].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join(''); };
+  // bütün istifadəçilər siyahısı
+  let allUsers = [], onlineSet = {}, auTab = 'all', auShow = 30;
+  const drawUsers = () => {
+    const box = document.getElementById('aul'); if (!box) return;
+    const f = (document.getElementById('auf')?.value || '').trim().toLowerCase();
+    const tabs = [['all', 'Hamısı', allUsers.length], ['on', 'Online', allUsers.filter((u) => onlineSet[u.uid]).length], ['ban', 'Ban / susdurulan', allUsers.filter((u) => u.banned || u.muted).length]];
+    document.getElementById('aut').innerHTML = tabs.map(([k, l, n]) => `<button data-act="autab" data-v="${k}" class="${auTab === k ? 'on' : ''}" style="height:40px;font-size:13px">${l} (${n})</button>`).join('');
+    let list = allUsers.filter((u) => auTab === 'all' || (auTab === 'on' ? onlineSet[u.uid] : (u.banned || u.muted)));
+    if (f) list = list.filter((u) => (u.nick || '').toLowerCase().includes(f) || String(u.id || '').includes(f));
+    document.getElementById('aulc').textContent = allUsers.length + ' nəfər';
+    box.innerHTML = list.length ? list.slice(0, auShow).map((u) => `
+      <button class="person" data-act="auser" data-uid="${u.uid}" style="width:100%;background:none;border:0;border-bottom:1px solid #1f2533;cursor:pointer;text-align:left;color:var(--text);font-family:inherit">
+        ${avatar(u, '', !!onlineSet[u.uid])}
+        <div class="grow"><span class="nick" style="color:${nickColor(u)}">${esc(u.nick)}</span> <span class="small muted">#${u.id || ''}</span>${u.banned ? ' <span class="tag adm">ban</span>' : ''}${u.muted ? ' <span class="tag gold">susdurulub</span>' : ''}
+          <div class="small muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} · qeydiyyat ${tm(u.created)} · Bal ${fmtBal(u.bal)} · AZN ${azn(u.azn)}</div></div>
+        <span class="small muted">›</span></button>`).join('') + (list.length > auShow ? `<div class="pad"><button class="btn ghost" style="width:100%" data-act="aumore">Daha çox (${list.length - auShow})</button></div>` : '')
+      : '<div class="empty">Heç kim tapılmadı</div>';
+  };
+  const loadUsers = async () => {
+    const s = await get(ref(db, 'users'));
+    allUsers = []; s.forEach((c) => allUsers.push({ uid: c.key, ...c.val() }));
+    allUsers.sort((a, b) => (b.created || 0) - (a.created || 0));
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    stats.users = allUsers.length; stats.today = allUsers.filter((u) => (u.created || 0) >= start.getTime()).length;
+    drawStats(); drawUsers();
+  };
+  adminUsersCtl = { reload: loadUsers, tab: (v) => { auTab = v; auShow = 30; drawUsers(); }, more: () => { auShow += 30; drawUsers(); } };
+  pageSubs.push(() => { adminUsersCtl = null; });
+  document.getElementById('auf').addEventListener('input', drawUsers);
+  loadUsers();
+  watch(ref(db, 'online'), (s) => { stats.online = s.size; onlineSet = {}; s.forEach((c) => { onlineSet[c.key] = true; }); drawStats(); drawUsers(); });
   watch(ref(db, 'stats/yt/' + dayKey()), (s) => { stats.yt = s.val() || 0; drawStats(); });
   watch(ref(db, 'reports'), (s) => {
     stats.reports = s.size; drawStats(); document.getElementById('arc').textContent = s.size;
@@ -700,13 +753,19 @@ async function adminFind(nick) {
   if (!s.exists()) { document.getElementById('au').innerHTML = '<div class="empty">Tapılmadı</div>'; return; }
   drawAdminUser(s.val());
 }
+let adminUsersCtl = null, adminUserOff = null;
 function drawAdminUser(uid) {
-  watch(ref(db, 'users/' + uid), (s) => {
+  if (adminUserOff) { try { adminUserOff(); } catch (e) {} }
+  document.getElementById('au')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  adminUserOff = watch(ref(db, 'users/' + uid), (s) => {
     const u = s.val(); const el = document.getElementById('au'); if (!el || !u) return;
     adminUser = { uid, ...u };
     el.innerHTML = `<div class="person" style="border-top:1px solid var(--line)">${avatar(u)}<div class="grow">${nickHtml(u, uid)} <span class="small muted">#${u.id}</span>
-      <div class="small muted">Bal ${fmtBal(u.bal)} · AZN ${azn(u.azn)} · ${RANKS[u.rank] || 'İstifadəçi'}${u.muted ? ' · <b style="color:#f0c46a">susdurulub</b>' : ''}${u.banned ? ' · <b style="color:var(--red)">ban</b>' : ''}</div></div></div>
+      <div class="small muted">Bal ${fmtBal(u.bal)} · AZN ${azn(u.azn)} · ${RANKS[u.rank] || 'İstifadəçi'}${u.muted ? ' · <b style="color:#f0c46a">susdurulub</b>' : ''}${u.banned ? ' · <b style="color:var(--red)">ban</b>' : ''}</div>
+      <div class="small muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} yaş · qeydiyyat ${u.created ? new Date(u.created).toLocaleString('az-AZ') : '—'}${u.status ? ' · ' + esc(u.status) : ''}</div></div></div>
       <div class="row pad" style="flex-wrap:wrap;padding-top:0">
+        <a class="btn ghost sm" href="#profile/${uid}">Profil</a>
+        <a class="btn ghost sm" href="#chat/${uid}">Mesaj yaz</a>
         <button class="btn gl sm" data-act="agive" data-k="bal">Bal ver</button>
         <button class="btn gl sm" data-act="agive" data-k="azn">AZN ver</button>
         <button class="btn ghost sm" data-act="arank">Rütbə</button>
@@ -739,6 +798,10 @@ document.addEventListener('click', async (e) => {
   else if (a === 'clearann') set(ref(db, 'settings/announce'), null);
   else if (a === 'delrep') remove(ref(db, 'reports/' + d.id));
   else if (a === 'afindnick') adminFind(d.n);
+  else if (a === 'auser') drawAdminUser(d.uid);
+  else if (a === 'aureload') adminUsersCtl?.reload();
+  else if (a === 'autab') adminUsersCtl?.tab(d.v);
+  else if (a === 'aumore') adminUsersCtl?.more();
   else if (a === 'agive' && adminUser) {
     const v = prompt(d.k === 'azn' ? 'Neçə AZN əlavə olunsun? (çıxmaq üçün mənfi yaz, məs. -1.50)' : 'Neçə bal əlavə olunsun? (çıxmaq üçün mənfi yaz)');
     const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return;
