@@ -863,7 +863,7 @@ async function table(tid) {
     const sp = st.sp, L = st.line;
     const u = 26; // daşın əsas ölçüsü; sığmasa bütün masa kiçildilir (fitDomino)
     bEl.innerHTML = `<div class="small muted" style="margin-bottom:8px">${esc(st.msg || '')}</div>
-      <div class="dfelt">${L.length ? dLayout(st, u) : '<span class="muted small">Masa boşdur — ilk daşı qoy</span>'}</div>
+      <div class="dfelt">${CXDECOR}${L.length ? dLayout(st, u) : '<span class="dempty">Masa boşdur — ilk daşı qoy</span>'}</div>
       <div class="row small" style="margin-top:8px;gap:12px"><span>Uclar cəmi: <b style="color:var(--gold-t)">${dSum(st)}</b></span>${st.size === 2 ? `<span class="muted">Bazar: ${st.bazar.length}</span>` : ''}</div>`;
     fitDomino();
     if (st.phase !== 'play') {
@@ -3281,7 +3281,7 @@ function botChat() {
 function fitDomino() {
   const f = document.querySelector('#tboard .dfelt'), g = f?.querySelector('.dlay'); if (!g) return;
   g.style.transform = '';
-  const w = g.scrollWidth, h = g.scrollHeight, pad = 20;
+  const w = g.scrollWidth, h = g.scrollHeight, pad = 34;
   const aw = f.clientWidth - pad, ah = f.clientHeight - pad;
   const k = Math.min(1, aw / Math.max(w, 1), ah / Math.max(h, 1));
   g.style.transform = `scale(${k.toFixed(3)})`;
@@ -3336,3 +3336,19 @@ function dLayout(st, u) {
   return `<div class="dlay" style="--u:${u}px;width:${((maxX - minX) * u).toFixed(1)}px;height:${((maxY - minY) * u).toFixed(1)}px">${tiles.map((t) =>
     `<div class="dpos" style="left:${((t.x - minX + g / 2) * u).toFixed(1)}px;top:${((t.y - minY + g / 2) * u).toFixed(1)}px;--u:${(u * (1 - g)).toFixed(2)}px">${dTile(t.t, t.h > t.w, t.cls)}</div>`).join('')}</div>`;
 }
+
+
+/* çayxana stolunun bəzəkləri: armudu stəkanda çay və qənd qabı */
+const CXDECOR = `<div class="ddecor" aria-hidden="true">
+  <svg class="dcay" viewBox="0 0 90 110"><ellipse cx="45" cy="96" rx="40" ry="11" fill="#e9e1cf"/><ellipse cx="45" cy="95" rx="33" ry="8" fill="#d8ccb2"/>
+    <ellipse cx="45" cy="94" rx="26" ry="6" fill="#3a6fb0" opacity=".55"/><ellipse cx="45" cy="94" rx="20" ry="4" fill="none" stroke="#e3c27a" stroke-width="1.4"/>
+    <path d="M28 18h34c0 12-8 20-8 32 0 14 12 20 12 32 0 9-9 12-21 12s-21-3-21-12c0-12 12-18 12-32 0-12-8-20-8-32z" fill="#fff3" stroke="#fff8" stroke-width="1.5"/>
+    <path d="M31 30h28c-2 7-6 12-6 20 0 14 12 20 12 32 0 8-8 10-19 10s-19-2-19-10c0-12 12-18 12-32 0-8-4-13-8-20z" fill="#9b3a12"/>
+    <path d="M31 30h28" stroke="#c65a22" stroke-width="2"/><path d="M28 18h34" stroke="#e3c27a" stroke-width="2.4"/>
+    <path d="M36 40c-2 10 0 30 4 44" stroke="#fff6" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <g class="steam" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".5"><path d="M40 14c-4-5 4-8 0-13"/><path d="M50 15c-4-5 4-8 0-13"/></g></svg>
+  <svg class="dqend" viewBox="0 0 100 70"><ellipse cx="50" cy="48" rx="46" ry="18" fill="#e9e1cf"/><ellipse cx="50" cy="45" rx="38" ry="13" fill="#2f6aa8" opacity=".6"/>
+    <ellipse cx="50" cy="45" rx="31" ry="9" fill="#e9e1cf"/>
+    <g stroke="#cfc6b4" stroke-width=".8"><rect x="30" y="30" width="13" height="12" rx="1.5" fill="#fff"/><rect x="44" y="28" width="13" height="12" rx="1.5" fill="#fbfbf7"/><rect x="58" y="31" width="13" height="12" rx="1.5" fill="#fff"/><rect x="37" y="19" width="13" height="12" rx="1.5" fill="#f7f7f2"/><rect x="51" y="18" width="13" height="12" rx="1.5" fill="#fff"/></g></svg>
+  <svg class="dlimon" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" fill="#f2d03b"/><circle cx="30" cy="30" r="21" fill="#fbeb8a"/>${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<path d="M30 30L${(30 + 19 * Math.cos(i * Math.PI / 4)).toFixed(1)} ${(30 + 19 * Math.sin(i * Math.PI / 4)).toFixed(1)}" stroke="#f2d03b" stroke-width="2"/>`).join('')}<circle cx="30" cy="30" r="3" fill="#f6e27a"/></svg>
+</div>`;
