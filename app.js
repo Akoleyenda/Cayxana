@@ -1,6 +1,6 @@
 import { firebaseConfig, YOUTUBE_API_KEY, BAD_WORDS } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getDatabase, ref, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, query, orderByChild, limitToLast, limitToFirst, increment, onChildAdded } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 const fb = initializeApp(firebaseConfig);
@@ -89,6 +89,14 @@ const strip = (t, r = '') => `<div class="strip">${t}${r ? `<span>${r}</span>` :
 
 /* ---------- auth screens ---------- */
 let authTab = 'reg', regSex = 'K';
+let forgotOpen = false;
+async function sendForgot(f) {
+  const nick = f.nick.value.trim(), c = f.c.value.trim();
+  if (nick.length < 3 || !c) return toast('Nick və əlaqəni yaz');
+  const key = nick.toLowerCase().replace(/[.#$[\]/]/g, '');
+  try { await set(ref(db, 'resetreq/' + key), { nick: nick.slice(0, 15), c: c.slice(0, 60), ts: serverTimestamp() }); forgotOpen = false; renderLogin(); toast('✅ Göndərildi. Admin səninlə əlaqə saxlayacaq'); }
+  catch (e) { toast('Bu nick üçün istək artıq göndərilib, bir az gözlə'); }
+}
 function renderLogin(msg = '') {
   $app.innerHTML = `
   <div class="top"><span class="logo">Çayxana</span></div>
@@ -107,7 +115,14 @@ function renderLogin(msg = '') {
       <label class="f">Şifrə<input class="inp" name="pass" type="password" autocomplete="current-password" required></label>
       <div class="err" id="aerr">${esc(msg)}</div>
       <button class="btn gold full">Daxil ol</button>
-    </form>` : `
+      <button type="button" class="linkbtn" data-act="forgot" style="align-self:center;color:var(--gold-t)">Şifrəni unutmusan?</button>
+    </form>${forgotOpen ? `
+    <form data-form="forgot" class="page" style="padding:0 20px 20px;border-top:1px solid var(--line)">
+      <p class="small muted" style="margin:14px 0 0;line-height:1.5">Nickini və səninlə necə əlaqə saxlanacağını yaz (WhatsApp nömrəsi və s.). Admin yoxlayıb sənə yeni şifrə verəcək.</p>
+      <label class="f">Nick<input class="inp" name="nick" maxlength="15" required></label>
+      <label class="f">Əlaqə<input class="inp" name="c" maxlength="60" placeholder="Məs. WhatsApp 050 123 45 67" required></label>
+      <button class="btn gold full">Adminə göndər</button>
+    </form>` : ''}` : `
     <form data-form="reg" class="page" style="padding:20px">
       <label class="f">Nick (3–15 hərf, rəqəm və ya _)<input class="inp" name="nick" maxlength="15" autocomplete="username" required></label>
       <div class="row"><label class="f grow">Şifrə<input class="inp" name="pass" type="password" minlength="6" autocomplete="new-password" required></label>
@@ -434,7 +449,13 @@ async function profile(uid) {
         ${own || isAdmin ? `<div><span class="muted">Bal</span><b>${fmtBal(u.bal)}</b></div><div><span class="muted">AZN</span><b>${azn(u.azn)}</b></div>` : ''}
         ${own ? `<div><span class="muted">UID (admin üçün)</span><span class="small" style="word-break:break-all;text-align:right">${esc(uid)}</span></div>` : ''}
       </div>
-      ${own ? '<div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><button class="btn ghost" data-act="logout">Çıxış</button></div>'
+      ${own ? `<button class="btn ghost" data-act="mypassopen" style="width:100%">🔑 Şifrəni dəyiş</button>
+      <form class="card pad" data-form="mypass" id="mypass" style="display:none;flex-direction:column;gap:10px">
+        <label class="f">Köhnə şifrə<input class="inp" name="o" type="password" autocomplete="current-password" required></label>
+        <label class="f">Yeni şifrə<input class="inp" name="n" type="password" minlength="6" autocomplete="new-password" required></label>
+        <label class="f">Yeni şifrə (təkrar)<input class="inp" name="n2" type="password" minlength="6" autocomplete="new-password" required></label>
+        <button class="btn gold">Dəyiş</button></form>
+      <div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><button class="btn ghost" data-act="logout">Çıxış</button></div>`
         : `<div class="row" style="justify-content:center;gap:18px"><button class="linkbtn" data-act="${ign ? 'unignore' : 'ignore'}" data-uid="${uid}" data-nick="${esc(u.nick)}">${ign ? 'İqnordan çıxar' : '🚫 İqnor et'}</button><button class="linkbtn" data-act="report" data-uid="${uid}" data-nick="${esc(u.nick)}" style="color:var(--red)">⚑ Şikayət et</button></div>`}
     </div>`;
   };
@@ -2259,6 +2280,7 @@ function admin(arg) {
   <div class="page">
     <div class="grid2" id="ast"></div>
     <a class="card pad row" href="#admin/users" style="color:var(--text);gap:12px"><span style="font-size:26px">👥</span><div class="grow"><b style="font-size:16px">İstifadəçilər</b><div class="small muted" id="aulc">Yüklənir…</div></div><span style="color:var(--gold-t);font-size:22px">›</span></a>
+    <div class="card" style="overflow:hidden"><div class="ttl">🔑 Şifrə istəkləri <span id="arqc"></span></div><div id="arq"><div class="empty">Yüklənir…</div></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">💳 Ödəniş istəkləri <span id="apc"></span></div><div id="apl"><div class="empty">Yüklənir…</div></div></div>
     <form class="card pad" data-form="m10set" style="display:flex;flex-direction:column;gap:8px"><b>m10 hesabın</b>
       <div class="small muted">İstifadəçilər “AZN artır” səhifəsində bu nömrəni görüb pul köçürəcək.</div>
@@ -2314,6 +2336,13 @@ function admin(arg) {
         <div class="row" style="gap:6px;margin-top:6px"><button class="btn gold sm" data-act="payok" data-uid="${p.uid}" data-id="${p.id}">Təsdiqlə</button><button class="btn ghost sm" data-act="payno" data-uid="${p.uid}" data-id="${p.id}">Rədd et</button></div></div></div>`).join('')
       : '<div class="empty">Gözləyən ödəniş yoxdur</div>';
   });
+  watch(ref(db, 'resetreq'), (s) => {
+    const arr = []; s.forEach((c) => { arr.push({ k: c.key, ...c.val() }); }); arr.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const el = document.getElementById('arq'); if (!el) return;
+    document.getElementById('arqc').textContent = arr.length ? arr.length + ' gözləyir' : '';
+    el.innerHTML = arr.length ? arr.map((r) => `<div class="person" style="align-items:flex-start"><div class="grow"><b>${esc(r.nick)}</b><div class="small muted">${esc(r.c)} · ${tm(r.ts)}</div>
+      <div class="row" style="gap:6px;margin-top:6px"><button class="btn gold sm" data-act="apass" data-nick="${esc(r.nick)}" data-rk="${esc(r.k)}">🔑 Yeni şifrə qoy</button><button class="btn ghost sm" data-act="arqdel" data-rk="${esc(r.k)}">Sil</button></div></div></div>`).join('') : '<div class="empty">İstək yoxdur</div>';
+  });
   watch(ref(db, 'reports'), (s) => {
     stats.reports = s.size; drawStats(); document.getElementById('arc').textContent = s.size;
     const arr = []; s.forEach((c) => { arr.push({ id: c.key, ...c.val() }); }); arr.reverse();
@@ -2330,6 +2359,31 @@ async function adminFind(nick) {
   const s = await get(ref(db, 'nicks/' + nick.trim().toLowerCase()));
   if (!s.exists()) return toast('Bu nick tapılmadı');
   location.hash = '#auser/' + s.val();
+}
+async function adminSetPass(uid, nick, rk) {
+  if (!uid && nick) { const s = await get(ref(db, 'nicks/' + nick.trim().toLowerCase())); if (!s.exists()) return toast('Bu nick tapılmadı'); uid = s.val(); }
+  const p = prompt(`${nick || 'İstifadəçi'} üçün YENİ şifrə yaz (ən azı 6 simvol).\nSonra bu şifrəni ona özün de.`);
+  if (p == null) return; const pass = p.trim();
+  if (pass.length < 6) return toast('Şifrə ən azı 6 simvol olmalıdır');
+  try {
+    toast('Dəyişdirilir…');
+    const r = await fetch('/api/setpass', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ uid, pass }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return toast(j.error || 'Alınmadı');
+    if (rk) remove(ref(db, 'resetreq/' + rk)).catch(() => {});
+    alert(`✅ Şifrə dəyişdi.\n\nNick: ${nick || ''}\nYeni şifrə: ${pass}\n\nBunu istifadəçiyə göndər. O, girəndən sonra Profil → “Şifrəni dəyiş” ilə öz şifrəsini qoya bilər.`);
+  } catch (e) { toast(errText(e)); }
+}
+async function changeMyPass(f) {
+  const o = f.o.value, n = f.n.value, n2 = f.n2.value;
+  if (n.length < 6) return toast('Yeni şifrə ən azı 6 simvol olmalıdır');
+  if (n !== n2) return toast('Yeni şifrələr eyni deyil');
+  try {
+    const u = auth.currentUser;
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, o));
+    await updatePassword(u, n);
+    f.reset(); toast('✅ Şifrən dəyişdi');
+  } catch (e) { toast(e?.code === 'auth/invalid-credential' || e?.code === 'auth/wrong-password' ? 'Köhnə şifrə səhvdir' : errText(e)); }
 }
 let adminUsersCtl = null, auTab = 'all', auShow = 40, auSort = 'new';
 function adminUsersPage() {
@@ -2394,9 +2448,9 @@ function adminUserPage(uid) {
     <div class="card" style="overflow:hidden"><div class="ttl">🔐 Giriş</div><div class="list">
       ${row('Giriş üsulu', 'Nick + şifrə')}
       ${row('Giriş nicki', esc(u.nick))}
-      ${row('Şifrə', '<span class="muted">gizlidir 🔒</span>')}
+      ${row('Şifrə', `<button class="btn gl sm" data-act="apass" data-uid="${uid}" data-nick="${esc(u.nick)}">🔑 Yeni şifrə qoy</button>`)}
       ${row('Daxili ID', `<span class="small">${esc(uid)}</span>`)}
-    </div><div class="pad small muted" style="padding-top:6px">Şifrələr Firebase-də şifrələnmiş saxlanır — heç kim, admin də görə bilməz.</div></div>
+    </div><div class="pad small muted" style="padding-top:6px">Köhnə şifrə şifrələnmiş saxlanır, görünmür. Unudubsa, “Yeni şifrə qoy” bas, yeni şifrəni ona de.</div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">📱 Cihaz (son giriş)</div><div class="list">
       ${dv ? row('Növ', `${dv.t === 'Telefon' ? '📱' : dv.t === 'Planşet' ? '📲' : '💻'} ${esc(dv.t)}`) + (dv.md ? row('Model', esc(dv.md)) : '') + row('Sistem', esc(dv.os || '—')) + row('Brauzer', esc(dv.br || '—')) + row('Vaxt', fullDate(dv.ts)) : '<div><span class="muted">Bu yeniləmədən sonra hələ girməyib</span></div>'}
     </div></div>
@@ -2436,7 +2490,11 @@ function adminUserPage(uid) {
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, d = el.dataset;
-  if (a === 'authTab') { authTab = d.v; renderLogin(); }
+  if (a === 'authTab') { authTab = d.v; forgotOpen = false; renderLogin(); }
+  else if (a === 'forgot') { forgotOpen = !forgotOpen; renderLogin(); }
+  else if (a === 'apass') adminSetPass(d.uid, d.nick, d.rk);
+  else if (a === 'arqdel') remove(ref(db, 'resetreq/' + d.rk)).catch((x) => toast(errText(x)));
+  else if (a === 'mypassopen') { const el = document.getElementById('mypass'); if (el) el.style.display = el.style.display === 'none' ? 'flex' : 'none'; }
   else if (a === 'sex') { regSex = d.v; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); }
   else if (a === 'logout') logout();
   else if (a === 'install') installApp();
@@ -2577,6 +2635,8 @@ document.addEventListener('submit', async (e) => {
     if (s.exists()) location.hash = '#profile/' + s.val(); else document.getElementById('serr').textContent = 'Belə nick tapılmadı';
   }
   else if (k === 'afind') adminFind(f.n.value);
+  else if (k === 'forgot') sendForgot(f);
+  else if (k === 'mypass') changeMyPass(f);
   else if (k === 'gifts') {
     const upd = {};
     for (const key of Object.keys(giftcat)) { const v = f['g_' + key]?.value; if (v !== undefined && v !== '') upd[`giftcat/${key}/bal`] = Math.max(1, Math.round(+v)); }

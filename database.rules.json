@@ -390,6 +390,17 @@
           ".validate": "newData.child('amt').isNumber() && newData.child('amt').val() >= 100 && newData.child('amt').val() <= 50000 && (!newData.child('img').exists() || (newData.child('img').isString() && newData.child('img').val().length < 300000 && newData.child('img').val().beginsWith('data:image/jpeg;base64,')))"
         }
       }
+    },
+    "resetreq": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$k": {
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true) || (newData.exists() && (!data.exists() || data.child('ts').val() < now - 3600000))",
+        ".validate": "newData.child('nick').isString() && newData.child('nick').val().length >= 3 && newData.child('nick').val().length <= 15 && newData.child('c').isString() && newData.child('c').val().length >= 1 && newData.child('c').val().length <= 60 && newData.child('ts').val() === now && newData.child('nick').val().toLowerCase() === $k"
+      }
+    },
+    "passlog": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".write": false
     }
   }
 }
