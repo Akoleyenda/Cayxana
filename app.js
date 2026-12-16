@@ -861,19 +861,11 @@ async function table(tid) {
     const st = T.st ? dNorm(JSON.parse(JSON.stringify(T.st))) : null, my = mySeat();
     if (!st) { bEl.innerHTML = '<div class="empty">Oyun hələ başlamayıb</div>'; hEl.innerHTML = '<div class="small muted">“Telefon”: ilk qoşa daş telefon olur, dörd tərəfdən daş qoşmaq olar. Açıq ucların cəmi 5-ə bölünəndə xal yazılır.</div>'; return; }
     const sp = st.sp, L = st.line;
-    const units = L.reduce((a, t) => a + (t[0] === t[1] ? 1 : 2), 0) + L.length * 0.12;
-    const u = Math.max(11, Math.min(20, Math.floor((Math.max(260, bEl.clientWidth - 28)) / Math.max(units, 1))));
-    const H = (t) => dTile(t, t[0] === t[1]); // xəttdə: qoşa şaquli
-    const upArm = st.up.map((t) => (t[0] === t[1] ? dTile(t, false) : dTile([t[1], t[0]], true))).join('');
-    const downArm = st.down.map((t) => (t[0] === t[1] ? dTile(t, false) : dTile(t, true))).join('');
-    const cols = L.length || 1;
+    const u = 26; // daşın əsas ölçüsü; sığmasa bütün masa kiçildilir (fitDomino)
     bEl.innerHTML = `<div class="small muted" style="margin-bottom:8px">${esc(st.msg || '')}</div>
-      <div class="dgrid" style="--u:${u}px;grid-template-columns:repeat(${cols},auto)">
-        ${sp >= 0 && st.up.length ? `<div class="darmv up" style="grid-column:${sp + 1};grid-row:1">${upArm}</div>` : ''}
-        ${L.length ? L.map((t, i) => `<div style="grid-column:${i + 1};grid-row:2;display:flex;align-items:center;justify-content:center">${t[0] === t[1] ? dTile(t, true, i === sp ? 'sp' : '') : dTile(t, false)}</div>`).join('') : '<span class="muted small" style="grid-row:2">Masa boşdur — ilk daşı qoy</span>'}
-        ${sp >= 0 && st.down.length ? `<div class="darmv down" style="grid-column:${sp + 1};grid-row:3">${downArm}</div>` : ''}
-      </div>
+      <div class="dfelt">${L.length ? dLayout(st, u) : '<span class="muted small">Masa boşdur — ilk daşı qoy</span>'}</div>
       <div class="row small" style="margin-top:8px;gap:12px"><span>Uclar cəmi: <b style="color:var(--gold-t)">${dSum(st)}</b></span>${st.size === 2 ? `<span class="muted">Bazar: ${st.bazar.length}</span>` : ''}</div>`;
+    fitDomino();
     if (st.phase !== 'play') {
       const r = st.rw || {}, wn = r.w < 0 ? 'Heç kim' : T.size === 4 ? `${nickAt(r.w)} + ${nickAt(r.w + 2)}` : nickAt(r.w);
       const mineWon = my >= 0 && r.w === my % 2;
@@ -3282,4 +3274,65 @@ function botChat() {
     tb.scrollTop = tb.scrollHeight;
     update(ref(db, `inbox/${me.uid}/${CXBOT}`), { unread: 0 }).catch(() => {});
   });
+}
+
+
+/* domino masası: bütün daşlar həmişə görünsün deyə masanı ekrana sığdır */
+function fitDomino() {
+  const f = document.querySelector('#tboard .dfelt'), g = f?.querySelector('.dlay'); if (!g) return;
+  g.style.transform = '';
+  const w = g.scrollWidth, h = g.scrollHeight, pad = 20;
+  const aw = f.clientWidth - pad, ah = f.clientHeight - pad;
+  const k = Math.min(1, aw / Math.max(w, 1), ah / Math.max(h, 1));
+  g.style.transform = `scale(${k.toFixed(3)})`;
+}
+window.addEventListener('resize', () => fitDomino());
+
+
+/* domino masasının düzülüşü: 4 qol, uzananda kənarda döngə edir (əsl masadakı kimi) */
+function dLayout(st, u) {
+  const L = st.line, sp = st.sp, tiles = [];
+  const HMAX = 7, VMAX = 6; // döngədən əvvəl maksimum uzunluq (daş vahidi ilə)
+  const add = (t, x, y, w, h, cls = '') => tiles.push({ t, x, y, w, h, cls });
+  // mərkəz daş
+  let o = sp >= 0 ? sp : Math.floor((L.length - 1) / 2);
+  const c = L[o], cd = c[0] === c[1];
+  if (cd) add(c, -0.5, -1, 1, 2, sp >= 0 ? 'sp' : ''); else add(c, -1, -0.5, 2, 1);
+  const hw0x = cd ? 0.5 : 1, hw0y = cd ? 1 : 0.5;
+  const DIR = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
+  const TURN = { r: 'd', d: 'l', l: 'u', u: 'r' }; // saat əqrəbi istiqamətində döngə: qollar toqquşmur
+  function arm(list, dir, start, limit) {
+    let [cx, cy] = start, d = dir, turned = false, lastHw = 0.5;
+    for (const [inn, out] of list) {
+      const dbl = inn === out, len = dbl ? 1 : 2, hw = dbl ? 1 : 0.5;
+      let [dx, dy] = DIR[d];
+      const along = dx ? Math.abs(cx + dx * len) : Math.abs(cy + dy * len);
+      if (!turned && along > limit) {
+        const nd = TURN[d], [nx, ny] = DIR[nd];
+        cx = cx - dx * 0.5 + nx * lastHw; cy = cy - dy * 0.5 + ny * lastHw;
+        d = nd; [dx, dy] = DIR[d]; turned = true;
+      }
+      const horiz = dx !== 0;
+      // daşın düzbucaqlısı: hərəkət istiqamətində len, eninə 2*hw
+      const x0 = horiz ? (dx > 0 ? cx : cx - len) : cx - hw;
+      const y0 = horiz ? cy - hw : (dy > 0 ? cy : cy - len);
+      if (dbl) add([inn, out], x0, y0, horiz ? 1 : 2, horiz ? 2 : 1);
+      else {
+        const vals = (dx > 0 || dy > 0) ? [inn, out] : [out, inn];
+        add(vals, x0, y0, horiz ? 2 : 1, horiz ? 1 : 2);
+      }
+      cx += dx * len; cy += dy * len; lastHw = hw;
+    }
+  }
+  arm(L.slice(o + 1).map((t) => [t[0], t[1]]), 'r', [hw0x, 0], HMAX);
+  arm(L.slice(0, o).reverse().map((t) => [t[1], t[0]]), 'l', [-hw0x, 0], HMAX);
+  if (sp >= 0) {
+    arm(st.up.map((t) => [t[0], t[1]]), 'u', [0, -hw0y], VMAX);
+    arm(st.down.map((t) => [t[0], t[1]]), 'd', [0, hw0y], VMAX);
+  }
+  const minX = Math.min(...tiles.map((t) => t.x)), minY = Math.min(...tiles.map((t) => t.y));
+  const maxX = Math.max(...tiles.map((t) => t.x + t.w)), maxY = Math.max(...tiles.map((t) => t.y + t.h));
+  const g = 0.06; // daşlar arası kiçik boşluq
+  return `<div class="dlay" style="--u:${u}px;width:${((maxX - minX) * u).toFixed(1)}px;height:${((maxY - minY) * u).toFixed(1)}px">${tiles.map((t) =>
+    `<div class="dpos" style="left:${((t.x - minX + g / 2) * u).toFixed(1)}px;top:${((t.y - minY + g / 2) * u).toFixed(1)}px;--u:${(u * (1 - g)).toFixed(2)}px">${dTile(t.t, t.h > t.w, t.cls)}</div>`).join('')}</div>`;
 }
