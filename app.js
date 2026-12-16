@@ -1528,10 +1528,27 @@ async function sendVoice(cid, other, onick, dataUrl, sec) {
 }
 
 /* ---------- Meyxana: səsli söhbət (WebRTC) ---------- */
+// TURN/STUN serverləri: mobil internetdə birbaşa qoşulma alınmır, səs TURN ilə ötürülür.
+let _ice = null, _iceAt = 0;
+async function getIce() {
+  if (_ice && Date.now() - _iceAt < 6 * 3600e3) return _ice;
+  const fallback = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+  try {
+    const tok = await auth.currentUser?.getIdToken();
+    const r = await fetch('/api/turn', { headers: tok ? { Authorization: 'Bearer ' + tok } : {} });
+    const j = await r.json();
+    if (!j.turn) console.warn('voice: TURN yoxdur', j.error || '');
+    _ice = Array.isArray(j.iceServers) && j.iceServers.length ? j.iceServers : fallback;
+  } catch (e) { _ice = fallback; }
+  _iceAt = Date.now(); return _ice;
+}
+// Brauzer səsi avtomatik başlatmayanda: ekrana ilk toxunuşda bütün səsləri aç
+document.addEventListener('pointerdown', () => { document.querySelectorAll('#vaud audio').forEach((a) => { if (a.paused) a.play().catch(() => {}); }); }, true);
+
 function voiceRoom(rid, onState = () => {}, opts = {}) {
   const canSpeak = opts.canSpeak || (() => true), MAX = opts.max || 6;
-  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
-  let stream = null, pcs = {}, pend = {}, joined = false, muted = false, peers = {}, offs = [];
+  let ICE = { iceServers: [] };
+  let stream = null, pcs = {}, pend = {}, joined = false, muted = false, peers = {}, offs = [], tries = {}, mySpk = false;
   const draw = () => {
     const el = document.getElementById('vbox'); if (!el) return;
     const ids = Object.keys(peers);
@@ -1543,28 +1560,48 @@ function voiceRoom(rid, onState = () => {}, opts = {}) {
   };
   const send = (to, type, data) => push(ref(db, `voice/${rid}/sig/${to}`), { from: me.uid, type, data: JSON.parse(JSON.stringify(data)), ts: serverTimestamp() }).catch(() => {});
   const drop = (id) => { try { pcs[id]?.close(); } catch (e) {} delete pcs[id]; document.getElementById('va_' + id)?.remove(); };
-  const pcFor = (id) => {
+  const pcFor = (id, offerer = false) => {
     if (pcs[id]) return pcs[id];
     const pc = new RTCPeerConnection(ICE);
-    if (stream) stream.getTracks().forEach((t) => pc.addTrack(t, stream)); else pc.addTransceiver('audio', { direction: 'recvonly' });
+    if (stream) stream.getTracks().forEach((t) => pc.addTrack(t, stream)); else if (offerer) pc.addTransceiver('audio', { direction: 'recvonly' });
     pc.onicecandidate = (e) => { if (e.candidate) send(id, 'ice', e.candidate.toJSON()); };
     pc.ontrack = (e) => {
       let a = document.getElementById('va_' + id);
       if (!a) { a = document.createElement('audio'); a.id = 'va_' + id; a.autoplay = true; a.setAttribute('playsinline', ''); document.getElementById('vaud')?.appendChild(a); }
-      a.srcObject = e.streams[0]; a.play().catch(() => {});
+      a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => {});
     };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') drop(id); draw(); };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') tries[id] = 0;
+      if (pc.connectionState === 'failed') {
+        drop(id); tries[id] = (tries[id] || 0) + 1;
+        if (tries[id] <= 3) setTimeout(ensure, 1500 * tries[id]);
+        else toast('Səs bağlantısı alınmadı: ' + (peers[id]?.nick || ''));
+      }
+      draw();
+    };
     pcs[id] = pc; return pc;
   };
   const flush = (id) => { (pend[id] || []).forEach((c) => pcs[id]?.addIceCandidate(c).catch(() => {})); pend[id] = []; };
   const onSig = async (m) => {
     if (!joined || !m || m.from === me.uid) return;
     try {
+      if (m.type === 'offer' && pcs[m.from]) drop(m.from);
+      if (m.type !== 'offer' && !pcs[m.from]) return;
       const pc = pcFor(m.from);
       if (m.type === 'offer') { await pc.setRemoteDescription(m.data); const a = await pc.createAnswer(); await pc.setLocalDescription(a); send(m.from, 'answer', { type: a.type, sdp: a.sdp }); flush(m.from); }
       else if (m.type === 'answer') { await pc.setRemoteDescription(m.data); flush(m.from); }
       else if (m.type === 'ice') { if (pc.remoteDescription) pc.addIceCandidate(m.data).catch(() => {}); else (pend[m.from] ||= []).push(m.data); }
     } catch (e) { console.warn('voice', e); }
+  };
+  // Kim kimə zəng edir: uid-i böyük olan təklif göndərir (eyni anda qoşulanda da işləyir)
+  const ensure = async () => {
+    if (!joined) return;
+    for (const [id, p] of Object.entries(peers)) {
+      if (id === me.uid || pcs[id] || !(id < me.uid)) continue;
+      if (!mySpk && p.spk === false) continue; // iki dinləyici arasında bağlantı lazım deyil
+      try { const pc = pcFor(id, true); const of = await pc.createOffer(); await pc.setLocalDescription(of); send(id, 'offer', { type: of.type, sdp: of.sdp }); }
+      catch (e) { console.warn('voice offer', e); }
+    }
   };
   const leave = async () => {
     joined = false;
@@ -1582,22 +1619,21 @@ function voiceRoom(rid, onState = () => {}, opts = {}) {
       if (typeof RTCPeerConnection === 'undefined' || (spk && !navigator.mediaDevices?.getUserMedia)) return toast('Bu cihaz səsli söhbəti dəstəkləmir');
       if (spk) { try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { return toast('Mikrofona icazə verilmədi'); } }
       else stream = null;
-      joined = true; muted = false;
+      ICE = { iceServers: await getIce() };
+      document.querySelectorAll('#vaud audio').forEach((a) => a.remove());
+      joined = true; muted = false; mySpk = !!spk; tries = {};
       await remove(ref(db, `voice/${rid}/sig/${me.uid}`)).catch(() => {});
       const pRef = ref(db, `voice/${rid}/peers/${me.uid}`);
       onDisconnect(pRef).remove(); onDisconnect(ref(db, `voice/${rid}/sig/${me.uid}`)).remove();
       offs.push(onChildAdded(ref(db, `voice/${rid}/sig/${me.uid}`), (s) => { onSig(s.val()); remove(s.ref).catch(() => {}); }));
-      const existing = (await get(ref(db, `voice/${rid}/peers`))).val() || {};
       await set(pRef, { nick: me.nick, muted: false, spk: spk, ts: serverTimestamp() });
-      for (const id of Object.keys(existing)) if (id !== me.uid && (spk || existing[id].spk !== false)) {
-        const pc = pcFor(id); const of = await pc.createOffer(); await pc.setLocalDescription(of); send(id, 'offer', { type: of.type, sdp: of.sdp });
-      }
+      ensure();
       onState(true); toast(spk ? (opts.max ? '🎙 Səhnədəsən, danışa bilərsən' : 'Səsli söhbətə qoşuldun 🎙 Musiqinin səsi azaldıldı') : '🎧 Dinləyirsən'); draw();
     },
     leave,
     mute: () => { muted = !muted; stream?.getAudioTracks().forEach((t) => { t.enabled = !muted; }); set(ref(db, `voice/${rid}/peers/${me.uid}/muted`), muted).catch(() => {}); draw(); },
   };
-  watch(ref(db, `voice/${rid}/peers`), (s) => { peers = s.val() || {}; Object.keys(pcs).forEach((id) => { if (!peers[id]) drop(id); }); draw(); opts.onPeers?.(peers); });
+  watch(ref(db, `voice/${rid}/peers`), (s) => { peers = s.val() || {}; Object.keys(pcs).forEach((id) => { if (!peers[id]) drop(id); }); ensure(); draw(); opts.onPeers?.(peers); });
   pageSubs.push(() => { if (joined) leave(); });
   draw();
   return ctl;
