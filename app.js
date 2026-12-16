@@ -3338,12 +3338,8 @@ function dLayout(st, u) {
 }
 
 
-/* çayxana stolu: xalça haşiyəsi, künclərdə buta, ortada səkkizguşəli ulduz */
+/* çayxana stolu: xalça haşiyəsi, künclərdə buta, ortada oyulmuş “Çayxana” yazısı */
 const CXDECOR = `<div class="ddecor" aria-hidden="true"><div class="dband"></div>
-  <svg class="dmed" viewBox="0 0 200 200"><g fill="none" stroke="#e3c27a" stroke-width="2">
-    <rect x="45" y="45" width="110" height="110"/><rect x="45" y="45" width="110" height="110" transform="rotate(45 100 100)"/>
-    <circle cx="100" cy="100" r="34"/><circle cx="100" cy="100" r="88" stroke-dasharray="3 7"/><circle cx="100" cy="100" r="96"/></g>
-    <g fill="#e3c27a">${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `<circle cx="${(100 + 64 * Math.cos(k * Math.PI / 4)).toFixed(1)}" cy="${(100 + 64 * Math.sin(k * Math.PI / 4)).toFixed(1)}" r="4"/>`).join('')}</g>
-    <path d="M100 76l7 17 17 7-17 7-7 17-7-17-17-7 17-7z" fill="#c9384a" opacity=".8"/></svg>
+  <div class="dmed"><span class="dmline"></span><b>Çayxana</b><span class="dmline"></span></div>
   ${['tl', 'tr', 'bl', 'br'].map((c) => `<svg class="dbuta ${c}" viewBox="0 0 100 100"><path d="M46 8c26 2 40 30 30 54-9 22-38 32-56 20C6 73 6 52 20 46c11-5 23 3 20 14-2 7-11 9-15 4" fill="none" stroke="#e3c27a" stroke-width="3" stroke-linecap="round"/><path d="M44 20c16 3 25 22 18 38-6 14-24 20-35 12" fill="none" stroke="#c9384a" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="40" r="4" fill="#e3c27a"/><circle cx="36" cy="54" r="2.6" fill="#e3c27a"/><circle cx="56" cy="30" r="2.6" fill="#e3c27a"/></svg>`).join('')}
 </div>`;

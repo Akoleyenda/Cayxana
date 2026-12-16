@@ -433,7 +433,9 @@ body[data-season=sevgi] .logo::after{content:' 💘';font-size:.8em}
 .dband{position:absolute;inset:7px;border:10px solid transparent;border-radius:10px;opacity:.85;
   border-image:repeating-linear-gradient(45deg,#8e1f2b 0 5px,#e3c27a 5px 7px,#1c2f5e 7px 12px,#e3c27a 12px 14px,#8e1f2b 14px 19px) 10;
   box-shadow:inset 0 0 0 1px #e3c27a66,0 0 0 1px #e3c27a44}
-.dmed{position:absolute;left:50%;top:50%;width:min(70%,300px);transform:translate(-50%,-50%);opacity:.16}
+.dmed{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;opacity:.26;white-space:nowrap}
+.dmed b{font:800 clamp(38px,13vw,64px) 'Playfair Display',Georgia,serif;color:#e3c27a;letter-spacing:1px;text-shadow:0 -1px 0 #0008,0 1px 0 #ffe7b04d}
+.dmline{width:28px;height:2px;background:linear-gradient(90deg,transparent,#e3c27a,transparent)}
 .dbuta{position:absolute;width:38px;opacity:.85;filter:drop-shadow(1px 2px 2px #0008)}
 .dbuta.tl{left:22px;top:22px;transform:rotate(200deg)}.dbuta.tr{right:22px;top:22px;transform:rotate(290deg)}
 .dbuta.bl{left:22px;bottom:22px;transform:rotate(110deg)}.dbuta.br{right:22px;bottom:22px;transform:rotate(20deg)}
