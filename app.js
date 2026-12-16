@@ -38,6 +38,7 @@ function nickHtml(u, uid, link = true) {
   return (link && uid ? `<a href="#profile/${uid}">${name}</a>` : name) + tags;
 }
 function avatar(u, cls = '', dot = false) {
+  if (avaOk(u?.ava)) return `<div class="av ava ${cls} ${isVip(u) ? 'vipr' : u?.perks?.gold ? 'goldr' : ''}">${avaSvg(u.ava)}${dot ? '<span class="dot"></span>' : ''}</div>`;
   return `<div class="av ${cls} ${isVip(u) ? 'vipr' : u?.perks?.gold ? 'goldr' : ''}" style="background:${avColor(u?.nick)}">${esc([...(u?.nick || '?')][0])}${dot ? '<span class="dot"></span>' : ''}</div>`;
 }
 function clean(t) {
@@ -205,7 +206,7 @@ async function startSession(user) {
     }
     lastXpSeen = me.xp || 0;
   }, sessionSubs);
-  watch(ref(db, 'settings'), (s) => { settings = s.val() || {}; refreshLive(); }, sessionSubs);
+  watch(ref(db, 'settings'), (s) => { settings = s.val() || {}; applySeason(); refreshLive(); }, sessionSubs);
   watch(ref(db, 'shop'), (s) => { shop = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'giftcat'), (s) => { giftcat = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'friends/' + uid), (s) => { frReq = 0; s.forEach((c) => { if (c.val() === 'got') frReq++; }); refreshLive(); }, sessionSubs);
@@ -220,7 +221,7 @@ function startPresence() {
   const oRef = ref(db, 'online/' + me.uid);
   watch(ref(db, '.info/connected'), (s) => {
     if (s.val() !== true) return;
-    whereSent = where; onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null }));
+    whereSent = where; onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null, ava: avaOk(me.ava) ? me.ava : null }));
   }, sessionSubs);
 }
 // "harada" yazısı hər səhifə keçidində bütün online adamlara getməsin deyə: dəyişəndə və ən çox 20 saniyədə bir yazılır
@@ -241,7 +242,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup };
+  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
   fn(arg);
@@ -257,6 +258,7 @@ function home() {
     const left = Math.ceil((3600000 - (nowMs() - (me.lastBonus || 0))) / 60000);
     $app.innerHTML = top('home') + strip(`Nick: ${esc(me.nick)} / ${me.id || ''}`) + `
     <div class="page">
+      ${seasonBanner()}
       ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
       <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
         <div class="grid2">
@@ -268,6 +270,10 @@ function home() {
           ${ready ? '<button class="btn gold sm" data-act="bonus">Götür</button>' : `<b style="padding:0 6px">${left} dəq</b>`}</div>`}
       </div>
       ${dailyCard()}
+      <div class="grid2">
+        <a href="#shorts" class="hcard shc"><span class="hci">▶</span><b>Shorts</b><span>Sürüşdür, gül, əylən</span></a>
+        <a href="#fal" class="hcard falc"><span class="hci">🔮</span><b>Fal və bürclər</b><span>Taro · bürc · qəhvə falı</span></a>
+      </div>
       ${settings.meyOn === false && !isAdmin ? '' : `<a href="#rooms" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:16px;gap:14px;color:#fff">
         <div style="width:52px;height:52px;border-radius:14px;background:var(--v-acc);display:flex;align-items:center;justify-content:center">${svg(I.mey, 'width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"')}</div>
         <div class="grow"><div style="font:800 16px 'Playfair Display',Georgia,serif">Musiqi otağı</div><div style="font-size:12px;color:var(--v-text)">Dostlarınla eyni anda musiqi dinlə</div></div>
@@ -407,7 +413,7 @@ async function profile(uid) {
         <div class="pbody">
           <h1 class="pnick">${nickHtml(u, uid, false)}</h1>
           ${u.status ? `<div class="pstatus">“${esc(u.status)}”</div>` : ''}
-          <div class="small muted">${meta}</div>
+          <div class="small muted">${meta}</div>${zodTag(u) ? `<div>${zodTag(u)}</div>` : ''}
           <div class="pon ${on ? 'on' : ''}">${on ? '● online' + (on.where ? ' · ' + esc(on.where) : '') : 'offline'}</div>
           <div class="pstats">${stats.map(([ic, v, l]) => `<div><b>${ic} ${v}</b><span>${l}</span></div>`).join('')}</div>
         </div>
@@ -431,10 +437,13 @@ async function profile(uid) {
         <label class="f">Şəhər<input class="inp" name="c" maxlength="30" value="${esc(u.city || '')}" placeholder="Məs. Bakı"></label>
         <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#c3cad8">Əhval
           <div class="row" style="gap:6px;flex-wrap:wrap" id="pmoods">${['', ...MOODS].map((m) => `<button type="button" class="chip ${(u.mood || '') === m ? 'on' : ''}" data-act="pmood" data-v="${m}">${m || '✕'}</button>`).join('')}</div></div>
+        <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#c3cad8">Bürcün
+          <div class="row" style="gap:6px;flex-wrap:wrap" id="pzods">${[[-1, '✕'], ...ZOD.map((z, i) => [i, z[1] + ' ' + z[0]])].map(([i, l]) => `<button type="button" class="chip ${(zodOk(u.zod) ? u.zod : -1) === i ? 'on' : ''}" data-act="pzod" data-v="${i}">${l}</button>`).join('')}</div></div>
         <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#c3cad8">Örtük rəngi
           <div class="row" style="gap:8px;flex-wrap:wrap" id="pcovers">${Object.entries(COVERS).map(([k, [n, g]]) => `<button type="button" class="pcv ${(u.cover || 'gece') === k ? 'on' : ''}" data-act="pcover" data-v="${k}" style="background:${g}" aria-label="${n}"></button>`).join('')}</div></div>
         <button class="btn gold">Yadda saxla</button>
       </form>` : ''}
+      ${own ? `<button class="card pad avbtn" data-act="avaopen">${avatar({ nick: u.nick, ava: u.ava })}<div class="grow" style="text-align:left"><b>🎨 ${avaOk(u.ava) ? 'Avatarını dəyiş' : 'Öz cizgi avatarını yarat'}</b><div class="small muted">Saç, göz, aksesuar, paltar seç</div></div><span style="color:var(--gold-t)">›</span></button><div id="avaslot"></div>` : ''}
       ${u.bio ? `<div class="card pad"><div class="small muted" style="margin-bottom:4px">Haqqında</div><div style="line-height:1.5;white-space:pre-wrap">${esc(u.bio)}</div></div>` : (own && !edit ? '<button class="card pad" data-act="pedit" style="width:100%;text-align:left;color:var(--muted);border:1px dashed var(--line2)">✏️ Özün haqqında bir-iki söz yaz…</button>' : '')}
       ${u.song?.vid ? `<div class="psong"><img src="https://i.ytimg.com/vi/${esc(u.song.vid)}/mqdefault.jpg" alt="" loading="lazy"><div class="grow" style="min-width:0"><div class="small" style="color:var(--v-dim)">🎵 Sevdiyi mahnı</div><b>${esc(u.song.title || '')}</b></div>
           <a class="btn vio sm" href="https://youtu.be/${esc(u.song.vid)}" target="_blank" rel="noopener">▶</a>${own ? '<button class="chip" data-act="psongx" aria-label="Sil">✕</button>' : ''}</div>`
@@ -458,23 +467,25 @@ async function profile(uid) {
       <div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><button class="btn ghost" data-act="logout">Çıxış</button></div>`
         : `<div class="row" style="justify-content:center;gap:18px"><button class="linkbtn" data-act="${ign ? 'unignore' : 'ignore'}" data-uid="${uid}" data-nick="${esc(u.nick)}">${ign ? 'İqnordan çıxar' : '🚫 İqnor et'}</button><button class="linkbtn" data-act="report" data-uid="${uid}" data-nick="${esc(u.nick)}" style="color:var(--red)">⚑ Şikayət et</button></div>`}
     </div>`;
+    if (avaDraft) { const sl = document.getElementById('avaslot'); if (sl) sl.innerHTML = avaBuilderHtml(); }
   };
   let pend = {};
   profileCtl = {
     toggleGifts: () => { showGifts = !showGifts; draw(); },
     edit: () => { edit = !edit; pend = {}; draw(); },
+    zod: (v, el) => { pend.zod = +v; document.querySelectorAll('#pzods .chip').forEach((b) => b.classList.toggle('on', b === el)); },
     mood: (v, el) => { pend.mood = v; document.querySelectorAll('#pmoods .chip').forEach((b) => b.classList.toggle('on', b === el)); },
     cover: (v, el) => { pend.cover = v; document.querySelectorAll('#pcovers .pcv').forEach((b) => b.classList.toggle('on', b === el)); document.querySelector('.pcover').style.background = COVERS[v][1]; },
     save: async (f) => {
       try {
-        await update(ref(db, 'users/' + me.uid), { status: clean(f.s.value).slice(0, 60) || null, bio: clean(f.b.value).slice(0, 160) || null, city: clean(f.c.value).slice(0, 30) || null, ...('mood' in pend ? { mood: pend.mood || null } : {}), ...('cover' in pend ? { cover: pend.cover } : {}) });
+        await update(ref(db, 'users/' + me.uid), { status: clean(f.s.value).slice(0, 60) || null, bio: clean(f.b.value).slice(0, 160) || null, city: clean(f.c.value).slice(0, 30) || null, ...('mood' in pend ? { mood: pend.mood || null } : {}), ...('cover' in pend ? { cover: pend.cover } : {}), ...('zod' in pend ? { zod: pend.zod >= 0 ? pend.zod : null } : {}) });
         edit = false; toast('✅ Profil yeniləndi'); draw();
       } catch (e) { toast(errText(e)); }
     },
     song: (vid, title) => set(ref(db, `users/${me.uid}/song`), { vid, title: String(title).slice(0, 120) }).then(() => toast('🎵 Sevdiyin mahnı seçildi')).catch((e) => toast(errText(e))),
     songx: () => remove(ref(db, `users/${me.uid}/song`)).catch(() => {}),
   };
-  pageSubs.push(() => { profileCtl = null; });
+  pageSubs.push(() => { profileCtl = null; avaDraft = null; });
   live.any = () => { if (u && !edit) draw(); };
   watch(ref(db, 'users/' + uid), (s) => { u = s.val(); if (!edit) draw(); });
   watch(ref(db, 'online/' + uid), (s) => { on = s.val(); if (u && !edit) draw(); });
@@ -807,7 +818,7 @@ async function table(tid) {
       <form class="row" data-form="yts" style="padding:0 10px 10px;gap:8px"><label class="grow"><span class="hide">Mahnı axtar</span><input class="inp" name="q" placeholder="Mahnı axtar və ya YouTube linki…" autocomplete="off"></label><button class="btn gl">Axtar</button></form>
       <div id="yr" style="padding:0 10px 10px;display:flex;flex-direction:column;gap:8px"></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">🎤 Səsli söhbət</div><div id="vbox"></div><div id="vaud" hidden></div></div>
-    <div class="grid2"><button class="btn ghost" data-act="tleave">Masadan çıx</button><a class="btn ghost" href="#games">Bütün masalar</a></div>
+    <div class="row" style="gap:8px"><button class="btn ghost grow" data-act="tleave">Masadan çıx</button><a class="btn ghost grow" href="#games">Bütün masalar</a><button class="btn ghost" data-act="sfx" aria-label="Oyun səsləri" style="width:48px;padding:0;font-size:18px">${sfxOn ? '🔊' : '🔇'}</button></div>
     ${T.owner === me.uid || isAdmin ? '<button class="btn red sm" data-act="tdel" style="align-self:center">Masanı bağla</button>' : ''}
   </div>`;
 
@@ -1146,10 +1157,13 @@ async function table(tid) {
 
   watch(ref(db, 'tables/' + tid), (s) => {
     if (!s.exists()) { toast('Masa bağlandı'); location.hash = '#games'; return; }
-    const prevTurn = T?.st?.turn; T = s.val();
+    const prevTurn = T?.st?.turn, prevSt = T?.st; T = s.val();
+    const fxKind = tableSfx(T.type, prevSt, T.st);
     const my = mySeat();
     if (T.st && T.st.phase !== 'over' && T.st.turn !== prevTurn && my >= 0 && (T.type === 'domino' ? T.st.turn === my : T.st.turn === (my === 0 ? 'w' : 'b')) && navigator.vibrate) navigator.vibrate(60);
     draw();
+    if (fxKind === 'shuffle') dominoShuffleAnim();
+    else if (fxKind === 'dice') document.querySelectorAll('.nmid .dice').forEach((d, i) => { d.style.animationDelay = i * 60 + 'ms'; d.classList.add('roll'); });
   });
   watch(query(ref(db, 'tablechat/' + tid), limitToLast(40)), (s) => {
     const el = document.getElementById('tch'); if (!el) return;
@@ -1321,12 +1335,18 @@ async function wheelSpin() {
 /* ---------- Profilimə kim baxıb ---------- */
 function recordVisit(uid) {
   if (!me || uid === me.uid) return;
-  set(ref(db, `visits/${uid}/${me.uid}`), { nick: me.nick, sex: me.sex || 'K', ts: serverTimestamp() }).catch(() => {});
+  set(ref(db, `visits/${uid}/${me.uid}`), { nick: me.nick, sex: me.sex || 'K', ts: serverTimestamp(), ...(avaOk(me.ava) ? { ava: me.ava } : {}) }).catch(() => {});
 }
 function visitsCard(list) {
   if (!list.length) return '<div class="card pad small muted">Hələ profilinə baxan olmayıb.</div>';
-  return `<div class="card" style="overflow:hidden"><div class="ttl">👣 Profilimə baxanlar <span>${list.length}</span></div>
-    ${list.slice(0, 20).map((v) => `<a class="person" href="#profile/${v.uid}" style="color:var(--text)">${avatar({ nick: v.nick })}<span class="grow nick" style="color:${v.sex === 'Q' ? 'var(--q)' : 'var(--k)'}">${esc(v.nick)}</span><span class="small muted">${tm(v.ts)}</span></a>`).join('')}</div>`;
+  const today = list.filter((v) => v.ts && new Date(v.ts).toDateString() === new Date(nowMs()).toDateString()).length;
+  const head = `<div class="ttl">👣 Profilimə baxanlar <span>bu gün ${today} · cəmi ${list.length}</span></div>`;
+  if (!isVip(me)) {
+    return `<div class="card" style="overflow:hidden">${head}<div class="vblur">${list.slice(0, 4).map((v) => `<div class="person">${avatar({ nick: '?' })}<span class="grow nick">●●●●●●</span><span class="small muted">${tm(v.ts)}</span></div>`).join('')}</div>
+      <a href="#shop" class="vlock">👑 Kimin baxdığını görmək üçün <b>VIP</b> al</a></div>`;
+  }
+  return `<div class="card" style="overflow:hidden">${head}
+    ${list.slice(0, 20).map((v) => `<a class="person" href="#profile/${v.uid}" style="color:var(--text)">${avatar({ nick: v.nick, ava: v.ava })}<span class="grow nick" style="color:${v.sex === 'Q' ? 'var(--q)' : 'var(--k)'}">${esc(v.nick)}</span><span class="small muted">${tm(v.ts)}</span></a>`).join('')}</div>`;
 }
 
 /* ---------- Tanışlıq (kartlar) ---------- */
@@ -1407,28 +1427,45 @@ async function chat(other) {
   if (!os.exists()) { toast('İstifadəçi tapılmadı'); return msgs(); }
   const o = os.val();
   const cid = [me.uid, other].sort().join('_');
-  let list = [], seenOther = 0, typingOther = 0, sel = null, replyTo = null, rec = null;
+  let list = [], seenOther = 0, typingOther = 0, sel = null, replyTo = null, rec = null, pin = null, nextFx = null, nextOnce = false, xOpen = false, opened = new Set(), known = null;
   $app.innerHTML = top('msgs') + `
   <div class="thread">
     <div class="head"><a href="#msgs" class="btn ghost sm" aria-label="Geri" style="width:40px;padding:0">‹</a>${avatar(o)}
       <div class="grow">${nickHtml(o, other)}<div class="small" id="ost" style="color:var(--dim)">…</div></div>
       <button class="btn ghost sm" data-act="report" data-uid="${other}" data-nick="${esc(o.nick)}">Şikayət</button></div>
+    <div id="pinbar"></div>
     <div class="body" id="tb"><div class="empty">Yüklənir…</div></div>
-    <div id="rbarq"></div>
+    <div id="typb"></div>
+    <div id="rbarq"></div><div id="xbar"></div>
     ${me.muted ? '<div class="composer"><span class="muted small">Sən susdurulmusan, mesaj yaza bilməzsən.</span></div>' : `
     <form class="composer" data-form="dm" data-other="${other}" data-cid="${cid}" data-onick="${esc(o.nick)}">
-      <button type="button" class="btn ghost" data-act="rec" data-keep aria-label="Səsli mesaj" id="recb" style="width:44px;padding:0;font-size:16px">🎤</button>
+      <button type="button" class="btn ghost" data-act="rec" data-keep aria-label="Səsli mesaj" id="recb" style="width:40px;padding:0;font-size:16px">🎤</button>
+      <button type="button" class="btn ghost" data-act="xopen" data-keep aria-label="Effekt və gizli mesaj" id="xb" style="width:40px;padding:0;font-size:16px">✨</button>
       <label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off" id="dmi"></label>
       <button class="btn gold" data-keep>Göndər</button></form>`}
   </div>`;
   const status = () => {
     const el = document.getElementById('ost'); if (!el) return;
-    if (nowMs() - typingOther < 4000) { el.textContent = 'yazır…'; el.style.color = 'var(--gold-t)'; return; }
+    const typing = nowMs() - typingOther < 4000;
+    const tb = document.getElementById('typb');
+    if (tb) tb.innerHTML = typing ? `<div class="typbub" aria-label="yazır">${avatar(o)}<span class="tdots"><i></i><i></i><i></i></span></div>` : '';
+    if (typing) { el.innerHTML = 'yazır<span class="tdots sm"><i></i><i></i><i></i></span>'; el.style.color = 'var(--gold-t)'; return; }
     el.textContent = el.dataset.on === '1' ? 'online' : 'offline'; el.style.color = el.dataset.on === '1' ? 'var(--green)' : 'var(--dim)';
   };
   const drawQuote = () => {
     const el = document.getElementById('rbarq'); if (!el) return;
     el.innerHTML = replyTo ? `<div class="replybar"><div class="grow"><b>${replyTo.from === me.uid ? 'Özünə' : esc(o.nick)}</b> mesajına cavab<div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(replyTo.text)}</div></div><button class="btn ghost sm" data-act="replyx" aria-label="Ləğv">✕</button></div>` : '';
+  };
+  const drawX = () => {
+    const el = document.getElementById('xbar'); if (!el) return;
+    const xb = document.getElementById('xb'); if (xb) xb.textContent = nextOnce ? '🔒' : nextFx ? FX[nextFx][0] : '✨';
+    el.innerHTML = xOpen ? `<div class="xbar">${Object.entries(FX).map(([k, [ic, n]]) => `<button type="button" class="chip ${nextFx === k ? 'on' : ''}" data-act="xfx" data-v="${k}">${ic} ${n}</button>`).join('')}
+        <button type="button" class="chip ${nextOnce ? 'on' : ''}" data-act="xonce">🔒 Bir dəfəlik</button></div>
+        <div class="small muted" style="padding:0 14px 6px">${nextOnce ? '🔒 Növbəti mesaj bir dəfə oxunub silinəcək.' : nextFx ? `${FX[nextFx][0]} Növbəti mesaj effektlə gedəcək.` : 'Effekt seç və ya mesajı bir dəfəlik et.'}</div>` : '';
+  };
+  const drawPin = () => {
+    const el = document.getElementById('pinbar'); if (!el) return;
+    el.innerHTML = pin?.text ? `<div class="pinbar"><span>📌</span><button class="grow" data-act="pingo" data-id="${esc(pin.id)}"><b>Sancaqlanıb</b><span>${esc(pin.text)}</span></button><button class="btn ghost sm" data-act="unpin" aria-label="Sancağı götür">✕</button></div>` : '';
   };
   const draw = () => {
     const tb = document.getElementById('tb'); if (!tb) return;
@@ -1437,12 +1474,15 @@ async function chat(other) {
     tb.innerHTML = list.length ? list.map((m) => {
       const mine = m.from === me.uid;
       const rx = Object.values(m.r || {}); const rc = {}; rx.forEach((e) => { rc[e] = (rc[e] || 0) + 1; });
-      return `<div class="bwrap ${mine ? 'me' : 'them'}"><div class="bub ${mine ? 'me' : 'them'}" data-act="msgtap" data-id="${m.id}">`
+      if (m.once && !mine) return `<div class="bwrap them" data-mid="${m.id}"><button class="bub them oncebub" data-act="openonce" data-id="${m.id}">🔒 <b>Gizli mesaj</b><span class="small">Açmaq üçün toxun · bir dəfə oxunur</span></button></div>`;
+      return `<div class="bwrap ${mine ? 'me' : 'them'}" data-mid="${m.id}"><div class="bub ${mine ? 'me' : 'them'} ${m.once ? 'oncemine' : ''}" data-act="msgtap" data-id="${m.id}">`
         + (m.re ? `<div class="quote">${esc(m.re.text)}</div>` : '')
+        + (m.once ? '<div class="small" style="opacity:.75">🔒 Gizli mesaj · hələ açılmayıb</div>' : '')
         + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx">${esc(m.text)}</span>`)
+        + (FX[m.fx] ? `<button class="fxre" data-act="fxplay" data-v="${m.fx}" aria-label="Effekti yenidən göstər">${FX[m.fx][0]}</button>` : '')
         + `<div class="t">${tm(m.ts)}${mine && m === lastMine ? (seenOther >= (m.ts || 0) ? ' <b style="color:#3b6ea5">✓✓</b>' : ' ✓') : ''}</div></div>`
         + (Object.keys(rc).length ? `<div class="rx">${Object.entries(rc).map(([e, n]) => `${e}${n > 1 ? n : ''}`).join(' ')}</div>` : '')
-        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:12px;font-weight:700">↩ Cavab</button>${mine ? `<button data-act="mdel" data-id="${m.id}" style="font-size:12px;font-weight:700;color:var(--red)">🗑 Sil</button>` : ''}</div>` : '')
+        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:12px;font-weight:700">↩ Cavab</button><button data-act="mpin" data-id="${m.id}" style="font-size:12px;font-weight:700">📌 ${pin?.id === m.id ? 'Götür' : 'Sancaq'}</button>${mine ? `<button data-act="mdel" data-id="${m.id}" style="font-size:12px;font-weight:700;color:var(--red)">🗑 Sil</button>` : ''}</div>` : '')
         + '</div>'; }).join('') : '<div class="empty">İlk mesajı sən yaz</div>';
     if (atBottom || !draw.done) tb.scrollTop = tb.scrollHeight;
     draw.done = true;
@@ -1450,10 +1490,13 @@ async function chat(other) {
   watch(ref(db, 'online/' + other), (s) => { const el = document.getElementById('ost'); if (el) { el.dataset.on = s.exists() ? '1' : '0'; status(); } });
   watch(ref(db, `dm/${cid}/typing/${other}`), (s) => { typingOther = s.val() || 0; status(); });
   watch(ref(db, `dm/${cid}/seen/${other}`), (s) => { seenOther = s.val() || 0; draw(); });
+  watch(ref(db, `dm/${cid}/pin`), (s) => { pin = s.val(); drawPin(); draw(); });
   const t = setInterval(status, 1500); pageSubs.push(() => clearInterval(t));
   let seenT = 0;
   watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(50)), (s) => {
     list = []; s.forEach((c) => { list.push({ id: c.key, ...c.val() }); });
+    if (known) { const fresh = list.filter((m) => !known.has(m.id) && m.from !== me.uid && FX[m.fx] && !m.once); if (fresh.length) playFx(fresh[fresh.length - 1].fx); }
+    known = new Set(list.map((m) => m.id));
     draw();
     update(ref(db, `inbox/${me.uid}/${other}`), { unread: 0 }).catch(() => {});
     if (Date.now() - seenT > 1500) { seenT = Date.now(); set(ref(db, `dm/${cid}/seen/${me.uid}`), serverTimestamp()).catch(() => {}); }
@@ -1467,6 +1510,26 @@ async function chat(other) {
     reply: (id) => { const m = list.find((x) => x.id === id); if (!m) return; replyTo = { id, from: m.from, text: (m.voice ? '🎤 Səsli mesaj' : m.text).slice(0, 80) }; sel = null; draw(); drawQuote(); document.getElementById('dmi')?.focus(); },
     del: (id) => { sel = null; if (!confirm('Bu mesaj hər iki tərəfdən silinsin?')) return draw(); remove(ref(db, `dm/${cid}/msgs/${id}`)).then(() => toast('Mesaj silindi')).catch((x) => toast(errText(x))); },
     replyClear: () => { replyTo = null; drawQuote(); },
+    xToggle: () => { xOpen = !xOpen; drawX(); },
+    xFx: (k) => { nextFx = nextFx === k ? null : k; nextOnce = false; drawX(); },
+    xOnce: () => { nextOnce = !nextOnce; if (nextOnce) nextFx = null; drawX(); },
+    takeOpts: () => { const r = { fx: nextFx, once: nextOnce }; nextFx = null; nextOnce = false; xOpen = false; drawX(); return r; },
+    pin: async (id) => {
+      sel = null; const m = list.find((x) => x.id === id); if (!m) return draw(); if (m.once) { draw(); return toast('Gizli mesajı sancaqlamaq olmaz'); }
+      try { await set(ref(db, `dm/${cid}/pin`), pin?.id === id ? null : { id, text: (m.voice ? '🎤 Səsli mesaj' : m.text).slice(0, 120), by: me.uid }); } catch (e) { toast(errText(e)); }
+    },
+    unpin: () => set(ref(db, `dm/${cid}/pin`), null).catch((e) => toast(errText(e))),
+    pinGo: (id) => { const el = document.querySelector(`[data-mid="${CSS.escape(id)}"]`); if (!el) return toast('Bu mesaj artıq köhnə mesajlar arasındadır'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); },
+    openOnce: (id) => {
+      const m = list.find((x) => x.id === id); if (!m || m.from === me.uid) return;
+      opened.add(id);
+      const box = document.createElement('div'); box.className = 'tour'; box.id = 'oncebox';
+      box.innerHTML = `<div class="tourbox" role="dialog" aria-label="Gizli mesaj"><div style="font-size:34px">🔒</div><b>${esc(o.nick)} sənə gizli mesaj yazıb</b>
+        <div class="oncetext">${esc(m.text)}</div><div class="small muted">Bağlayanda mesaj həmişəlik silinəcək.</div>
+        <button class="btn gold" data-act="closeonce" data-id="${m.id}" style="width:100%">Oxudum, bağla</button></div>`;
+      document.body.appendChild(box);
+    },
+    closeOnce: (id) => { document.getElementById('oncebox')?.remove(); opened.delete(id); remove(ref(db, `dm/${cid}/msgs/${id}`)).catch(() => {}); },
     takeReply: () => { const r = replyTo; replyTo = null; drawQuote(); return r; },
     rec: async () => {
       const btn = document.getElementById('recb');
@@ -1494,7 +1557,7 @@ async function chat(other) {
       } catch (e) { toast('Mikrofona icazə verilmədi'); }
     },
   };
-  pageSubs.push(() => { if (rec) try { rec.stop(); } catch (e) {} chatCtl = null; });
+  pageSubs.push(() => { if (rec) try { rec.stop(); } catch (e) {} document.getElementById('oncebox')?.remove(); opened.forEach((id) => remove(ref(db, `dm/${cid}/msgs/${id}`)).catch(() => {})); chatCtl = null; });
 }
 let chatCtl = null;
 async function dmInbox(other, onick, last) {
@@ -1511,12 +1574,14 @@ async function sendDm(f) {
   const other = f.dataset.other, cid = f.dataset.cid;
   f.dataset.busy = '1'; f.t.value = ''; f.t.focus();
   const re = chatCtl?.takeReply() || null;
+  const opt = chatCtl?.takeOpts() || {};
   try {
-    await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text, ts: serverTimestamp(), ...(re ? { re } : {}) });
+    await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text, ts: serverTimestamp(), ...(re ? { re } : {}), ...(opt.fx ? { fx: opt.fx } : {}), ...(opt.once ? { once: true } : {}) });
+    if (opt.fx) playFx(opt.fx);
   } catch (e) { f.t.value = raw; delete f.dataset.busy; toast(/permission|İcazə/i.test(errText(e)) ? 'Mesaj getmədi (bu istifadəçi səni iqnor edib ola bilər)' : 'Mesaj getmədi: ' + errText(e)); return; }
   delete f.dataset.busy;
   set(ref(db, `dm/${cid}/typing/${me.uid}`), null).catch(() => {});
-  dmInbox(other, f.dataset.onick, text);
+  dmInbox(other, f.dataset.onick, opt.once ? '🔒 Gizli mesaj' : (opt.fx ? FX[opt.fx][0] + ' ' : '') + text);
   addXp(2); bumpStat('msg'); progress('msg');
 }
 async function sendVoice(cid, other, onick, dataUrl, sec) {
@@ -1955,7 +2020,7 @@ const ITEMS = {
   color: ['Rəngli nick', 'Nickin seçdiyin rəngdə görünür'],
   gold: ['Gold User', 'Qızılı nişan və avatar çərçivəsi'],
   room: ['Şəxsi musiqi otağı', 'Siyahıda görünməyən, linklə girilən otaq'],
-  vip: ['👑 VIP — 30 gün', 'VIP nişanı, parlayan nick, Online siyahısında ən yuxarıda'],
+  vip: ['👑 VIP — 30 gün', 'VIP nişanı, parlayan nick, Online siyahısında ən yuxarıda, profilinə kimin baxdığını görürsən'],
 };
 const isVip = (u) => (u?.perks?.vip || u?.vip || 0) > nowMs();
 const COLORS = ['#ff8fb1', '#7fb2ff', '#e3c27a', '#4fd1a1', '#c4b2ff', '#ff9f6b', '#5fd0e0', '#f06b9a'];
@@ -2338,7 +2403,7 @@ function admin(arg) {
   </div>`;
   const drawSet = () => {
     const el = document.getElementById('aset'); if (!el) return;
-    el.innerHTML = Object.entries(SET_LABELS).map(([k, l]) => { const on = settings[k] !== false; return `<div><span>${l}</span><button class="sw ${on ? 'on' : ''}" data-act="aset" data-k="${k}" aria-pressed="${on}" aria-label="${l}"><i></i></button></div>`; }).join('');
+    el.innerHTML = Object.entries(SET_LABELS).map(([k, l]) => { const on = settings[k] !== false; return `<div><span>${l}</span><button class="sw ${on ? 'on' : ''}" data-act="aset" data-k="${k}" aria-pressed="${on}" aria-label="${l}"><i></i></button></div>`; }).join('') + `<div style="flex-wrap:wrap;gap:6px"><span>Mövsüm teması</span><div class="row" style="gap:6px;flex-wrap:wrap">${[['auto', 'Avtomatik'], ['off', 'Söndür'], ['yeniil', '🎄 Yeni il'], ['novruz', '🌱 Novruz'], ['sevgi', '💘 14 Fevral']].map(([k, l]) => `<button class="chip ${(settings.season || 'auto') === k ? 'on' : ''}" data-act="aseason" data-v="${k}">${l}</button>`).join('')}</div></div>`;
     const p = document.getElementById('apr');
     p.innerHTML = Object.keys(ITEMS).map((k) => `<div class="person"><span class="grow">${ITEMS[k][0]}</span>
       <label><span class="hide">${ITEMS[k][0]} bal</span><input class="inp" name="${k}_bal" type="number" min="0" value="${shop[k]?.bal ?? ''}" placeholder="Bal" style="width:92px;height:36px"></label>
@@ -2540,6 +2605,29 @@ document.addEventListener('click', async (e) => {
   else if (a === 'msex') meetCtl?.sex(d.v);
   else if (a === 'mpass') meetCtl?.pass(d.uid);
   else if (a === 'mlike') meetCtl?.like(d.uid, d.nick);
+  else if (a === 'xopen') chatCtl?.xToggle();
+  else if (a === 'xfx') chatCtl?.xFx(d.v);
+  else if (a === 'xonce') chatCtl?.xOnce();
+  else if (a === 'fxplay') playFx(d.v);
+  else if (a === 'mpin') chatCtl?.pin(d.id);
+  else if (a === 'unpin') chatCtl?.unpin();
+  else if (a === 'pingo') chatCtl?.pinGo(d.id);
+  else if (a === 'openonce') chatCtl?.openOnce(d.id);
+  else if (a === 'closeonce') chatCtl?.closeOnce(d.id);
+  else if (a === 'avaopen') avaOpen();
+  else if (a === 'avaset') avaSet(d.k, d.v);
+  else if (a === 'avarnd') { avaDraft = avaRandom(); const sl = document.getElementById('avaslot'); if (sl) sl.innerHTML = avaBuilderHtml(); }
+  else if (a === 'avasave') avaSave(false);
+  else if (a === 'avadel') avaSave(true);
+  else if (a === 'avaclose') { avaDraft = null; const sl = document.getElementById('avaslot'); if (sl) sl.innerHTML = ''; }
+  else if (a === 'pzod') profileCtl?.zod(d.v, el);
+  else if (a === 'faltab') { falTab = d.v; falPage(); }
+  else if (a === 'taroflip') { if (!taroOpen) { taroOpen = true; SFX.card(); falPage(); } }
+  else if (a === 'cofread') coffeeGo();
+  else if (a === 'shtag') location.hash = '#shorts/' + d.v;
+  else if (a === 'shtap') shortsCtl?.tap();
+  else if (a === 'sfx') sfxToggle();
+  else if (a === 'aseason') { await set(ref(db, 'settings/season'), d.v === 'auto' ? null : d.v); toast('Mövsüm teması yeniləndi'); }
   else if (a === 'msgtap') { if (!e.target.closest('audio')) chatCtl?.tap(d.id); }
   else if (a === 'mreact') chatCtl?.react(d.id, d.e);
   else if (a === 'mreply') chatCtl?.reply(d.id);
@@ -2692,3 +2780,392 @@ document.addEventListener('submit', async (e) => {
     await set(ref(db, 'shop'), upd); toast('Qiymətlər yadda saxlandı');
   }
 });
+
+/* =====================================================================
+   YENİ BLOK (dekabr 2026): avatar, bürc, fal, Shorts, effektlər, səslər, mövsümlər
+   ===================================================================== */
+
+/* ---------- köməkçi: sabit təsadüf (gün + açar) ---------- */
+function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let a = hashStr(seed) || 1; return () => { a ^= a << 13; a >>>= 0; a ^= a >> 17; a ^= a << 5; a >>>= 0; return a / 4294967296; }; }
+const pickR = (r, arr) => arr[Math.floor(r() * arr.length)];
+
+/* ---------- Cizgi avatar ---------- */
+const AVA = {
+  bg: ['#3b6ea5', '#2f7d61', '#6a45c4', '#a3406f', '#9a6a1f', '#2f5f73', '#d14a7a', '#1f7fa8', '#3a3f4f'],
+  skin: ['#f8dcc8', '#efc3a2', '#dba47e', '#bb825b', '#8f5c3c', '#5f3c27'],
+  hair: ['Qısa', 'Uzun', 'Topuz', 'Qıvrım', 'Keçəl', 'Kare', 'Yan daraq', 'Quyruq'],
+  hc: ['#1d1410', '#4a2e1c', '#8a5a2b', '#d8b065', '#b8392e', '#e8e2d6', '#6a45c4', '#e27aa8'],
+  eye: ['Nöqtə', 'Gülən', 'Göz vuran', 'Kirpikli', 'Böyük'],
+  acc: ['Yox', 'Eynək', 'Gün eynəyi', 'Sırğa', 'Bant', 'Tac', 'Qulaqlıq'],
+  shirt: ['#d9b25f', '#e05d6f', '#4fd1a1', '#7fb2ff', '#c4b2ff', '#ff9f6b', '#f2f2f2', '#222831'],
+};
+const AVA_KEYS = ['bg', 'skin', 'hair', 'hc', 'eye', 'acc', 'shirt'];
+const avaOk = (c) => typeof c === 'string' && /^\d{1,2}(\.\d{1,2}){6}$/.test(c);
+const avaParse = (c) => { const p = String(c).split('.').map(Number); return Object.fromEntries(AVA_KEYS.map((k, i) => [k, Math.min(p[i] || 0, AVA[k].length - 1)])); };
+function avaSvg(code) {
+  const a = avaParse(code), skin = AVA.skin[a.skin], hc = AVA.hc[a.hc], sh = AVA.shirt[a.shirt];
+  const H = {
+    0: `<path d="M29 41C27 22 40 15 50 15s23 7 21 26c-5-10-13-14-21-14s-16 4-21 14z"/>`,
+    1: `<path d="M26 44C24 20 38 13 50 13s26 7 24 31l2 36c-6 4-12 2-14-2V50H38v28c-2 4-8 6-14 2z"/>`,
+    2: `<circle cx="50" cy="11" r="9"/><path d="M29 41C27 22 40 16 50 16s23 6 21 25c-5-10-13-13-21-13s-16 3-21 13z"/>`,
+    3: `<circle cx="32" cy="33" r="8"/><circle cx="38" cy="23" r="9"/><circle cx="50" cy="19" r="10"/><circle cx="62" cy="23" r="9"/><circle cx="68" cy="33" r="8"/><circle cx="29" cy="42" r="6"/><circle cx="71" cy="42" r="6"/>`,
+    4: '',
+    5: `<path d="M26 44C24 20 38 13 50 13s26 7 24 31v18c-4 2-8 0-8-4V44H34v14c0 4-4 6-8 4z"/><path d="M29 38c1-16 11-21 21-21s20 5 21 21c-7-5-15-7-21-7s-14 2-21 7z"/>`,
+    6: `<path d="M28 42C26 20 44 11 58 15c10 3 16 12 14 27-2-10-8-16-18-16-8 0-14 4-20 10z"/>`,
+    7: `<path d="M66 30c16 4 18 26 10 38-2-12-4-22-10-28z"/><path d="M29 41C27 22 40 15 50 15s23 7 21 26c-5-10-13-14-21-14s-16 4-21 14z"/>`,
+  };
+  const back = [1, 5].includes(a.hair) ? H[a.hair].split('/>')[0] + '/>' : a.hair === 7 ? H[7].split('/>')[0] + '/>' : '';
+  const front = a.hair === 1 ? `<path d="M28 42c-1-20 12-27 22-27s23 7 22 27c-4-12-12-16-20-16-6 4-14 8-24 16z"/>` : a.hair === 5 ? H[5].split('/>')[1] + '/>' : a.hair === 7 ? H[7].split('/>')[1] + '/>' : H[a.hair];
+  const E = [
+    `<circle cx="42" cy="46" r="2.6"/><circle cx="58" cy="46" r="2.6"/>`,
+    `<path d="M38.5 47q3.5-4 7 0M54.5 47q3.5-4 7 0" fill="none" stroke="#1d1410" stroke-width="2" stroke-linecap="round"/>`,
+    `<circle cx="42" cy="46" r="2.6"/><path d="M54.5 47q3.5-3 7 0" fill="none" stroke="#1d1410" stroke-width="2" stroke-linecap="round"/>`,
+    `<circle cx="42" cy="46.5" r="2.6"/><circle cx="58" cy="46.5" r="2.6"/><path d="M38.5 43l-1.5-2M41 42.5l-.3-2.3M61.5 43l1.5-2M59 42.5l.3-2.3" stroke="#1d1410" stroke-width="1.2" stroke-linecap="round"/>`,
+    `<circle cx="42" cy="46" r="4.3" fill="#fff"/><circle cx="58" cy="46" r="4.3" fill="#fff"/><circle cx="42.6" cy="46.6" r="2.5"/><circle cx="58.6" cy="46.6" r="2.5"/><circle cx="43.4" cy="45.6" r=".9" fill="#fff"/><circle cx="59.4" cy="45.6" r=".9" fill="#fff"/>`,
+  ][a.eye];
+  const ACC = [
+    '',
+    `<g fill="none" stroke="#222" stroke-width="1.7"><circle cx="42" cy="46" r="5.6"/><circle cx="58" cy="46" r="5.6"/><path d="M47.6 46h4.8M36.4 45l-6-2M63.6 45l6-2"/></g>`,
+    `<g fill="#111"><rect x="35" y="42" width="13" height="8.5" rx="3.5"/><rect x="52" y="42" width="13" height="8.5" rx="3.5"/></g><path d="M48 45h4M35 44l-5-1.5M65 44l5-1.5" stroke="#111" stroke-width="1.8"/>`,
+    `<circle cx="29.5" cy="53" r="2.3" fill="#e3c27a"/><circle cx="70.5" cy="53" r="2.3" fill="#e3c27a"/>`,
+    `<path d="M58 20l9-6v12zM76 20l-9-6v12z" fill="#ff6b9a"/><circle cx="67" cy="20" r="2.6" fill="#e0457b"/>`,
+    `<path d="M35 19l4-13 7 8 4-10 4 10 7-8 4 13z" fill="#e3c27a" stroke="#b08a3e" stroke-width="1"/>`,
+    `<path d="M27 46c0-28 46-28 46 0" fill="none" stroke="#2a2f3a" stroke-width="4.5"/><rect x="22" y="40" width="8" height="14" rx="3.5" fill="#2a2f3a"/><rect x="70" y="40" width="8" height="14" rx="3.5" fill="#2a2f3a"/>`,
+  ][a.acc];
+  return `<svg viewBox="0 0 100 100" aria-hidden="true" class="avasvg"><defs><clipPath id="avc"><circle cx="50" cy="50" r="50"/></clipPath></defs><g clip-path="url(#avc)">
+    <rect width="100" height="100" fill="${AVA.bg[a.bg]}"/>
+    <g fill="${hc}">${back}</g>
+    <path d="M14 104c2-22 18-32 36-32s34 10 36 32z" fill="${sh}"/><path d="M42 66h16v9c-4 4-12 4-16 0z" fill="${skin}"/><path d="M42 70h16" stroke="#0002" stroke-width="3"/>
+    <circle cx="30" cy="47" r="4.2" fill="${skin}"/><circle cx="70" cy="47" r="4.2" fill="${skin}"/>
+    <ellipse cx="50" cy="45" rx="20" ry="23" fill="${skin}"/>
+    <circle cx="37.5" cy="54" r="3.6" fill="#ff6b7a" opacity=".28"/><circle cx="62.5" cy="54" r="3.6" fill="#ff6b7a" opacity=".28"/>
+    <g fill="#1d1410">${E}</g>
+    <path d="M44 57q6 5 12 0" fill="none" stroke="#8a3a3a" stroke-width="2" stroke-linecap="round"/>
+    <g fill="${hc}">${front}</g>${ACC}</g></svg>`;
+}
+const avaRandom = () => AVA_KEYS.map((k) => Math.floor(Math.random() * AVA[k].length)).join('.');
+let avaDraft = null;
+function avaBuilderHtml() {
+  const a = avaParse(avaDraft);
+  const sw = (k, i, v) => k === 'bg' || k === 'skin' || k === 'hc' || k === 'shirt'
+    ? `<button type="button" class="avsw ${a[k] === i ? 'on' : ''}" data-act="avaset" data-k="${k}" data-v="${i}" style="background:${v}" aria-label="${k} ${i + 1}"></button>`
+    : `<button type="button" class="chip ${a[k] === i ? 'on' : ''}" data-act="avaset" data-k="${k}" data-v="${i}">${esc(v)}</button>`;
+  const L = { skin: 'Dəri', hair: 'Saç', hc: 'Saç rəngi', eye: 'Gözlər', acc: 'Aksesuar', shirt: 'Paltar', bg: 'Fon' };
+  return `<div class="card pad avab" id="avab"><div class="row" style="gap:14px;align-items:center"><div class="avprev">${avaSvg(avaDraft)}</div>
+      <div class="grow" style="display:flex;flex-direction:column;gap:8px"><b>🎨 Avatarını qur</b><button type="button" class="btn ghost sm" data-act="avarnd">🎲 Təsadüfi</button></div></div>
+    ${['skin', 'hair', 'hc', 'eye', 'acc', 'shirt', 'bg'].map((k) => `<div class="avrow"><span>${L[k]}</span><div class="row" style="gap:6px;flex-wrap:wrap">${AVA[k].map((v, i) => sw(k, i, v)).join('')}</div></div>`).join('')}
+    <button type="button" class="btn gold" data-act="avasave" style="width:100%">Yadda saxla</button>
+    <div class="row" style="gap:8px">${me?.ava ? '<button type="button" class="btn ghost grow" data-act="avadel">Hərf avatarına qayıt</button>' : ''}<button type="button" class="btn ghost grow" data-act="avaclose">Bağla</button></div></div>`;
+}
+function avaOpen() { avaDraft = avaOk(me.ava) ? me.ava : avaRandom(); const el = document.getElementById('avaslot'); if (el) el.innerHTML = avaBuilderHtml(); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function avaSet(k, v) { const a = avaParse(avaDraft); a[k] = +v; avaDraft = AVA_KEYS.map((x) => a[x]).join('.'); const el = document.getElementById('avaslot'); if (el) el.innerHTML = avaBuilderHtml(); }
+async function avaSave(del) {
+  try {
+    await set(ref(db, `users/${me.uid}/ava`), del ? null : avaDraft);
+    update(ref(db, 'online/' + me.uid), { ava: del ? null : avaDraft }).catch(() => {});
+    toast(del ? 'Hərf avatarı qaytarıldı' : '🎨 Avatar yadda saxlandı'); avaDraft = null;
+    const el = document.getElementById('avaslot'); if (el) el.innerHTML = '';
+  } catch (e) { toast(errText(e)); }
+}
+
+/* ---------- Bürclər ---------- */
+const ZOD = [
+  ['Qoç', '♈', '21.03–19.04'], ['Buğa', '♉', '20.04–20.05'], ['Əkizlər', '♊', '21.05–20.06'], ['Xərçəng', '♋', '21.06–22.07'],
+  ['Şir', '♌', '23.07–22.08'], ['Qız', '♍', '23.08–22.09'], ['Tərəzi', '♎', '23.09–22.10'], ['Əqrəb', '♏', '23.10–21.11'],
+  ['Oxatan', '♐', '22.11–21.12'], ['Oğlaq', '♑', '22.12–19.01'], ['Dolça', '♒', '20.01–18.02'], ['Balıqlar', '♓', '19.02–20.03'],
+];
+const zodOk = (z) => Number.isInteger(z) && z >= 0 && z < 12;
+const zodTag = (u) => (zodOk(u?.zod) ? `<span class="tag zod">${ZOD[u.zod][1]} ${ZOD[u.zod][0]}</span>` : '');
+const HORO = {
+  love: ['Sevgi tərəfdə xoş bir sürpriz ola bilər.', 'Kiminsə sənə gizli marağı var, diqqətli ol.', 'Bu gün səmimi söhbət münasibətini gücləndirəcək.', 'Köhnə bir tanış səni yada sala bilər.', 'Qəlbinin səsinə qulaq as, düz deyir.', 'Bir kompliment bütün gününü gözəlləşdirəcək.', 'Bu gün tək qalmaq yox, insanların arasında olmaq sənə yaraşır.', 'Kiçik bir mesaj böyük təbəssüm gətirəcək.'],
+  work: ['İşdə gözlənilməz bir fürsət çıxa bilər.', 'Pul məsələlərində tələsmə, bir gün də gözlə.', 'Bu gün başladığın iş uğurla nəticələnəcək.', 'Kiminsə köməyi sənə çox işə yarayacaq.', 'Xərclərinə bir az nəzarət et.', 'Yeni fikirlərin bu gün dəyər qazanacaq.', 'Səbrli ol, zəhmətinin bəhrəsini tezliklə görəcəksən.', 'Kiçik bir qazanc səni sevindirəcək.'],
+  mood: ['Enerjin yüksəkdir, gününü dəyərləndir.', 'Bir az dincəlməyə ehtiyacın var, özünü yorma.', 'Gülüş bu gün sənin silahındır.', 'Sevdiyin mahnı əhvalını qaldıracaq.', 'Bir stəkan çay və xoş söhbət — bu gün üçün ideal.', 'Bu gün özünə bir hədiyyə al, layiqsən.', 'Dostlarınla vaxt keçir, ruhun dincələcək.', 'Yeni bir şey sınamaq üçün gözəl gündür.'],
+  color: ['qırmızı', 'mavi', 'yaşıl', 'qızılı', 'bənövşəyi', 'ağ', 'çəhrayı', 'narıncı', 'firuzəyi'],
+};
+function horoFor(z, day = dayKey()) {
+  const r = rng(day + '|horo|' + z);
+  const stars = 3 + Math.floor(r() * 3);
+  return { love: pickR(r, HORO.love), work: pickR(r, HORO.work), mood: pickR(r, HORO.mood), color: pickR(r, HORO.color), num: 1 + Math.floor(r() * 9), stars };
+}
+
+/* ---------- Taro ---------- */
+const TARO = [
+  ['Təlxək', '🃏', 'Yeni başlanğıc. Cəsarətli bir addım at, macəra səni gözləyir.'],
+  ['Sehrbaz', '🪄', 'Bacarığın əlindədir. İstədiyini reallaşdırmaq üçün gücün var.'],
+  ['Kahin qadın', '🌙', 'İntuisiyana güvən. Cavab artıq içindədir.'],
+  ['İmperatriça', '🌸', 'Bolluq və gözəllik. Sevgi və qayğı ətrafında çoxalır.'],
+  ['İmperator', '👑', 'Nizam və güc. Bu gün qərarları sən verirsən.'],
+  ['Müdrik', '📿', 'Yaxşı bir məsləhət gələcək. Təcrübəli birini dinlə.'],
+  ['Aşiqlər', '💞', 'Seçim və sevgi. Qəlbin sənə doğru yolu göstərəcək.'],
+  ['Araba', '🏇', 'Qələbə və irəliləyiş. Hədəfinə doğru sürətlə gedirsən.'],
+  ['Güc', '🦁', 'Daxili güc. Səbr və mehribanlıqla hər şeyi aşacaqsan.'],
+  ['Zahid', '🏮', 'Bir az özünlə baş-başa qal. Sakitlik sənə aydınlıq verəcək.'],
+  ['Tale çarxı', '🎡', 'Bəxt dönür! Gözlənilməz xoş dəyişiklik yaxındır.'],
+  ['Ədalət', '⚖️', 'Haqq yerini tapacaq. Dürüst ol, qazanan sən olacaqsan.'],
+  ['Asılmış', '🙃', 'Hadisələrə başqa bucaqdan bax. Gözləmək də bir addımdır.'],
+  ['Dəyişim', '🦋', 'Köhnə bir mərhələ bitir, yenisi başlayır. Qorxma.'],
+  ['Mötədillik', '🍵', 'Balans tap. Hər şeyin ölçüsü gözəldir.'],
+  ['Vəsvəsə', '😈', 'Şirin görünən hər şeyə aldanma. Ağıllı ol.'],
+  ['Qala', '⚡', 'Gözlənilməz xəbər. Sarsıntı yeni bir başlanğıca yol açır.'],
+  ['Ulduz', '⭐', 'Ümid və ilham. Arzuların gerçəkləşməyə yaxındır.'],
+  ['Ay', '🌕', 'Hər şey göründüyü kimi deyil. Yuxularına diqqət et.'],
+  ['Günəş', '☀️', 'Sevinc və uğur! Bu gün parlayan sənsən.'],
+  ['Hökm', '📯', 'Oyanış. Keçmişdən dərs alıb irəli get.'],
+  ['Dünya', '🌍', 'Tamamlanma. Bir arzun reallaşır, bayram et!'],
+];
+const taroToday = () => TARO[Math.floor(rng(dayKey() + '|taro|' + me.uid)() * TARO.length)];
+
+/* ---------- Qəhvə falı ---------- */
+const COFFEE = [
+  ['🐦', 'Quş', 'yaxında xoş xəbər alacaqsan'], ['💍', 'Üzük', 'ciddi bir münasibət və ya söz verilməsi yaxındır'], ['🛣️', 'Yol', 'qarşında səfər görünür'],
+  ['🐟', 'Balıq', 'gözlənilməz pul və ya qazanc gəlir'], ['🌳', 'Ağac', 'arzun kök atıb böyüyəcək'], ['🔑', 'Açar', 'bağlı bir qapı sənin üçün açılacaq'],
+  ['❤️', 'Ürək', 'kimsə səni ürəkdən sevir'], ['🌙', 'Aypara', 'yeni bir başlanğıc, xoş bir dövr gəlir'], ['🏠', 'Ev', 'ailədə sevinc və rahatlıq olacaq'],
+  ['⭐', 'Ulduz', 'bəxtin parlayır, uğur yaxındır'], ['🐎', 'At', 'işlərin sürətlə irəliləyəcək'], ['🌹', 'Gül', 'kimsə sənə hədiyyə verəcək'],
+  ['👁️', 'Göz', 'səni izləyən paxıl var, sirrini hamıya demə'], ['✉️', 'Məktub', 'uzaqdan gözlədiyin bir mesaj gələcək'], ['⛰️', 'Dağ', 'çətinlik var, amma onu aşacaqsan'],
+  ['🦋', 'Kəpənək', 'həyatında xoş bir dəyişiklik baş verəcək'], ['☕', 'Fincan', 'dostlarla dolu şən bir məclis görünür'], ['🕊️', 'Göyərçin', 'küsülü olduğun biri ilə barışacaqsan'],
+];
+const COFFEE_END = ['Fincanın dibi təmizdir — niyyətin qəbul olacaq.', 'Fincan ağır çıxdı, bir az səbr lazımdır, amma sonu xeyirdir.', 'Fincanın yüngüldür, qəlbin rahat olsun.', 'Fincanda işıq çoxdur — günlərin aydın olacaq.'];
+let coffeeImg = null, coffeeRes = null;
+function coffeeRead() {
+  const r = rng(me.uid + '|cof|' + dayKey() + '|' + (coffeeImg?.size || 0));
+  const pool = COFFEE.slice(); const pick = [];
+  for (let i = 0; i < 3; i++) pick.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return { pick, end: pickR(r, COFFEE_END) };
+}
+
+/* ---------- Fal səhifəsi ---------- */
+let falTab = 'taro', taroOpen = false;
+function falPage() {
+  setWhere('Fal və bürclər');
+  const myZ = zodOk(me.zod) ? me.zod : null;
+  let body = '';
+  if (falTab === 'taro') {
+    const [n, ic, txt] = taroToday();
+    body = `<div class="taro-wrap"><div class="taro ${taroOpen ? 'open' : ''}" data-act="taroflip" role="button" tabindex="0" aria-label="Kartı aç">
+        <div class="tf back"><span>☕</span><b>Çayxana</b></div>
+        <div class="tf face"><span class="tic">${ic}</span><b>${esc(n)}</b></div></div></div>
+      <div class="card pad" style="text-align:center;line-height:1.55">${taroOpen ? `<b style="color:var(--gold-t);font-size:16px">${esc(n)}</b><div style="margin-top:6px">${esc(txt)}</div>` : 'Günün kartını açmaq üçün karta toxun. Hər gün yeni kart!'}</div>`;
+  } else if (falTab === 'horo') {
+    body = `${myZ === null ? '<div class="card pad small" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294">Bürcünü profildə seç (✏️ Redaktə), sənin bürcün hər gün yuxarıda görünsün.</div>' : ''}
+      ${[...(myZ !== null ? [myZ] : []), ...ZOD.map((_, i) => i).filter((i) => i !== myZ)].map((z) => { const h = horoFor(z);
+        return `<details class="card horo" ${z === myZ ? 'open' : ''}><summary><span class="zic">${ZOD[z][1]}</span><b class="grow">${ZOD[z][0]}${z === myZ ? ' <span class="small" style="color:var(--gold-t)">· sənin bürcün</span>' : ''}</b><span class="small muted">${ZOD[z][2]}</span></summary>
+          <div class="hbody"><div>${'★'.repeat(h.stars)}${'☆'.repeat(5 - h.stars)} <span class="small muted">günün enerjisi</span></div><div>💞 ${esc(h.love)}</div><div>💼 ${esc(h.work)}</div><div>✨ ${esc(h.mood)}</div><div class="small muted">Şanslı rəng: ${h.color} · Şanslı rəqəm: ${h.num}</div></div></details>`; }).join('')}`;
+  } else {
+    body = `<div class="card pad" style="display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center">
+        <div class="cup ${coffeeRes === 'wait' ? 'steam' : ''}">${coffeeImg ? `<img src="${coffeeImg.url}" alt="Fincan">` : '<span>☕</span>'}</div>
+        ${coffeeRes === 'wait' ? '<b>Fincana baxılır…</b>' : coffeeRes ? `<div style="display:flex;flex-direction:column;gap:10px;text-align:left;width:100%">${coffeeRes.pick.map(([ic, n, m]) => `<div class="row" style="gap:10px"><span style="font-size:26px">${ic}</span><div><b>${n}</b><div class="small muted">Fincanda ${n.toLowerCase()} görünür: ${m}.</div></div></div>`).join('')}<div style="color:var(--gold-t);font-weight:700">${coffeeRes.end}</div></div>` : '<div class="muted small" style="line-height:1.5">Qəhvəni iç, fincanı çevir, soyuyandan sonra içinin şəklini çək və yüklə.</div>'}
+        <label class="btn ${coffeeImg ? 'ghost' : 'gold'}" style="width:100%">${coffeeImg ? '📷 Başqa şəkil' : '📷 Fincanın şəklini yüklə'}<input type="file" accept="image/*" id="cofin" hidden></label>
+        ${coffeeImg && !coffeeRes ? '<button class="btn gold" data-act="cofread" style="width:100%">🔮 Falıma bax</button>' : ''}
+      </div><div class="note">Fal əyləncə üçündür 😊</div>`;
+  }
+  $app.innerHTML = top('') + strip('🔮 Fal və bürclər', 'hər gün yenilənir') + `<div class="page">
+    <div class="tabs">${[['taro', '🃏 Taro'], ['horo', '♈ Bürclər'], ['cof', '☕ Qəhvə falı']].map(([k, l]) => `<button data-act="faltab" data-v="${k}" class="${falTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${body}</div>`;
+  document.getElementById('cofin')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    if (coffeeImg?.url) URL.revokeObjectURL(coffeeImg.url);
+    coffeeImg = { url: URL.createObjectURL(f), size: f.size }; coffeeRes = null; falPage();
+  });
+}
+function coffeeGo() {
+  if (!coffeeImg || coffeeRes === 'wait') return;
+  coffeeRes = 'wait'; falPage();
+  setTimeout(() => { if (coffeeRes !== 'wait') return; coffeeRes = coffeeRead(); if (location.hash.startsWith('#fal')) falPage(); }, 2600);
+}
+
+/* ---------- Oyun səsləri (WebAudio, fayl lazım deyil) ---------- */
+let sfxCtx = null, sfxOn = (() => { try { return localStorage.getItem('cx_sfx') !== '0'; } catch (e) { return true; } })();
+function sfxAc() {
+  if (!sfxOn) return null;
+  try { sfxCtx = sfxCtx || new (window.AudioContext || window.webkitAudioContext)(); if (sfxCtx.state === 'suspended') sfxCtx.resume(); } catch (e) { return null; }
+  return sfxCtx;
+}
+document.addEventListener('pointerdown', () => { if (sfxCtx?.state === 'suspended') sfxCtx.resume(); }, { passive: true });
+function sfxNoise(ac, t, dur, freq, q, gain, type = 'bandpass') {
+  const n = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const s = ac.createBufferSource(); s.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ac.createGain(); g.gain.value = gain;
+  s.connect(f); f.connect(g); g.connect(ac.destination); s.start(t);
+}
+function sfxThump(ac, t, freq, dur, gain) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.45, t + dur);
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SFX = {
+  // taxta üstündə daş qoyma: qısa "tıq"
+  piece() { const ac = sfxAc(); if (!ac) return; const t = ac.currentTime; sfxNoise(ac, t, 0.06, 1800, 2.5, 0.9); sfxThump(ac, t, 180, 0.09, 0.5); },
+  // zər: fincanda/taxtada bir neçə taqqıltı
+  dice() {
+    const ac = sfxAc(); if (!ac) return; const t0 = ac.currentTime;
+    const n = 7 + Math.floor(Math.random() * 4); let t = t0;
+    for (let i = 0; i < n; i++) { t += 0.035 + Math.random() * 0.09 * (i / n + 0.4); sfxNoise(ac, t, 0.035, 2600 + Math.random() * 1600, 4, 0.55 * (1 - i / (n + 2)) + 0.15); }
+    sfxThump(ac, t + 0.02, 220, 0.07, 0.35);
+  },
+  // domino daşını masaya "şaq" vurmaq
+  slam() { const ac = sfxAc(); if (!ac) return; const t = ac.currentTime; sfxThump(ac, t, 120, 0.18, 1); sfxNoise(ac, t, 0.12, 900, 1.2, 1.1); sfxNoise(ac, t + 0.005, 0.05, 3200, 3, 0.6); },
+  // domino qarışdırma: çoxlu yumşaq sürtünmə və toqquşma
+  shuffle() {
+    const ac = sfxAc(); if (!ac) return; const t0 = ac.currentTime;
+    for (let i = 0; i < 26; i++) { const t = t0 + i * 0.055 + Math.random() * 0.04; sfxNoise(ac, t, 0.05, 1400 + Math.random() * 2000, 3, 0.25 + Math.random() * 0.3); }
+    sfxNoise(ac, t0, 1.5, 600, 0.7, 0.12, 'lowpass');
+  },
+  card() { const ac = sfxAc(); if (!ac) return; const t = ac.currentTime; sfxNoise(ac, t, 0.09, 4200, 0.8, 0.5, 'highpass'); },
+  pop() { const ac = sfxAc(); if (!ac) return; const t = ac.currentTime; sfxThump(ac, t, 660, 0.12, 0.25); },
+};
+function sfxToggle() { sfxOn = !sfxOn; try { localStorage.setItem('cx_sfx', sfxOn ? '1' : '0'); } catch (e) {} document.querySelectorAll('[data-act=sfx]').forEach((b) => { b.textContent = sfxOn ? '🔊' : '🔇'; }); if (sfxOn) SFX.piece(); }
+// masadakı dəyişikliyə görə hansı səs çalınsın
+function tableSfx(type, prev, cur) {
+  if (!cur) return;
+  if (!prev) { if (type === 'domino' && cur.phase === 'play') { SFX.shuffle(); return 'shuffle'; } return; }
+  if (type === 'domino') {
+    if (prev.id !== cur.id || (prev.round || 1) !== (cur.round || 1)) { SFX.shuffle(); return 'shuffle'; }
+    const cnt = (s) => toArr(s.line).length + toArr(s.up).length + toArr(s.down).length;
+    if (cnt(cur) > cnt(prev)) SFX.slam();
+    else if (toArr(cur.bazar).length < toArr(prev.bazar).length) SFX.piece();
+  } else if (type === 'nard') {
+    if (prev.id !== cur.id) return;
+    const pd = JSON.stringify(prev.dice || null), cd = JSON.stringify(cur.dice || null);
+    if (cd !== pd || (prev.phase === 'roll' && cur.phase === 'move')) { SFX.dice(); return 'dice'; }
+    if (JSON.stringify(prev.lm || null) !== JSON.stringify(cur.lm || null)) SFX.piece();
+  } else if (type === 'bura') {
+    if (toArr(cur.plays).length !== toArr(prev.plays).length || prev.id !== cur.id) SFX.card();
+  }
+}
+function dominoShuffleAnim() {
+  const b = document.getElementById('tboard'); if (!b) return;
+  b.querySelector('.dshuf')?.remove();
+  const el = document.createElement('div'); el.className = 'dshuf';
+  el.innerHTML = Array.from({ length: 14 }, (_, i) => `<i style="--x:${(Math.random() * 80 - 40).toFixed(0)}px;--y:${(Math.random() * 50 - 25).toFixed(0)}px;--r:${(Math.random() * 360).toFixed(0)}deg;--d:${(i * 0.04).toFixed(2)}s"></i>`).join('') + '<b>Daşlar qarışdırılır…</b>';
+  b.appendChild(el); setTimeout(() => el.remove(), 1700);
+}
+
+/* ---------- Mesaj effektləri ---------- */
+const FX = { h: ['❤️', 'Ürək yağışı', ['❤️', '💖', '💕', '💗']], c: ['🎉', 'Konfetti', ['🎉', '🎊', '✨', '🟡', '🟣', '🔵']], s: ['⭐', 'Ulduzlar', ['⭐', '🌟', '✨', '💫']] };
+function playFx(k) {
+  const f = FX[k]; if (!f || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.createElement('div'); el.className = 'fxlayer';
+  el.innerHTML = Array.from({ length: 34 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;--d:${(1.6 + Math.random() * 1.6).toFixed(2)}s;--w:${(Math.random() * 0.9).toFixed(2)}s;--s:${(14 + Math.random() * 18).toFixed(0)}px;--x:${(Math.random() * 80 - 40).toFixed(0)}px">${f[2][Math.floor(Math.random() * f[2].length)]}</i>`).join('');
+  document.body.appendChild(el); setTimeout(() => el.remove(), 3800);
+}
+
+/* ---------- Mövsümi temalar ---------- */
+const SEASONS = {
+  yeniil: { n: 'Yeni il', p: ['❄', '❅', '❆'], banner: '🎄 Yeni iliniz mübarək! Çayxana ailəsi sizinlədir.' },
+  novruz: { n: 'Novruz', p: ['🌸', '🌿', '🌼'], banner: '🌱 Novruz bayramınız mübarək! Səməniniz göyərsin.' },
+  sevgi: { n: '14 Fevral', p: ['❤', '💕', '💗'], banner: '💘 Sevgililər gününüz mübarək! Sevdiyinə bir hədiyyə göndər.' },
+};
+function seasonNow() {
+  const s = settings.season;
+  if (s === 'off') return null;
+  if (SEASONS[s]) return s;
+  const d = new Date(nowMs()), m = d.getMonth() + 1, day = d.getDate();
+  if ((m === 12 && day >= 10) || (m === 1 && day <= 10)) return 'yeniil';
+  if (m === 3 && day >= 14 && day <= 25) return 'novruz';
+  if (m === 2 && day >= 10 && day <= 15) return 'sevgi';
+  return null;
+}
+let seasonApplied;
+function applySeason() {
+  const s = seasonNow(); if (s === seasonApplied) return; seasonApplied = s;
+  document.body.dataset.season = s || '';
+  document.getElementById('seasonfx')?.remove();
+  if (!s || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.createElement('div'); el.id = 'seasonfx'; el.setAttribute('aria-hidden', 'true');
+  const P = SEASONS[s].p;
+  el.innerHTML = Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 6.4 + Math.random() * 5).toFixed(1)}%;--d:${(9 + Math.random() * 9).toFixed(1)}s;--w:${(-Math.random() * 18).toFixed(1)}s;--s:${(9 + Math.random() * 10).toFixed(0)}px;--x:${(Math.random() * 60 - 30).toFixed(0)}px">${P[i % P.length]}</i>`).join('');
+  document.body.appendChild(el);
+}
+const seasonBanner = () => { const s = seasonNow(); return s ? `<div class="sbanner s-${s}">${SEASONS[s].banner}</div>` : ''; };
+
+/* ---------- Shorts axını (YouTube Shorts, sürüşdür-bax) ---------- */
+const SH_TAGS = [
+  ['mix', '🔥 Hamısı', null], ['az', 'Azərbaycan', 'azərbaycan #shorts'], ['prikol', 'Prikol', 'prikol azərbaycan #shorts'],
+  ['baki', 'Bakı', 'bakı #shorts'], ['sumqayit', 'Sumqayıt', 'sumqayıt #shorts'], ['gulmeli', 'Gülməli', 'gülməli videolar azərbaycan #shorts'],
+];
+let shTag = 'mix';
+async function shFetch(tag) {
+  const t = SH_TAGS.find((x) => x[0] === tag); if (!t || !t[2]) return [];
+  const ck = 'shorts_' + tag;
+  const c = await get(ref(db, 'ytcache/' + ck)).catch(() => null);
+  if (c?.exists() && nowMs() - (c.val().ts || 0) < 12 * 3600e3) return c.val().items || [];
+  const YT_KEY = settings.ytKey || YOUTUBE_API_KEY;
+  if (!YT_KEY) return c?.val()?.items || [];
+  try {
+    const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoDuration=short&videoEmbeddable=true&safeSearch=moderate&regionCode=AZ&relevanceLanguage=az&maxResults=50&q=${encodeURIComponent(t[2])}&key=${YT_KEY}`;
+    const j = await (await fetch(url)).json();
+    if (j.error) throw j.error;
+    const items = (j.items || []).filter((it) => it.id?.videoId).map((it) => ({ vid: it.id.videoId, title: decodeHtml(it.snippet.title).slice(0, 120), ch: decodeHtml(it.snippet.channelTitle || '').slice(0, 60) }));
+    set(ref(db, 'ytcache/' + ck), { items, ts: serverTimestamp() }).catch(() => {});
+    runTransaction(ref(db, 'stats/yt/' + dayKey()), (v) => (v || 0) + 1).catch(() => {});
+    return items;
+  } catch (e) { return c?.val()?.items || []; }
+}
+function shSeen() { try { return new Set(JSON.parse(localStorage.getItem('cx_shseen') || '[]')); } catch (e) { return new Set(); } }
+function shMarkSeen(vid) { try { const s = [...shSeen()].filter((x) => x !== vid); s.push(vid); localStorage.setItem('cx_shseen', JSON.stringify(s.slice(-400))); } catch (e) {} }
+async function shortsPage(arg) {
+  if (arg && SH_TAGS.some((x) => x[0] === arg)) shTag = arg;
+  setWhere('Shorts');
+  $app.innerHTML = top('') + `<div class="shorts" id="shw">
+    <div class="shtags">${SH_TAGS.map(([k, l]) => `<button class="${shTag === k ? 'on' : ''}" data-act="shtag" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="shscroll" id="shs"><div class="shinner" id="shi"><div class="shload">Videolar yüklənir…</div></div></div></div>`;
+  let list = [];
+  try {
+    const tags = shTag === 'mix' ? SH_TAGS.filter((x) => x[2]).map((x) => x[0]) : [shTag];
+    const all = (await Promise.all(tags.map(shFetch))).flat();
+    const seen = new Set(), seenBefore = shSeen();
+    for (const it of all) if (!seen.has(it.vid)) { seen.add(it.vid); list.push(it); }
+    const r = rng(me.uid + dayKey() + shTag + Math.random());
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    list.sort((a, b) => (seenBefore.has(a.vid) ? 1 : 0) - (seenBefore.has(b.vid) ? 1 : 0));
+  } catch (e) {}
+  const inner = document.getElementById('shi'); if (!inner) return;
+  if (!list.length) { inner.innerHTML = '<div class="shload">Video tapılmadı. Bir az sonra yenə yoxla.</div>'; return; }
+  inner.innerHTML = list.map((it, i) => `<section class="shs" data-i="${i}"><img src="https://i.ytimg.com/vi/${esc(it.vid)}/hqdefault.jpg" alt="" loading="${i < 2 ? 'eager' : 'lazy'}">
+      <div class="shmeta"><b>${esc(it.title)}</b><span>${esc(it.ch)}</span></div></section>`).join('')
+    + `<div class="shplayer" id="shp"><div id="shpi"></div></div><div class="shtap" id="shtap" data-act="shtap"><span id="shico">▶</span></div>`;
+  const sc = document.getElementById('shs'), pl = document.getElementById('shp'), tap = document.getElementById('shtap');
+  let idx = 0, player = null, ready = false, started = false, playing = false;
+  const H = () => sc.clientHeight;
+  const place = () => { const h = H(); pl.style.top = tap.style.top = idx * h + 'px'; pl.style.height = tap.style.height = h + 'px'; };
+  const ico = (t) => { const e = document.getElementById('shico'); if (e) { e.textContent = t; e.parentElement.classList.toggle('show', !!t); } };
+  const load = () => {
+    place(); const it = list[idx]; if (!it) return;
+    pl.classList.remove('on'); shMarkSeen(it.vid);
+    if (ready && player) { try { started ? player.loadVideoById(it.vid) : player.cueVideoById(it.vid); } catch (e) {} }
+  };
+  await loadYT();
+  if (!document.getElementById('shpi')) return;
+  player = new YT.Player('shpi', {
+    width: '100%', height: '100%', videoId: list[0].vid, host: 'https://www.youtube-nocookie.com',
+    playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, fs: 0, iv_load_policy: 3, disablekb: 1, loop: 0 },
+    events: {
+      onReady: () => { ready = true; place(); ico('▶'); },
+      onStateChange: (e) => {
+        if (e.data === 1) { playing = true; pl.classList.add('on'); ico(''); }
+        else if (e.data === 2) { playing = false; if (started) ico('⏸'); }
+        else if (e.data === 0) { try { player.seekTo(0); player.playVideo(); } catch (x) {} }
+      },
+    },
+  });
+  let tmr = null;
+  sc.addEventListener('scroll', () => {
+    clearTimeout(tmr);
+    tmr = setTimeout(() => { const n = Math.round(sc.scrollTop / H()); if (n !== idx && n >= 0 && n < list.length) { idx = n; load(); } }, 120);
+  }, { passive: true });
+  const onRs = () => { place(); sc.scrollTop = idx * H(); };
+  window.addEventListener('resize', onRs);
+  shortsCtl = {
+    tap: () => {
+      if (!ready) return;
+      if (!started) { started = true; try { player.unMute(); player.setVolume(100); player.playVideo(); } catch (e) {} return; }
+      try { playing ? player.pauseVideo() : player.playVideo(); } catch (e) {}
+    },
+  };
+  pageSubs.push(() => { window.removeEventListener('resize', onRs); try { player?.destroy(); } catch (e) {} shortsCtl = null; });
+}
+let shortsCtl = null;

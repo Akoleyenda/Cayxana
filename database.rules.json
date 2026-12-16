@@ -125,6 +125,14 @@
         "dev": {
           ".write": "auth.uid === $uid",
           ".validate": "newData.child('ts').val() === now && newData.child('t').isString() && newData.child('t').val().length <= 20 && (!newData.child('os').exists() || newData.child('os').val().length <= 30) && (!newData.child('br').exists() || newData.child('br').val().length <= 30) && (!newData.child('md').exists() || newData.child('md').val().length <= 30)"
+        },
+        "ava": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.isString() && newData.val().length <= 20 && newData.val().matches(/^[0-9.]+$/)"
+        },
+        "zod": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11"
         }
       }
     },
@@ -139,8 +147,8 @@
         ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
         "msgs": {
           "$m": {
-            ".write": "(auth != null && !data.exists() && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && !root.child('ignore').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists()) || (auth != null && data.exists() && !newData.exists() && data.child('from').val() === auth.uid)",
-            ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && (!newData.child('voice').exists() || (newData.child('voice').isString() && newData.child('voice').val().length < 500000 && newData.child('voice').val().beginsWith('data:audio/')))",
+            ".write": "(auth != null && !data.exists() && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && !root.child('ignore').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists()) || (auth != null && data.exists() && !newData.exists() && data.child('from').val() === auth.uid) || (auth != null && data.exists() && !newData.exists() && data.child('once').val() === true && data.child('from').val() !== auth.uid && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)))",
+            ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && (!newData.child('voice').exists() || (newData.child('voice').isString() && newData.child('voice').val().length < 500000 && newData.child('voice').val().beginsWith('data:audio/'))) && (!newData.child('fx').exists() || newData.child('fx').val() === 'h' || newData.child('fx').val() === 'c' || newData.child('fx').val() === 's') && (!newData.child('once').exists() || newData.child('once').val() === true)",
             "r": {
               "$u": {
                 ".write": "auth != null && auth.uid === $u && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
@@ -158,6 +166,10 @@
           "$u": {
             ".write": "auth != null && auth.uid === $u && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))"
           }
+        },
+        "pin": {
+          ".write": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+          ".validate": "!newData.exists() || (newData.child('text').isString() && newData.child('text').val().length <= 120 && newData.child('id').isString() && newData.child('id').val().length <= 40 && newData.child('by').val() === auth.uid)"
         }
       }
     },
