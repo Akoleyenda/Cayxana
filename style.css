@@ -179,7 +179,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:60
 .dt.v{flex-direction:column;width:var(--u);height:calc(var(--u)*2)}.dt.v i+i{border-left:0;border-top:1px solid #b9a77c}
 .dt.sp{box-shadow:0 0 0 2px var(--gold),0 1px 2px #0008}
 .darmv{display:flex;flex-direction:column;align-items:center;gap:2px;justify-self:center}
-.darmv.up{flex-direction:column;align-self:end}.darmv.down{align-self:start}
+.darmv.up{flex-direction:column-reverse;align-self:end}.darmv.down{align-self:start}
 .dt.big{--u:32px;cursor:pointer;transition:transform .15s}
 .dt.ok{box-shadow:0 0 0 2px var(--gold),0 1px 2px #0008}.dt.dim{opacity:.45}.dt.sel{transform:translateY(-8px);box-shadow:0 0 0 3px #7ee08a}
 .dhand{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}
