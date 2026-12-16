@@ -430,14 +430,18 @@ body[data-season=sevgi] .logo::after{content:' 💘';font-size:.8em}
 .dempty{color:#f3e3c6;font-size:13px;background:#0005;padding:8px 14px;border-radius:12px;position:relative;z-index:2}
 .dlay{z-index:2}
 .ddecor{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ddecor svg{position:absolute;filter:drop-shadow(3px 5px 4px #0009)}
-.dcay{width:58px;right:8px;top:6px}
-.dqend{width:64px;left:6px;bottom:8px}
-.dlimon{width:26px;left:72px;bottom:16px;transform:rotate(12deg)}
-.dcay .steam path{animation:steamup 2.6s ease-in-out infinite}
-.dcay .steam path+path{animation-delay:1.1s}
-@keyframes steamup{0%{opacity:0;transform:translateY(6px)}40%{opacity:.7}100%{opacity:0;transform:translateY(-8px)}}
+.dband{position:absolute;inset:7px;border:10px solid transparent;border-radius:10px;opacity:.85;
+  border-image:repeating-linear-gradient(45deg,#8e1f2b 0 5px,#e3c27a 5px 7px,#1c2f5e 7px 12px,#e3c27a 12px 14px,#8e1f2b 14px 19px) 10;
+  box-shadow:inset 0 0 0 1px #e3c27a66,0 0 0 1px #e3c27a44}
+.dmed{position:absolute;left:50%;top:50%;width:min(70%,300px);transform:translate(-50%,-50%);opacity:.16}
+.dbuta{position:absolute;width:38px;opacity:.85;filter:drop-shadow(1px 2px 2px #0008)}
+.dbuta.tl{left:22px;top:22px;transform:rotate(200deg)}.dbuta.tr{right:22px;top:22px;transform:rotate(290deg)}
+.dbuta.bl{left:22px;bottom:22px;transform:rotate(110deg)}.dbuta.br{right:22px;bottom:22px;transform:rotate(20deg)}
+.dfelt{background:
+    radial-gradient(ellipse at 50% 45%,#ffd9a024,transparent 60%),
+    repeating-linear-gradient(91deg,#0000 0 23px,#0000001c 23px 24px,#0000 24px 57px,#ffffff0d 57px 58px,#0000 58px 80px),
+    repeating-linear-gradient(89.3deg,#5e3018 0 70px,#683820 70px 130px,#562b15 130px 190px,#63341c 190px 240px)}
 /* oyunçunun daşları taxta altlıqda */
 .dhand{background:linear-gradient(#5a3218,#3f220f);border-radius:12px;padding:12px 10px 16px;box-shadow:inset 0 2px 0 #8a5a33,inset 0 -6px 0 #2a1608,0 4px 10px #0008}
-@media (prefers-reduced-motion:reduce){.dcay .steam path{animation:none}}
+
 .dhand .dt.dim{opacity:1;filter:brightness(.55) saturate(.6)}
