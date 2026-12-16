@@ -163,6 +163,19 @@ onAuthStateChanged(auth, (user) => {
   if (!user) { renderLogin(); return; }
   if (!registering) startSession(user);
 });
+function devInfo() {
+  const ua = navigator.userAgent || '';
+  const t = /ipad|tablet/i.test(ua) || (/android/i.test(ua) && !/mobile/i.test(ua)) ? 'Planşet' : /mobi|iphone|ipod|android/i.test(ua) ? 'Telefon' : 'Kompüter';
+  const os = /android/i.test(ua) ? 'Android' + ((ua.match(/Android ([\d.]+)/) || [])[1] ? ' ' + ua.match(/Android ([\d.]+)/)[1] : '') : /iphone|ipad|ipod/i.test(ua) ? 'iOS' + ((ua.match(/OS (\d+)_/) || [])[1] ? ' ' + ua.match(/OS (\d+)_/)[1] : '') : /windows/i.test(ua) ? 'Windows' : /mac os/i.test(ua) ? 'Mac' : /linux/i.test(ua) ? 'Linux' : 'Digər';
+  const br = /edg\//i.test(ua) ? 'Edge' : /opr\//i.test(ua) ? 'Opera' : /samsungbrowser/i.test(ua) ? 'Samsung' : /yabrowser/i.test(ua) ? 'Yandex' : /chrome|crios/i.test(ua) ? 'Chrome' : /firefox|fxios/i.test(ua) ? 'Firefox' : /safari/i.test(ua) ? 'Safari' : 'Digər';
+  const app = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  return { t, os: os.slice(0, 30), br: (br + (app ? ' · tətbiq' : '')).slice(0, 30) };
+}
+async function saveDev(uid) {
+  const d = devInfo();
+  try { const h = await navigator.userAgentData?.getHighEntropyValues?.(['model']); if (h?.model) d.md = String(h.model).slice(0, 30); } catch (e) {}
+  set(ref(db, `users/${uid}/dev`), { ...d, ts: serverTimestamp() }).catch(() => {});
+}
 async function startSession(user) {
   const uid = user.uid;
   isAdmin = (await get(ref(db, 'admins/' + uid))).val() === true;
@@ -171,7 +184,7 @@ async function startSession(user) {
     if (!s.exists()) { if (!registering) { signOut(auth); renderLogin('Profil tapılmadı, yenidən qeydiyyatdan keç.'); } return; }
     me = { ...s.val(), uid };
     if (me.banned && !isAdmin) { signOut(auth); renderLogin('Hesabın bloklanıb. Adminlə əlaqə saxla.'); return; }
-    if (first) { first = false; startPresence(); route(); setTimeout(maybeTour, 900); } else {
+    if (first) { first = false; startPresence(); saveDev(uid); route(); setTimeout(maybeTour, 900); } else {
       if (lastXpSeen !== (me.xp || 0)) update(ref(db, 'online/' + uid), { xp: me.xp || 0 }).catch(() => {});
       refreshLive();
     }
@@ -182,7 +195,7 @@ async function startSession(user) {
   watch(ref(db, 'giftcat'), (s) => { giftcat = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'friends/' + uid), (s) => { frReq = 0; s.forEach((c) => { if (c.val() === 'got') frReq++; }); refreshLive(); }, sessionSubs);
   watch(ref(db, 'inbox/' + uid), (s) => {
-    unreadTotal = 0; s.forEach((c) => { unreadTotal += c.val().unread || 0; });
+    unreadTotal = 0; s.forEach((c) => { if (c.key === uid) { remove(ref(db, `inbox/${uid}/${uid}`)).catch(() => {}); return; } unreadTotal += c.val().unread || 0; });
     const b = document.getElementById('ub'); if (b) b.textContent = unreadTotal || '';
     refreshLive('inbox', s);
   }, sessionSubs);
@@ -213,9 +226,9 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup };
+  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup };
   const fn = pages[name] || home;
-  if (name === 'admin' && !isAdmin) return home();
+  if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
   fn(arg);
   window.scrollTo(0, 0);
 }
@@ -303,19 +316,35 @@ function online() {
 }
 
 /* ---------- Mesajlarım ---------- */
+let msgEdit = false, msgsCtl = null;
+async function delConvo(uid, nick) {
+  if (!confirm(`${nick} ilə söhbət siyahından silinsin?\n(Yazdığın mesajlar qarşı tərəfdən də silinəcək)`)) return;
+  try {
+    const cid = [me.uid, uid].sort().join('_');
+    const s = await get(ref(db, `dm/${cid}/msgs`));
+    const upd = {}; s.forEach((c) => { if (c.val().from === me.uid) upd[`dm/${cid}/msgs/${c.key}`] = null; });
+    if (Object.keys(upd).length) await update(ref(db), upd).catch(() => {});
+    await remove(ref(db, `inbox/${me.uid}/${uid}`));
+    toast('Söhbət silindi');
+  } catch (e) { toast(errText(e)); }
+}
 function msgs() {
   setWhere('Mesajlar');
-  $app.innerHTML = top('msgs') + strip('Mesajlarım', `<span id="un">${unreadTotal}</span> oxunmamış`) + `<div class="page"><div class="card" style="overflow:hidden" id="clist"><div class="empty">Yüklənir…</div></div></div>`;
+  $app.innerHTML = top('msgs') + strip('Mesajlarım', `<span id="un">${unreadTotal}</span> oxunmamış <button class="chip" data-act="msged" id="msged" style="margin-left:8px;display:none">🗑 Sil</button>`) + `<div class="page"><div class="card" style="overflow:hidden" id="clist"><div class="empty">Yüklənir…</div></div></div>`;
   const draw = (s) => {
-    const arr = []; s.forEach((c) => { arr.push({ uid: c.key, ...c.val() }); });
+    const arr = []; s.forEach((c) => { if (c.key !== me.uid) arr.push({ uid: c.key, ...c.val() }); });
     arr.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    document.getElementById('un').textContent = unreadTotal;
-    document.getElementById('clist').innerHTML = arr.length ? arr.map((c) => `
+    const un = document.getElementById('un'); if (!un) return; un.textContent = unreadTotal;
+    document.getElementById('msged').style.display = arr.length ? '' : 'none';
+    document.getElementById('msged').textContent = msgEdit ? 'Hazır' : '🗑 Sil';
+    document.getElementById('clist').innerHTML = arr.length ? arr.map((c) => `<div class="convo-w">
       <a class="convo" href="#chat/${c.uid}">${avatar({ nick: c.nick })}
-        <div class="grow"><div class="row" style="justify-content:space-between"><b>${esc(c.nick)}</b><span class="small" style="color:var(--dim)">${tm(c.ts)}</span></div>
+        <div class="grow" style="min-width:0"><div class="row" style="justify-content:space-between"><b>${esc(c.nick)}</b><span class="small" style="color:var(--dim)">${tm(c.ts)}</span></div>
         <div class="row" style="justify-content:space-between;margin-top:2px"><span class="small" style="color:${c.unread ? 'var(--text)' : 'var(--muted)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.last)}</span>${c.unread ? `<span class="unread">${c.unread}</span>` : ''}</div></div>
-      </a>`).join('') : '<div class="empty">Hələ mesaj yoxdur. Online siyahıdan kiməsə “Yaz” bas.</div>';
+      </a>${msgEdit ? `<button class="convo-del" data-act="cdel" data-uid="${c.uid}" data-nick="${esc(c.nick)}" aria-label="${esc(c.nick)} söhbətini sil">🗑</button>` : ''}</div>`).join('') : '<div class="empty">Hələ mesaj yoxdur. Online siyahıdan kiməsə “Yaz” bas.</div>';
   };
+  msgsCtl = { toggle: () => { msgEdit = !msgEdit; get(ref(db, 'inbox/' + me.uid)).then(draw); } };
+  pageSubs.push(() => { msgsCtl = null; msgEdit = false; });
   get(ref(db, 'inbox/' + me.uid)).then(draw); live.inbox = draw;
 }
 
@@ -1392,7 +1421,7 @@ async function chat(other) {
         + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx">${esc(m.text)}</span>`)
         + `<div class="t">${tm(m.ts)}${mine && m === lastMine ? (seenOther >= (m.ts || 0) ? ' <b style="color:#3b6ea5">✓✓</b>' : ' ✓') : ''}</div></div>`
         + (Object.keys(rc).length ? `<div class="rx">${Object.entries(rc).map(([e, n]) => `${e}${n > 1 ? n : ''}`).join(' ')}</div>` : '')
-        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:12px;font-weight:700">↩ Cavab</button></div>` : '')
+        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:12px;font-weight:700">↩ Cavab</button>${mine ? `<button data-act="mdel" data-id="${m.id}" style="font-size:12px;font-weight:700;color:var(--red)">🗑 Sil</button>` : ''}</div>` : '')
         + '</div>'; }).join('') : '<div class="empty">İlk mesajı sən yaz</div>';
     if (atBottom || !draw.done) tb.scrollTop = tb.scrollHeight;
     draw.done = true;
@@ -1415,6 +1444,7 @@ async function chat(other) {
     tap: (id) => { sel = sel === id ? null : id; draw(); },
     react: (id, e) => { const m = list.find((x) => x.id === id); const cur = m?.r?.[me.uid]; sel = null; set(ref(db, `dm/${cid}/msgs/${id}/r/${me.uid}`), cur === e ? null : e).catch((x) => toast(errText(x))); },
     reply: (id) => { const m = list.find((x) => x.id === id); if (!m) return; replyTo = { id, from: m.from, text: (m.voice ? '🎤 Səsli mesaj' : m.text).slice(0, 80) }; sel = null; draw(); drawQuote(); document.getElementById('dmi')?.focus(); },
+    del: (id) => { sel = null; if (!confirm('Bu mesaj hər iki tərəfdən silinsin?')) return draw(); remove(ref(db, `dm/${cid}/msgs/${id}`)).then(() => toast('Mesaj silindi')).catch((x) => toast(errText(x))); },
     replyClear: () => { replyTo = null; drawQuote(); },
     takeReply: () => { const r = replyTo; replyTo = null; drawQuote(); return r; },
     rec: async () => {
@@ -1836,9 +1866,11 @@ async function adminPay(uid, id, ok) {
     if (ok) {
       const cur = (await get(ref(db, `users/${uid}/azn`))).val() || 0;
       await update(ref(db), { [`users/${uid}/azn`]: cur + p.amt, [`payreq/${uid}/${id}/status`]: 'ok', [`payreq/${uid}/${id}/img`]: null, [`payreq/${uid}/${id}/done`]: serverTimestamp() });
-      const cid = [me.uid, uid].sort().join('_');
-      push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `✅ Ödənişin təsdiqləndi: +${azn(p.amt)} AZN`, ts: serverTimestamp() }).catch(() => {});
-      dmInbox(uid, p.nick, `✅ +${azn(p.amt)} AZN təsdiqləndi`);
+      if (uid !== me.uid) {
+        const cid = [me.uid, uid].sort().join('_');
+        push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `✅ Ödənişin təsdiqləndi: +${azn(p.amt)} AZN`, ts: serverTimestamp() }).catch(() => {});
+        dmInbox(uid, p.nick, `✅ +${azn(p.amt)} AZN təsdiqləndi`);
+      }
       toast(`+${azn(p.amt)} AZN verildi`);
     } else {
       if (!confirm('Rədd edilsin?')) return;
@@ -2220,19 +2252,13 @@ async function doYtSearch(f) {
 
 /* ---------- Admin ---------- */
 const SET_LABELS = { regOpen: 'Qeydiyyat açıqdır', bonusOn: 'Saatlıq bonus', filterOn: 'Söyüş filtri', meyOn: 'Musiqi otağı aktiv' };
-let adminUser = null;
-function admin() {
+function admin(arg) {
+  if (arg === 'users') return adminUsersPage();
   setWhere('Dəhliz');
   $app.innerHTML = top('admin') + strip('Admin panel', esc(me.nick)) + `
   <div class="page">
     <div class="grid2" id="ast"></div>
-    <div class="card"><div class="ttl">İstifadəçi</div>
-      <form class="row pad" data-form="afind"><label class="grow"><span class="hide">Nick</span><input class="inp" name="n" placeholder="Dəqiq nick…" autocomplete="off"></label><button class="btn gold">Tap</button></form>
-      <div id="au"></div></div>
-    <div class="card" style="overflow:hidden"><div class="ttl">Bütün istifadəçilər <span id="aulc"></span></div>
-      <div class="row pad" style="padding-bottom:6px"><label class="grow"><span class="hide">Süz</span><input class="inp" id="auf" placeholder="Nick və ya ID ilə süz…" autocomplete="off"></label><button class="btn ghost" data-act="aureload" aria-label="Yenilə">⟳</button></div>
-      <div class="tabs pad" style="padding-top:0;padding-bottom:8px" id="aut"></div>
-      <div id="aul"><div class="empty">Yüklənir…</div></div></div>
+    <a class="card pad row" href="#admin/users" style="color:var(--text);gap:12px"><span style="font-size:26px">👥</span><div class="grow"><b style="font-size:16px">İstifadəçilər</b><div class="small muted" id="aulc">Yüklənir…</div></div><span style="color:var(--gold-t);font-size:22px">›</span></a>
     <div class="card" style="overflow:hidden"><div class="ttl">💳 Ödəniş istəkləri <span id="apc"></span></div><div id="apl"><div class="empty">Yüklənir…</div></div></div>
     <form class="card pad" data-form="m10set" style="display:flex;flex-direction:column;gap:8px"><b>m10 hesabın</b>
       <div class="small muted">İstifadəçilər “AZN artır” səhifəsində bu nömrəni görüb pul köçürəcək.</div>
@@ -2268,37 +2294,13 @@ function admin() {
   live.any = () => { drawSet(); drawGifts(); }; drawSet(); drawGifts();
   const stats = { online: 0, users: '…', today: '…', rooms: 0, reports: 0, yt: 0 };
   const drawStats = () => { const el = document.getElementById('ast'); if (el) el.innerHTML = [['Online indi', stats.online], ['Qeydiyyatlı', stats.users], ['Bu gün qeydiyyat', stats.today], ['Musiqi otağı', stats.rooms], ['Yeni şikayət', stats.reports], ['Ödəniş gözləyir', stats.pay || 0], ['Bu gün YouTube', stats.yt + ' / 100']].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join(''); };
-  // bütün istifadəçilər siyahısı
-  let allUsers = [], onlineSet = {}, auTab = 'all', auShow = 30;
-  const drawUsers = () => {
-    const box = document.getElementById('aul'); if (!box) return;
-    const f = (document.getElementById('auf')?.value || '').trim().toLowerCase();
-    const tabs = [['all', 'Hamısı', allUsers.length], ['on', 'Online', allUsers.filter((u) => onlineSet[u.uid]).length], ['ban', 'Ban / susdurulan', allUsers.filter((u) => u.banned || u.muted).length]];
-    document.getElementById('aut').innerHTML = tabs.map(([k, l, n]) => `<button data-act="autab" data-v="${k}" class="${auTab === k ? 'on' : ''}" style="height:40px;font-size:12px">${l} (${n})</button>`).join('');
-    let list = allUsers.filter((u) => auTab === 'all' || (auTab === 'on' ? onlineSet[u.uid] : (u.banned || u.muted)));
-    if (f) list = list.filter((u) => (u.nick || '').toLowerCase().includes(f) || String(u.id || '').includes(f));
-    document.getElementById('aulc').textContent = allUsers.length + ' nəfər';
-    box.innerHTML = list.length ? list.slice(0, auShow).map((u) => `
-      <button class="person" data-act="auser" data-uid="${u.uid}" style="width:100%;background:none;border:0;border-bottom:1px solid #1f2533;cursor:pointer;text-align:left;color:var(--text);font-family:inherit">
-        ${avatar(u, '', !!onlineSet[u.uid])}
-        <div class="grow"><span class="nick" style="color:${nickColor(u)}">${esc(u.nick)}</span> <span class="small muted">#${u.id || ''}</span>${u.banned ? ' <span class="tag adm">ban</span>' : ''}${u.muted ? ' <span class="tag gold">susdurulub</span>' : ''}
-          <div class="small muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} · qeydiyyat ${tm(u.created)} · Bal ${fmtBal(u.bal)} · AZN ${azn(u.azn)}</div></div>
-        <span class="small muted">›</span></button>`).join('') + (list.length > auShow ? `<div class="pad"><button class="btn ghost" style="width:100%" data-act="aumore">Daha çox (${list.length - auShow})</button></div>` : '')
-      : '<div class="empty">Heç kim tapılmadı</div>';
-  };
-  const loadUsers = async () => {
-    const s = await get(ref(db, 'users'));
-    allUsers = []; s.forEach((c) => { allUsers.push({ uid: c.key, ...c.val() }); });
-    allUsers.sort((a, b) => (b.created || 0) - (a.created || 0));
-    const start = new Date(); start.setHours(0, 0, 0, 0);
-    stats.users = allUsers.length; stats.today = allUsers.filter((u) => (u.created || 0) >= start.getTime()).length;
-    drawStats(); drawUsers();
-  };
-  adminUsersCtl = { reload: loadUsers, tab: (v) => { auTab = v; auShow = 30; drawUsers(); }, more: () => { auShow += 30; drawUsers(); } };
-  pageSubs.push(() => { adminUsersCtl = null; });
-  document.getElementById('auf').addEventListener('input', drawUsers);
-  loadUsers();
-  watch(ref(db, 'online'), (s) => { stats.online = s.size; onlineSet = {}; s.forEach((c) => { onlineSet[c.key] = true; }); drawStats(); drawUsers(); });
+  get(ref(db, 'users')).then((us) => {
+    const start = new Date(); start.setHours(0, 0, 0, 0); let today = 0;
+    us.forEach((c) => { if ((c.val().created || 0) >= start.getTime()) today++; });
+    stats.users = us.size; stats.today = today; drawStats();
+    const el = document.getElementById('aulc'); if (el) el.textContent = `${us.size} nəfər · bu gün +${today} · siyahı, axtarış, ətraflı məlumat`;
+  }).catch(() => {});
+  watch(ref(db, 'online'), (s) => { stats.online = s.size; drawStats(); });
   watch(ref(db, 'stats/yt/' + dayKey()), (s) => { stats.yt = s.val() || 0; drawStats(); });
   watch(ref(db, 'payreq'), (s) => {
     const arr = []; s.forEach((u) => { u.forEach((c) => { const v = c.val(); if (v.status === 'pending') arr.push({ id: c.key, ...v }); }); });
@@ -2323,33 +2325,111 @@ function admin() {
     const arr = []; s.forEach((c) => { arr.push({ id: c.key, ...c.val() }); });
     document.getElementById('arm').innerHTML = arr.length ? arr.map((r) => `<div class="person"><div class="grow small"><b>${esc(r.name)}</b><div class="muted">${esc(r.ownerNick)} · ${Object.keys(r.members || {}).length} nəfər</div></div><a class="btn ghost sm" href="#room/${r.id}">Gir</a><button class="btn red sm" data-act="delroom" data-rid="${r.id}">Bağla</button></div>`).join('') : '<div class="empty">Otaq yoxdur</div>';
   });
-  if (adminUser) drawAdminUser(adminUser.uid);
 }
 async function adminFind(nick) {
   const s = await get(ref(db, 'nicks/' + nick.trim().toLowerCase()));
-  if (!s.exists()) { document.getElementById('au').innerHTML = '<div class="empty">Tapılmadı</div>'; return; }
-  drawAdminUser(s.val());
+  if (!s.exists()) return toast('Bu nick tapılmadı');
+  location.hash = '#auser/' + s.val();
 }
-let adminUsersCtl = null, adminUserOff = null;
-function drawAdminUser(uid) {
-  if (adminUserOff) { try { adminUserOff(); } catch (e) {} }
-  document.getElementById('au')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  adminUserOff = watch(ref(db, 'users/' + uid), (s) => {
-    const u = s.val(); const el = document.getElementById('au'); if (!el || !u) return;
+let adminUsersCtl = null, auTab = 'all', auShow = 40, auSort = 'new';
+function adminUsersPage() {
+  setWhere('Dəhliz');
+  $app.innerHTML = top('admin') + strip('👥 İstifadəçilər', '<a href="#admin" class="chip">‹ Admin panel</a>') + `
+  <div class="page">
+    <div class="row" style="gap:8px"><label class="grow"><span class="hide">Axtar</span><input class="inp" id="auf" placeholder="Nick və ya ID ilə axtar…" autocomplete="off"></label><button class="btn ghost" data-act="aureload" aria-label="Yenilə" style="width:48px;padding:0">⟳</button></div>
+    <div class="tabs" id="aut"></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap" id="aus"></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">Siyahı <span id="aulc"></span></div><div id="aul"><div class="empty">Yüklənir…</div></div></div>
+  </div>`;
+  let allUsers = [], onlineSet = {};
+  const SORTS = [['new', 'Ən yeni'], ['seen', 'Son giriş'], ['bal', 'Bal'], ['azn', 'AZN'], ['az', 'A–Z']];
+  const draw = () => {
+    const box = document.getElementById('aul'); if (!box) return;
+    const f = (document.getElementById('auf')?.value || '').trim().toLowerCase();
+    const tabs = [['all', 'Hamısı', allUsers.length], ['on', 'Online', allUsers.filter((u) => onlineSet[u.uid]).length], ['ban', 'Ban/susdurulan', allUsers.filter((u) => u.banned || u.muted).length]];
+    document.getElementById('aut').innerHTML = tabs.map(([k, l, n]) => `<button data-act="autab" data-v="${k}" class="${auTab === k ? 'on' : ''}" style="height:40px;font-size:12px">${l} (${n})</button>`).join('');
+    document.getElementById('aus').innerHTML = '<span class="small muted" style="align-self:center">Sırala:</span>' + SORTS.map(([k, l]) => `<button class="chip ${auSort === k ? 'on' : ''}" data-act="ausort" data-v="${k}">${l}</button>`).join('');
+    let list = allUsers.filter((u) => auTab === 'all' || (auTab === 'on' ? onlineSet[u.uid] : (u.banned || u.muted)));
+    if (f) list = list.filter((u) => (u.nick || '').toLowerCase().includes(f) || String(u.id || '').includes(f));
+    const by = { new: (a, b) => (b.created || 0) - (a.created || 0), seen: (a, b) => (b.dev?.ts || 0) - (a.dev?.ts || 0), bal: (a, b) => (b.bal || 0) - (a.bal || 0), azn: (a, b) => (b.azn || 0) - (a.azn || 0), az: (a, b) => (a.nick || '').localeCompare(b.nick || '') };
+    list.sort(by[auSort] || by.new);
+    document.getElementById('aulc').textContent = list.length + ' nəfər';
+    box.innerHTML = list.length ? list.slice(0, auShow).map((u) => `
+      <a class="person" href="#auser/${u.uid}" style="color:var(--text);border-bottom:1px solid #1f2533">
+        ${avatar(u, '', !!onlineSet[u.uid])}
+        <div class="grow" style="min-width:0"><span class="nick" style="color:${nickColor(u)}">${esc(u.nick)}</span> <span class="small muted">#${u.id || ''}</span>${u.banned ? ' <span class="tag adm">ban</span>' : ''}${u.muted ? ' <span class="tag gold">susdurulub</span>' : ''}
+          <div class="small muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} · ${u.dev ? (u.dev.t === 'Telefon' ? '📱' : u.dev.t === 'Planşet' ? '📲' : '💻') + ' ' + esc(u.dev.os || '') : 'cihaz —'} · ${onlineSet[u.uid] ? '<b style="color:#4caf7a">online</b>' : 'son: ' + (u.dev?.ts ? tm(u.dev.ts) : '—')}</div></div>
+        <span class="small muted">›</span></a>`).join('') + (list.length > auShow ? `<div class="pad"><button class="btn ghost" style="width:100%" data-act="aumore">Daha çox (${list.length - auShow})</button></div>` : '')
+      : '<div class="empty">Heç kim tapılmadı</div>';
+  };
+  const load = async () => {
+    const s = await get(ref(db, 'users'));
+    allUsers = []; s.forEach((c) => { allUsers.push({ uid: c.key, ...c.val() }); });
+    draw();
+  };
+  adminUsersCtl = { reload: load, tab: (v) => { auTab = v; auShow = 40; draw(); }, sort: (v) => { auSort = v; draw(); }, more: () => { auShow += 40; draw(); } };
+  pageSubs.push(() => { adminUsersCtl = null; });
+  document.getElementById('auf').addEventListener('input', () => { auShow = 40; draw(); });
+  load();
+  watch(ref(db, 'online'), (s) => { onlineSet = {}; s.forEach((c) => { onlineSet[c.key] = c.val(); }); draw(); });
+}
+let adminUser = null;
+const fullDate = (ts) => ts ? new Date(ts).toLocaleString('az-AZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+function adminUserPage(uid) {
+  if (!uid) return adminUsersPage();
+  setWhere('Dəhliz');
+  adminUser = null;
+  $app.innerHTML = top('admin') + strip('İstifadəçi məlumatı', '<a href="#admin/users" class="chip">‹ Siyahı</a>') + `<div class="page" id="aup"><div class="empty">Yüklənir…</div></div>`;
+  let u = null, on = null, pays = [], fr = 0, gifts = 0;
+  const row = (k, v) => `<div><span class="muted">${k}</span><b style="text-align:right;max-width:62%;overflow-wrap:anywhere">${v}</b></div>`;
+  const draw = () => {
+    const el = document.getElementById('aup'); if (!el) return;
+    if (!u) { el.innerHTML = '<div class="empty">İstifadəçi tapılmadı</div>'; return; }
     adminUser = { uid, ...u };
-    el.innerHTML = `<div class="person" style="border-top:1px solid var(--line)">${avatar(u)}<div class="grow">${nickHtml(u, uid)} <span class="small muted">#${u.id}</span>
-      <div class="small muted">Bal ${fmtBal(u.bal)} · AZN ${azn(u.azn)} · ${RANKS[u.rank] || 'İstifadəçi'}${u.muted ? ' · <b style="color:#f0c46a">susdurulub</b>' : ''}${u.banned ? ' · <b style="color:var(--red)">ban</b>' : ''}</div>
-      <div class="small muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} yaş · qeydiyyat ${u.created ? new Date(u.created).toLocaleString('az-AZ') : '—'}${u.status ? ' · ' + esc(u.status) : ''}</div></div></div>
-      <div class="row pad" style="flex-wrap:wrap;padding-top:0">
-        <a class="btn ghost sm" href="#profile/${uid}">Profil</a>
-        <a class="btn ghost sm" href="#chat/${uid}">Mesaj yaz</a>
-        <button class="btn gl sm" data-act="agive" data-k="bal">Bal ver</button>
-        <button class="btn gl sm" data-act="agive" data-k="azn">AZN ver</button>
-        <button class="btn ghost sm" data-act="arank">Rütbə</button>
-        <button class="btn ghost sm" data-act="atog" data-k="muted" style="color:#f0c46a">${u.muted ? 'Səsini aç' : 'Susdur'}</button>
-        <button class="btn red sm" data-act="atog" data-k="banned">${u.banned ? 'Bandan çıxar' : 'Ban'}</button>
-      </div>`;
-  });
+    const dv = u.dev;
+    el.innerHTML = `
+    <div class="card pad row" style="gap:12px">${avatar(u, '', !!on)}<div class="grow">${nickHtml(u, uid)} <span class="small muted">#${u.id || ''}</span>
+      <div class="small" style="margin-top:3px">${on ? `<b style="color:#4caf7a">● Online</b> · ${esc(on.where || '')}` : `<span class="muted">Offline · son giriş ${fullDate(dv?.ts)}</span>`}</div>
+      ${u.banned ? '<span class="tag adm">ban</span> ' : ''}${u.muted ? '<span class="tag gold">susdurulub</span>' : ''}</div></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">🔐 Giriş</div><div class="list">
+      ${row('Giriş üsulu', 'Nick + şifrə')}
+      ${row('Giriş nicki', esc(u.nick))}
+      ${row('Şifrə', '<span class="muted">gizlidir 🔒</span>')}
+      ${row('Daxili ID', `<span class="small">${esc(uid)}</span>`)}
+    </div><div class="pad small muted" style="padding-top:6px">Şifrələr Firebase-də şifrələnmiş saxlanır — heç kim, admin də görə bilməz.</div></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">📱 Cihaz (son giriş)</div><div class="list">
+      ${dv ? row('Növ', `${dv.t === 'Telefon' ? '📱' : dv.t === 'Planşet' ? '📲' : '💻'} ${esc(dv.t)}`) + (dv.md ? row('Model', esc(dv.md)) : '') + row('Sistem', esc(dv.os || '—')) + row('Brauzer', esc(dv.br || '—')) + row('Vaxt', fullDate(dv.ts)) : '<div><span class="muted">Bu yeniləmədən sonra hələ girməyib</span></div>'}
+    </div></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">👤 Şəxsi</div><div class="list">
+      ${row('Cins', u.sex === 'Q' ? 'Qadın' : 'Kişi')}
+      ${row('Yaş', esc(u.age))}
+      ${u.city ? row('Şəhər', esc(u.city)) : ''}
+      ${u.status ? row('Status', esc(u.status)) : ''}
+      ${u.bio ? row('Haqqında', esc(u.bio)) : ''}
+      ${row('Qeydiyyat', fullDate(u.created))}
+      ${row('Rütbə', RANKS[u.rank] || 'İstifadəçi')}
+      ${row('VIP', isVip(u) ? '⭐ var' : 'yox')}
+      ${row('Dostlar', fr)}
+    </div></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">💰 Balans</div><div class="list">
+      ${row('Bal', fmtBal(u.bal))}
+      ${row('AZN', azn(u.azn) + ' ₼')}
+      ${u.bank ? row('Bankda', fmtBal(u.bank.amt)) : ''}
+    </div></div>
+    <div class="card" style="overflow:hidden"><div class="ttl">💳 Ödənişləri <span>${pays.length}</span></div>
+      ${pays.length ? pays.map((p) => `<div class="person"><div class="grow"><b>${azn(p.amt)} AZN</b><div class="small muted">${fullDate(p.ts)}${p.ref ? ' · ' + esc(p.ref) : ''}</div></div><b class="small" style="color:${p.status === 'ok' ? '#4caf7a' : p.status === 'no' ? 'var(--red)' : '#f0c46a'}">${p.status === 'ok' ? 'Təsdiqləndi' : p.status === 'no' ? 'Rədd' : 'Gözləyir'}</b></div>`).join('') : '<div class="empty">Ödəniş yoxdur</div>'}</div>
+    <div class="card pad" style="display:flex;flex-direction:column;gap:8px"><b>⚙️ İdarə</b>
+      <div class="grid2"><a class="btn ghost sm" href="#profile/${uid}">Profil</a>${uid !== me.uid ? `<a class="btn ghost sm" href="#chat/${uid}">Mesaj yaz</a>` : '<span></span>'}
+        <button class="btn gl sm" data-act="agive" data-k="bal">Bal ver / al</button><button class="btn gl sm" data-act="agive" data-k="azn">AZN ver / al</button>
+        <button class="btn ghost sm" data-act="arank">Rütbə</button><button class="btn ghost sm" data-act="atog" data-k="muted" style="color:#f0c46a">${u.muted ? 'Səsini aç' : 'Susdur'}</button></div>
+      ${uid !== me.uid ? `<button class="btn red" data-act="atog" data-k="banned">${u.banned ? 'Bandan çıxar' : 'Ban et'}</button>` : ''}
+    </div>`;
+  };
+  watch(ref(db, 'users/' + uid), (s) => { u = s.val(); draw(); });
+  watch(ref(db, 'online/' + uid), (s) => { on = s.val(); draw(); });
+  get(ref(db, 'payreq/' + uid)).then((s) => { pays = []; s.forEach((c) => { pays.push({ id: c.key, ...c.val() }); }); pays.sort((a, b) => (b.ts || 0) - (a.ts || 0)); draw(); }).catch(() => {});
+  get(ref(db, 'friends/' + uid)).then((s) => { fr = 0; s.forEach((c) => { if (c.val() === true || c.val() === 'ok') fr++; }); draw(); }).catch(() => {});
+  pageSubs.push(() => { adminUser = null; });
 }
 
 /* ---------- clicks & forms ---------- */
@@ -2369,6 +2449,9 @@ document.addEventListener('click', async (e) => {
   else if (a === 'msgtap') { if (!e.target.closest('audio')) chatCtl?.tap(d.id); }
   else if (a === 'mreact') chatCtl?.react(d.id, d.e);
   else if (a === 'mreply') chatCtl?.reply(d.id);
+  else if (a === 'mdel') chatCtl?.del(d.id);
+  else if (a === 'msged') msgsCtl?.toggle();
+  else if (a === 'cdel') delConvo(d.uid, d.nick);
   else if (a === 'replyx') chatCtl?.replyClear();
   else if (a === 'rec') chatCtl?.rec();
   else if (a === 'rvote') roomCtl?.extras?.vote(d.v);
@@ -2451,7 +2534,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'clearann') set(ref(db, 'settings/announce'), null);
   else if (a === 'delrep') remove(ref(db, 'reports/' + d.id));
   else if (a === 'afindnick') adminFind(d.n);
-  else if (a === 'auser') drawAdminUser(d.uid);
+  else if (a === 'auser') location.hash = '#auser/' + d.uid;
+  else if (a === 'ausort') adminUsersCtl?.sort(d.v);
   else if (a === 'aureload') adminUsersCtl?.reload();
   else if (a === 'autab') adminUsersCtl?.tab(d.v);
   else if (a === 'aumore') adminUsersCtl?.more();
