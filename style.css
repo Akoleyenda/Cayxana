@@ -405,3 +405,6 @@ body[data-season=yeniil] .logo::after{content:' 🎄';font-size:.8em}
 body[data-season=novruz] .logo::after{content:' 🌱';font-size:.8em}
 body[data-season=sevgi] .logo::after{content:' 💘';font-size:.8em}
 @media (prefers-reduced-motion:reduce){.taro:not(.open),.dice.roll,.dshuf i,.tdots i{animation:none}}
+/* botlar */
+.tag.botag{background:#0f2a3a;color:#9fd8ff;border:1px solid #1f5a7a}
+.botquick{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--line);background:#10131a}

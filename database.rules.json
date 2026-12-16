@@ -133,6 +133,10 @@
         "zod": {
           ".write": "auth.uid === $uid",
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11"
+        },
+        "welcomed": {
+          ".write": "auth.uid === $uid && !data.exists()",
+          ".validate": "newData.val() === true"
         }
       }
     },
@@ -147,7 +151,7 @@
         ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
         "msgs": {
           "$m": {
-            ".write": "(auth != null && !data.exists() && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && !root.child('ignore').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists()) || (auth != null && data.exists() && !newData.exists() && data.child('from').val() === auth.uid) || (auth != null && data.exists() && !newData.exists() && data.child('once').val() === true && data.child('from').val() !== auth.uid && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)))",
+            ".write": "(auth != null && !data.exists() && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && !root.child('ignore').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists()) || (auth != null && data.exists() && !newData.exists() && data.child('from').val() === auth.uid) || (auth != null && data.exists() && !newData.exists() && data.child('once').val() === true && data.child('from').val() !== auth.uid && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) || (auth != null && !data.exists() && newData.child('from').val() === 'cxbot' && ($cid === auth.uid + '_cxbot' || $cid === 'cxbot_' + auth.uid) && root.child('users').child(auth.uid).child('welcomed').val() !== true)",
             ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && (!newData.child('voice').exists() || (newData.child('voice').isString() && newData.child('voice').val().length < 500000 && newData.child('voice').val().beginsWith('data:audio/'))) && (!newData.child('fx').exists() || newData.child('fx').val() === 'h' || newData.child('fx').val() === 'c' || newData.child('fx').val() === 's') && (!newData.child('once').exists() || newData.child('once').val() === true)",
             "r": {
               "$u": {

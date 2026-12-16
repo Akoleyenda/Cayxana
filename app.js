@@ -200,7 +200,7 @@ async function startSession(user) {
     if (!s.exists()) { if (!registering) { signOut(auth); renderLogin('Profil tapılmadı, yenidən qeydiyyatdan keç.'); } return; }
     me = { ...s.val(), uid };
     if (me.banned && !isAdmin) { signOut(auth); renderLogin('Hesabın bloklanıb. Adminlə əlaqə saxla.'); return; }
-    if (first) { first = false; startPresence(); saveDev(uid); route(); setTimeout(maybeTour, 900); } else {
+    if (first) { first = false; startPresence(); saveDev(uid); route(); setTimeout(maybeTour, 900); setTimeout(welcomeBot, 2500); } else {
       if (lastXpSeen !== (me.xp || 0)) update(ref(db, 'online/' + uid), { xp: me.xp || 0 }).catch(() => {});
       refreshLive();
     }
@@ -359,7 +359,7 @@ function msgs() {
     document.getElementById('msged').style.display = arr.length ? '' : 'none';
     document.getElementById('msged').textContent = msgEdit ? 'Hazır' : '🗑 Sil';
     document.getElementById('clist').innerHTML = arr.length ? arr.map((c) => `<div class="convo-w">
-      <a class="convo" href="#chat/${c.uid}">${avatar({ nick: c.nick })}
+      <a class="convo" href="#chat/${c.uid}">${c.uid === CXBOT ? avatar(BOT_U) : avatar({ nick: c.nick })}
         <div class="grow" style="min-width:0"><div class="row" style="justify-content:space-between"><b>${esc(c.nick)}</b><span class="small" style="color:var(--dim)">${tm(c.ts)}</span></div>
         <div class="row" style="justify-content:space-between;margin-top:2px"><span class="small" style="color:${c.unread ? 'var(--text)' : 'var(--muted)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.last)}</span>${c.unread ? `<span class="unread">${c.unread}</span>` : ''}</div></div>
       </a>${msgEdit ? `<button class="convo-del" data-act="cdel" data-uid="${c.uid}" data-nick="${esc(c.nick)}" aria-label="${esc(c.nick)} söhbətini sil">🗑</button>` : ''}</div>`).join('') : '<div class="empty">Hələ mesaj yoxdur. Online siyahıdan kiməsə “Yaz” bas.</div>';
@@ -839,9 +839,11 @@ async function table(tid) {
         : (st?.hands ? `${toArr(st.hands[i]).length} daş` : (T.size === 4 ? (i % 2 ? 'B komandası' : 'A komandası') : ''));
       return `<div class="row" style="gap:10px;padding:8px 14px;${turn ? 'background:#2a2414' : ''}">
         <span style="width:22px;text-align:center">${turn ? '👉' : i + 1}</span>
-        ${s ? `<a href="#profile/${s.uid}" class="grow" style="color:var(--text);font-weight:700">${esc(s.nick)}${s.uid === me.uid ? ' <span class="small muted">(sən)</span>' : ''}</a>` : '<span class="grow muted">Boş yer</span>'}
+        ${s?.bot ? '<span class="grow" style="font-weight:700;color:#9fd8ff">🤖 Bot <span class="tag botag">bot</span></span>' : s ? `<a href="#profile/${s.uid}" class="grow" style="color:var(--text);font-weight:700">${esc(s.nick)}${s.uid === me.uid ? ' <span class="small muted">(sən)</span>' : ''}</a>` : '<span class="grow muted">Boş yer</span>'}
         <span class="small muted">${extra}</span>
-        ${!s && my < 0 && !running ? `<button class="btn gold sm" data-act="tsit" data-i="${i}">Otur</button>` : ''}</div>`;
+        ${!s && my < 0 && !running ? `<button class="btn gold sm" data-act="tsit" data-i="${i}">Otur</button>` : ''}
+        ${!s && my >= 0 && !running ? `<button class="btn gl sm" data-act="tbot" data-i="${i}">🤖 Bot əlavə et</button>` : ''}
+        ${s?.bot && my >= 0 && !running ? `<button class="chip" data-act="tbotx" data-i="${i}" aria-label="Botu çıxar">✕</button>` : ''}</div>`;
     };
     let score = '';
     if (T.type === 'domino' && st) {
@@ -850,7 +852,8 @@ async function table(tid) {
     }
     const full = seats.every(Boolean);
     const startBtn = my >= 0 && !running && full ? `<div class="pad" style="padding-top:0"><button class="btn gold" style="width:100%" data-act="tstart">${st ? '🔁 Yenidən oyna' : '▶ Oyunu başlat'}</button></div>` : (!running && !full ? '<div class="small muted pad" style="padding-top:0">Masa dolanda oyun başlayacaq</div>' : '');
-    el.innerHTML = seats.map(seatHtml).join('') + score + startBtn;
+    const botNote = seats.some((x) => x?.bot) ? '<div class="small muted" style="padding:0 14px 10px">🤖 Botla oyunda bal mükafatı verilmir.</div>' : '';
+    el.innerHTML = seats.map(seatHtml).join('') + score + botNote + startBtn;
   }
 
   function drawDomino() {
@@ -877,7 +880,7 @@ async function table(tid) {
       hEl.innerHTML = st.phase === 'over'
         ? `<div style="text-align:center;font-size:18px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(wn)}</div><div class="small muted" style="text-align:center">Hesab ${st.score[0]} : ${st.score[1]}</div>`
         : `<div style="text-align:center"><b>${r.blocked ? '🐟 Balıq! Oyun bağlandı. ' : ''}${esc(wn)}</b> ${r.pts ? `+${r.pts} xal` : ''}</div>${my >= 0 ? '<button class="btn gold" style="width:100%;margin-top:10px" data-act="dnext">Növbəti raund ›</button>' : ''}`;
-      if (st.phase === 'over' && mineWon && rewarded !== st.id) { rewarded = st.id; claimWin(30, {}, 'domino'); }
+      if (st.phase === 'over' && mineWon && rewarded !== st.id) { rewarded = st.id; tWin(30, 'domino'); }
       return;
     }
     if (my < 0) { hEl.innerHTML = `<div class="small muted">Tamaşaçısan · Növbə: <b>${esc(nickAt(st.turn))}</b></div>`; return; }
@@ -890,8 +893,8 @@ async function table(tid) {
       ${selEnds.length > 1 ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><span class="small muted">Hara qoyulsun?</span>${selEnds.map((e) => `<button class="btn gold sm" data-act="dend" data-e="${e.e}">${EN[e.e]}</button>`).join('')}</div>` : ''}
       ${myTurn && !can ? (st.size === 2 && st.bazar.length ? '<button class="btn gl" style="width:100%;margin-top:10px" data-act="ddraw">Bazardan götür</button>' : '<button class="btn gl" style="width:100%;margin-top:10px" data-act="dpass">Keç (oynaya bilmirəm)</button>') : ''}`;
   }
-  async function dAct(kind, i, end) {
-    const my = mySeat(); if (my < 0) return;
+  async function dAct(kind, i, end, seat = mySeat(), nick = me.nick) {
+    const my = seat; if (my < 0) return;
     try {
       await runTransaction(ref(db, `tables/${tid}/st`), (cur) => {
         if (!cur) return;
@@ -901,21 +904,21 @@ async function table(tid) {
           const t = hand[i]; if (!t) return;
           const e = dEnds(st).find((x) => x.e === end && dFits(t, x)); if (!e) return;
           dPlace(st, t, e); hand.splice(i, 1); st.passes = 0;
-          const s = dSum(st); st.msg = `${me.nick}: ${t[0]}|${t[1]}`;
+          const s = dSum(st); st.msg = `${nick}: ${t[0]}|${t[1]}`;
           if (s > 0 && s % 5 === 0) { st.score[my % 2] += s; st.msg += ` · +${s} xal 🎉`; if (st.score[my % 2] >= st.target) { st.rw = { w: my % 2, pts: s }; st.phase = 'over'; st.winner = my % 2; return st; } }
           if (!hand.length) dEndRound(st, my); else st.turn = (my + 1) % st.size;
         } else if (kind === 'draw') {
           if (st.size !== 2 || !st.bazar.length || dCanAny(st, hand)) return;
-          hand.push(st.bazar.shift()); st.msg = `${me.nick} bazardan götürdü`;
+          hand.push(st.bazar.shift()); st.msg = `${nick} bazardan götürdü`;
         } else if (kind === 'pass') {
           if (dCanAny(st, hand) || (st.size === 2 && st.bazar.length)) return;
-          st.passes = (st.passes || 0) + 1; st.msg = `${me.nick}: keçdi`;
+          st.passes = (st.passes || 0) + 1; st.msg = `${nick}: keçdi`;
           if (st.passes >= st.size) dEndRound(st, null); else st.turn = (my + 1) % st.size;
         } else return;
         return st;
       });
     } catch (e) { toast(errText(e)); }
-    sel = null;
+    if (seat === mySeat()) sel = null;
   }
 
   function drawNard() {
@@ -973,15 +976,15 @@ async function table(tid) {
     if (st.phase === 'over') {
       const wn = nickAt(st.winner === 'w' ? 0 : 1);
       hEl.innerHTML = `<div style="text-align:center;font-size:18px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(wn)}${st.mars ? ' · MARS!' : ''}</div>`;
-      if (col && st.winner === col && rewarded !== st.id) { rewarded = st.id; claimWin(st.mars ? 50 : 30, {}, 'nard'); }
+      if (col && st.winner === col && rewarded !== st.id) { rewarded = st.id; tWin(st.mars ? 50 : 30, 'nard'); }
       return;
     }
     const mine = col && st.turn === col;
     hEl.innerHTML = `<div class="row" style="gap:10px"><i class="ck ${st.turn}" style="position:static;width:22px;height:22px"></i><b class="grow" style="color:${mine ? 'var(--gold-t)' : 'var(--text)'}">${mine ? 'Sənin növbən' : 'Növbə: ' + esc(turnNick)}</b></div>
       <div class="small muted" style="margin-top:6px">${!col ? 'Tamaşaçısan' : canRoll ? 'Zəri atmaq üçün lövhənin ortasındakı düyməyə bas' : myTurn ? (sel === null ? 'Oynamaq istədiyin daşa toxun (qızılı parlayan)' : offTap ? 'Yaşıl yerə və ya sağdakı çıxış yerinə toxun' : 'Gedəcəyi yerə toxun (yaşıl)') : 'Rəqib oynayır…'}</div>`;
   }
-  async function nAct(kind, rel) {
-    const my = mySeat(), col = my === 0 ? 'w' : my === 1 ? 'b' : null; if (!col) return;
+  async function nAct(kind, rel, botCol = null, nick = me.nick) {
+    const my = mySeat(), col = botCol || (my === 0 ? 'w' : my === 1 ? 'b' : null); if (!col) return;
     if (kind === 'pt') {
       const st = nNorm(JSON.parse(JSON.stringify(T.st))); const legal = nLegal(st, col);
       if (sel !== null) { const m = legal.find((x) => x.from === sel && x.to === rel); if (m) return nMove(col, m); }
@@ -998,21 +1001,21 @@ async function table(tid) {
           const a = 1 + Math.floor(Math.random() * 6), b = 1 + Math.floor(Math.random() * 6);
           st.dice = [a, b]; st.left = a === b ? [a, a, a, a] : [a, b]; st.head = 0; st.phase = 'move';
           st.hd = st.first[col] && a === b && [3, 4, 6].includes(a) ? 2 : 1;
-          st.msg = `${me.nick}: ${a} və ${b}`;
+          st.msg = `${nick}: ${a} və ${b}`;
           if (!nLegal(st, col).length) { st.msg += ' · gediş yoxdur'; nEndTurn(st, col); }
           return st;
         });
       } catch (e) { toast(errText(e)); }
     }
   }
-  async function nMove(col, m) {
-    sel = null;
+  async function nMove(col, m, nick = me.nick) {
+    if (nick === me.nick) sel = null;
     try {
       await runTransaction(ref(db, `tables/${tid}/st`), (cur) => {
         if (!cur) return; let st = nNorm(cur); if (st.turn !== col || st.phase !== 'move') return;
         if (!nLegal(st, col).some((x) => x.from === m.from && x.to === m.to && x.d === m.d)) return;
         const hd = st.hd; st = nApply(st, col, m); st.hd = hd; st.lm = { f: nAbs(col, m.from), t: m.to === 'off' ? -1 : nAbs(col, m.to) };
-        if (st.off[col] === 15) { st.phase = 'over'; st.winner = col; st.mars = st.off[NOTHER[col]] === 0; st.msg = `${me.nick} qalib gəldi!`; return st; }
+        if (st.off[col] === 15) { st.phase = 'over'; st.winner = col; st.mars = st.off[NOTHER[col]] === 0; st.msg = `${nick} qalib gəldi!`; return st; }
         if (!st.left.length || !nLegal(st, col).length) nEndTurn(st, col);
         return st;
       });
@@ -1040,7 +1043,7 @@ async function table(tid) {
       hEl.innerHTML = st.phase === 'over'
         ? `<div style="text-align:center;font-size:18px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(nickAt(st.winner))}</div>`
         : `<div style="text-align:center"><b>${esc(nickAt(r.w))}</b> raundu qazandı <span class="muted">(${esc(r.why || '')})</span></div>${my >= 0 ? '<button class="btn gold" style="width:100%;margin-top:10px" data-act="bnext">Növbəti raund ›</button>' : ''}`;
-      if (st.phase === 'over' && my === st.winner && rewarded !== st.id) { rewarded = st.id; claimWin(30, {}, 'bura'); }
+      if (st.phase === 'over' && my === st.winner && rewarded !== st.id) { rewarded = st.id; tWin(30, 'bura'); }
       return;
     }
     if (my < 0) { hEl.innerHTML = `<div class="small muted">Tamaşaçısan · Növbə: <b>${esc(nickAt(st.turn))}</b></div>`; return; }
@@ -1063,10 +1066,10 @@ async function table(tid) {
       </div>
       ${leading ? '<div class="small muted" style="margin-top:8px">Eyni rəngdən 1–3 kart seçib gələ bilərsən</div>' : ''}`;
   }
-  async function bAct(kind) {
-    const my = mySeat(); if (my < 0) return;
+  async function bAct(kind, seat = mySeat(), pickArr = null, nick = me.nick) {
+    const my = seat; if (my < 0) return;
     const nicks = seatsOf(T).map((x) => x?.nick || '');
-    const pick = bsel.slice();
+    const pick = pickArr || bsel.slice();
     try {
       await runTransaction(ref(db, `tables/${tid}/st`), (cur) => {
         if (!cur) return; const st = bNorm(cur); st.nicks = nicks;
@@ -1076,32 +1079,96 @@ async function table(tid) {
         const take = () => { st.hands[my] = hand.filter((_, i) => !pick.includes(i)); };
         if (kind === 'lead') {
           if (st.plays.length || !cs.length || !cs.every((c) => c[1] === cs[0][1])) return;
-          take(); st.plays = [{ s: my, c: cs, k: 'lead' }]; st.best = my; st.turn = (my + 1) % st.size; st.msg = `${me.nick} gəldi: ${cs.length} kart`;
+          take(); st.plays = [{ s: my, c: cs, k: 'lead' }]; st.best = my; st.turn = (my + 1) % st.size; st.msg = `${nick} gəldi: ${cs.length} kart`;
         } else if (kind === 'beat' || kind === 'drop') {
           const need = Math.min(st.plays[0]?.c.length || 0, hand.length); if (!st.plays.length || cs.length !== need) return;
-          if (kind === 'beat') { const best = st.plays.find((p) => p.s === st.best).c; if (!bCovers(cs, best, st.trump)) return; st.best = my; st.msg = `${me.nick} vurdu`; }
-          else st.msg = `${me.nick} atdı`;
+          if (kind === 'beat') { const best = st.plays.find((p) => p.s === st.best).c; if (!bCovers(cs, best, st.trump)) return; st.best = my; st.msg = `${nick} vurdu`; }
+          else st.msg = `${nick} atdı`;
           take(); st.plays.push({ s: my, c: cs, k: kind });
           const nx = (my + 1) % st.size;
           if (nx === st.leader) bResolve(st); else st.turn = nx;
         } else if (kind === 'open') {
           if (st.plays.length) return;
           const p = bSum(st.taken[my]);
-          if (p >= 31) { st.msg = `${me.nick} açdı: ${p} xal ✅`; bEndRound(st, my, `${p} xal açdı`); }
-          else { let b = (my + 1) % st.size; for (let i = 0; i < st.size; i++) if (i !== my && bSum(st.taken[i]) > bSum(st.taken[b])) b = i; st.msg = `${me.nick} açdı, amma ${p} xal idi ❌`; bEndRound(st, b, `${me.nick} səhv açdı`); }
+          if (p >= 31) { st.msg = `${nick} açdı: ${p} xal ✅`; bEndRound(st, my, `${p} xal açdı`); }
+          else { let b = (my + 1) % st.size; for (let i = 0; i < st.size; i++) if (i !== my && bSum(st.taken[i]) > bSum(st.taken[b])) b = i; st.msg = `${nick} açdı, amma ${p} xal idi ❌`; bEndRound(st, b, `${nick} səhv açdı`); }
         } else if (kind === 'bura') {
           if (st.plays.length || hand.filter((c) => c[1] === st.trump).length !== 3) return;
-          st.msg = `${me.nick}: BURA! 🔥`; bEndRound(st, my, 'Bura — 3 kozır');
+          st.msg = `${nick}: BURA! 🔥`; bEndRound(st, my, 'Bura — 3 kozır');
         } else return;
         delete st.nicks;
         return st;
       });
     } catch (e) { toast(errText(e)); }
-    bsel = []; drawBura();
+    if (!pickArr) { bsel = []; drawBura(); }
   }
+  /* ---- 🤖 Bot oyunçu ---- */
+  const hasBot = () => seatsOf(T).some((x) => x?.bot);
+  const tWin = (prize, kind) => { if (hasBot()) { toast('🏆 Qalib gəldin! (botla oyunda bal verilmir)'); bumpStat(kind); } else claimWin(prize, {}, kind); };
+  const isHost = () => { const h = seatsOf(T).findIndex((x) => x && !x.bot); return h >= 0 && h === mySeat(); };
+  let botT = null;
+  const BOTNICK = '🤖 Bot';
+  function dBot(st, b) {
+    const hand = st.hands[b]; let best = null;
+    hand.forEach((t, i) => dEnds(st).forEach((e) => {
+      if (!dFits(t, e)) return;
+      const c = JSON.parse(JSON.stringify(st)); dNorm(c); dPlace(c, t, e); const sm = dSum(c);
+      const sc = (sm > 0 && sm % 5 === 0 ? sm * 10 : 0) + (t[0] === t[1] ? 8 : 0) + t[0] + t[1] + Math.random() * 3;
+      if (!best || sc > best.sc) best = { sc, i, e: e.e };
+    }));
+    if (best) return dAct('play', best.i, best.e, b, BOTNICK);
+    return dAct(st.size === 2 && st.bazar.length ? 'draw' : 'pass', null, null, b, BOTNICK);
+  }
+  function nBot(st, col) {
+    if (st.phase === 'roll') return nAct('roll', null, col, BOTNICK);
+    const legal = nLegal(st, col); if (!legal.length) return;
+    let best = null;
+    for (const m of legal) {
+      const sc = (m.to === 'off' ? 1000 : 0) + (m.from === 0 ? 40 : 0) + (24 - m.from) * 2 + m.d + Math.random() * 4;
+      if (!best || sc > best.sc) best = { sc, m };
+    }
+    return nMove(col, best.m, BOTNICK);
+  }
+  function bBot(st, b) {
+    const hand = st.hands[b], tr = st.trump;
+    const val = (c) => BR.indexOf(c[0]) + (c[1] === tr ? 20 : 0) + bPts(c);
+    if (!st.plays.length) {
+      if (hand.filter((c) => c[1] === tr).length === 3) return bAct('bura', b, [], BOTNICK);
+      if (bSum(st.taken[b]) >= 31) return bAct('open', b, [], BOTNICK);
+      const order = hand.map((c, i) => i).sort((x, y) => val(hand[x]) - val(hand[y]));
+      return bAct('lead', b, [order[0]], BOTNICK);
+    }
+    const need = Math.min(st.plays[0].c.length, hand.length);
+    const target = st.plays.find((p) => p.s === st.best).c;
+    const combos = []; const idx = hand.map((_, i) => i);
+    const rec = (start, cur) => { if (cur.length === need) { combos.push(cur.slice()); return; } for (let i = start; i < idx.length; i++) { cur.push(i); rec(i + 1, cur); cur.pop(); } };
+    rec(0, []);
+    const cost = (cb) => cb.reduce((a, i) => a + val(hand[i]), 0);
+    const covers = combos.filter((cb) => bCovers(cb.map((i) => hand[i]), target, tr)).sort((x, y) => cost(x) - cost(y));
+    const onTable = bSum(st.plays.flatMap((p) => p.c));
+    if (covers.length && (onTable >= 4 || cost(covers[0]) < 30 || Math.random() < 0.5)) return bAct('beat', b, covers[0], BOTNICK);
+    const cheap = combos.sort((x, y) => cost(x) - cost(y))[0];
+    return bAct('drop', b, cheap, BOTNICK);
+  }
+  function botTick() {
+    clearTimeout(botT);
+    if (!isHost() || !T.st) return;
+    const seats = seatsOf(T), st = JSON.parse(JSON.stringify(T.st));
+    let run = null;
+    if (T.type === 'domino') { dNorm(st); if (st.phase === 'play' && seats[st.turn]?.bot) run = () => dBot(st, st.turn); }
+    else if (T.type === 'nard') { nNorm(st); const i = st.turn === 'w' ? 0 : 1; if ((st.phase === 'roll' || st.phase === 'move') && seats[i]?.bot) run = () => nBot(st, st.turn); }
+    else { bNorm(st); if (st.phase === 'play' && seats[st.turn]?.bot) run = () => bBot(st, st.turn); }
+    if (run) botT = setTimeout(() => { try { run(); } catch (e) { console.warn('bot', e); } }, 900 + Math.random() * 900);
+  }
+  pageSubs.push(() => clearTimeout(botT));
   const draw = () => { drawSeats(); if (T.type === 'domino') drawDomino(); else if (T.type === 'bura') drawBura(); else drawNard(); };
   tableCtl = {
     music,
+    bot: async (i) => {
+      if (mySeat() < 0) return;
+      try { const tx = await runTransaction(ref(db, `tables/${tid}/seats/${i}`), (cur) => (cur ? undefined : { uid: 'bot' + i, nick: BOTNICK, bot: true })); if (!tx.committed) toast('Bu yer artıq tutulub'); } catch (e) { toast(errText(e)); }
+    },
+    botx: async (i) => { if (!seatsOf(T)[i]?.bot || (T.st && T.st.phase !== 'over')) return; try { await set(ref(db, `tables/${tid}/seats/${i}`), null); } catch (e) { toast(errText(e)); } },
     sit: async (i) => {
       if (mySeat() >= 0) return;
       try {
@@ -1127,7 +1194,7 @@ async function table(tid) {
       if (my >= 0) {
         const running = T.st && T.st.phase !== 'over';
         if (running && !confirm('Oyun gedir. Çıxsan, oyun dayanacaq. Çıxırsan?')) return;
-        const left = seatsOf(T).filter(Boolean).length - 1;
+        const left = seatsOf(T).filter((x) => x && !x.bot).length - 1;
         try {
           if (left <= 0) await remove(ref(db, 'tables/' + tid));
           else await update(ref(db, 'tables/' + tid), { ['seats/' + my]: null, ...(running ? { st: null } : {}) });
@@ -1162,6 +1229,7 @@ async function table(tid) {
     const my = mySeat();
     if (T.st && T.st.phase !== 'over' && T.st.turn !== prevTurn && my >= 0 && (T.type === 'domino' ? T.st.turn === my : T.st.turn === (my === 0 ? 'w' : 'b')) && navigator.vibrate) navigator.vibrate(60);
     draw();
+    botTick();
     if (fxKind === 'shuffle') dominoShuffleAnim();
     else if (fxKind === 'dice') document.querySelectorAll('.nmid .dice').forEach((d, i) => { d.style.animationDelay = i * 60 + 'ms'; d.classList.add('roll'); });
   });
@@ -1422,6 +1490,7 @@ let meetCtl = null;
 const REACTS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
 async function chat(other) {
   if (!other || other === me.uid) return home();
+  if (other === CXBOT) return botChat();
   setWhere('Mesajlar');
   const os = await get(ref(db, 'users/' + other));
   if (!os.exists()) { toast('İstifadəçi tapılmadı'); return msgs(); }
@@ -2683,6 +2752,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'tourskip') { tourStep = TOUR.length; drawTour(); }
   else if (a === 'tsel') { tNew[d.k] = d.k === 'type' ? d.v : +d.v; if (d.k === 'type') { tNew.size = 2; tNew.target = d.v === 'bura' ? 5 : 365; } drawTOpts(); }
   else if (a === 'tsit') tableCtl?.sit(+d.i);
+  else if (a === 'tbot') tableCtl?.bot(+d.i);
+  else if (a === 'tbotx') tableCtl?.botx(+d.i);
   else if (a === 'tstart') tableCtl?.start();
   else if (a === 'tleave') tableCtl?.leave();
   else if (a === 'tdel') tableCtl?.del();
@@ -3169,3 +3240,46 @@ async function shortsPage(arg) {
   pageSubs.push(() => { window.removeEventListener('resize', onRs); try { player?.destroy(); } catch (e) {} shortsCtl = null; });
 }
 let shortsCtl = null;
+
+
+/* ---------- 🤖 Xoş gəldin botu ---------- */
+const CXBOT = 'cxbot';
+const BOT_U = { nick: 'Çayxana Bot', sex: 'K', ava: '7.0.4.5.4.6.0' };
+const botCid = () => [me.uid, CXBOT].sort().join('_');
+async function welcomeBot() {
+  if (!me || me.welcomed || !me.created || nowMs() - me.created > 3 * 864e5) return;
+  const cid = botCid(), base = nowMs();
+  const lines = [
+    `Salam, ${me.nick}! ☕ Çayxanaya xoş gəldin! Mən Çayxana Botuyam, sənə saytı tanıtmaq üçün buradayam. (Mən botam, cavab yaza bilmirəm 🙂)`,
+    '👥 Online bölməsində kimlərin saytda olduğunu görürsən. Birinin profilinə gir, "Yaz" bas və tanış ol.',
+    '🎲 Oyunlar: Domino "Telefon", Uzun nərd və Bura. Rəqib yoxdursa, masaya 🤖 Bot əlavə edib oynaya bilərsən.',
+    '🎧 Musiqi otağında dostlarınla eyni mahnını eyni anda dinləyirsən. 🎙 Səsli otaqlarda isə danışmaq olur.',
+    '▶ Shorts-da gülməli videolara baxırsan, 🔮 Fal bölməsində isə hər gün taro kartın və bürcün səni gözləyir.',
+    '🎨 Profilində öz cizgi avatarını yarat və bürcünü seç. Profil nə qədər gözəl olsa, bir o qədər çox adam yazar 😉',
+    'Hər saat Dəhlizdən +300 bal bonus götürməyi unutma. Xoş söhbətlər! 💛',
+  ];
+  try {
+    const upd = { [`users/${me.uid}/welcomed`]: true };
+    lines.forEach((text, i) => { const k = push(ref(db, `dm/${cid}/msgs`)).key; upd[`dm/${cid}/msgs/${k}`] = { from: CXBOT, text, ts: base + i }; });
+    upd[`inbox/${me.uid}/${CXBOT}`] = { nick: BOT_U.nick, last: '☕ Çayxanaya xoş gəldin!', ts: serverTimestamp(), unread: lines.length };
+    await update(ref(db), upd);
+  } catch (e) { console.warn('welcome', e); }
+}
+function botChat() {
+  setWhere('Mesajlar');
+  const cid = botCid();
+  $app.innerHTML = top('msgs') + `
+  <div class="thread">
+    <div class="head"><a href="#msgs" class="btn ghost sm" aria-label="Geri" style="width:40px;padding:0">‹</a>${avatar(BOT_U)}
+      <div class="grow"><b style="color:#9fd8ff">${BOT_U.nick}</b> <span class="tag botag">bot</span><div class="small" style="color:var(--dim)">avtomatik köməkçi</div></div></div>
+    <div class="body" id="tb"><div class="empty">Yüklənir…</div></div>
+    <div class="botquick">${[['#games', '🎲 Oyunlar'], ['#rooms', '🎧 Musiqi'], ['#shorts', '▶ Shorts'], ['#fal', '🔮 Fal'], ['#online', '👥 Online'], ['#profile/' + me.uid, '🎨 Profilim']].map(([h, l]) => `<a class="chip" href="${h}">${l}</a>`).join('')}</div>
+  </div>`;
+  watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(50)), (s) => {
+    const tb = document.getElementById('tb'); if (!tb) return;
+    const list = []; s.forEach((c) => { list.push(c.val()); });
+    tb.innerHTML = list.length ? list.map((m) => `<div class="bwrap them"><div class="bub them"><span class="tx">${esc(m.text)}</span><div class="t">${tm(m.ts)}</div></div></div>`).join('') : '<div class="empty">Mesaj yoxdur</div>';
+    tb.scrollTop = tb.scrollHeight;
+    update(ref(db, `inbox/${me.uid}/${CXBOT}`), { unread: 0 }).catch(() => {});
+  });
+}
