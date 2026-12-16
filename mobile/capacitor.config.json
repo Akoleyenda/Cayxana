@@ -1,0 +1,26 @@
+{
+  "appId": "az.cayxana.app",
+  "appName": "Çayxana",
+  "webDir": "www",
+  "server": {
+    "url": "https://cayxana-beta.vercel.app",
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#0d1017",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#0d1017",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#0d1017",
+      "style": "DARK",
+      "overlaysWebView": false
+    }
+  }
+}
