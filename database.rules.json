@@ -101,6 +101,26 @@
         },
         "bank": {
           ".write": "auth.uid === $uid && ((!data.exists() && newData.child('ts').val() === now && newData.child('amt').isNumber() && newData.child('amt').val() >= 100 && newData.child('amt').val() % 1 === 0 && newData.parent().child('bal').val() === data.parent().child('bal').val() - newData.child('amt').val()) || (data.exists() && !newData.exists()))"
+        },
+        "bio": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.isString() && newData.val().length <= 160"
+        },
+        "city": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.isString() && newData.val().length <= 30"
+        },
+        "mood": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.isString() && newData.val().length <= 8"
+        },
+        "cover": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.isString() && newData.val().length <= 12"
+        },
+        "song": {
+          ".write": "auth.uid === $uid",
+          ".validate": "newData.child('vid').isString() && newData.child('vid').val().matches(/^[A-Za-z0-9_-]{11}$/) && newData.child('title').isString() && newData.child('title').val().length <= 120"
         }
       }
     },

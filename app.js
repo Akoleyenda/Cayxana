@@ -94,7 +94,7 @@ function renderLogin(msg = '') {
   <div class="top"><span class="logo">Çayxana</span></div>
   <div style="padding:34px 22px 0">
     <h1 style="margin:0;font:800 40px 'Playfair Display',Georgia,serif;color:var(--gold)">Çayxana</h1>
-    <p class="muted" style="margin:8px 0 0;font-size:15px;line-height:1.5">Söhbət et, Musiqi otağında dostlarınla birlikdə musiqi dinlə.</p>
+    <p class="muted" style="margin:8px 0 0;font-size:14px;line-height:1.5">Söhbət et, Musiqi otağında dostlarınla birlikdə musiqi dinlə.</p>
   </div>
   <div class="card" style="margin:22px 18px 14px;overflow:hidden">
     <div class="tabs" style="gap:0;border-bottom:1px solid var(--line)">
@@ -113,7 +113,7 @@ function renderLogin(msg = '') {
       <div class="row"><label class="f grow">Şifrə<input class="inp" name="pass" type="password" minlength="6" autocomplete="new-password" required></label>
       <label class="f grow">Təkrar<input class="inp" name="pass2" type="password" minlength="6" autocomplete="new-password" required></label></div>
       <div class="row" style="align-items:flex-end">
-        <div class="f grow" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#c3cad8">Cins
+        <div class="f grow" style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#c3cad8">Cins
           <div class="tabs"><button type="button" data-act="sex" data-v="K" class="k ${regSex === 'K' ? 'on' : ''}" style="height:44px">Kişi</button><button type="button" data-act="sex" data-v="Q" class="q ${regSex === 'Q' ? 'on' : ''}" style="height:44px">Qadın</button></div>
         </div>
         <label class="f" style="width:90px">Yaş<input class="inp" name="age" type="number" min="18" max="99" required></label>
@@ -229,26 +229,26 @@ function home() {
     const left = Math.ceil((3600000 - (nowMs() - (me.lastBonus || 0))) / 60000);
     $app.innerHTML = top('home') + strip(`Nick: ${esc(me.nick)} / ${me.id || ''}`) + `
     <div class="page">
-      ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
+      ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
       <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
         <div class="grid2">
           <a class="stat" href="#topup" style="color:inherit"><div class="k">AZN <span style="color:var(--gold-t)">+ artır</span></div><div class="v">${azn(me.azn)}</div></a>
           <div class="stat"><div class="k">Bal</div><div class="v">${fmtBal(me.bal)}</div></div>
         </div>
-        ${settings.bonusOn === false ? '' : `<div class="row" style="background:#221d10;border:1px solid #4a3d1c;border-radius:10px;padding:8px 8px 8px 12px;font-size:13px;color:#ecd294">
+        ${settings.bonusOn === false ? '' : `<div class="row" style="background:#221d10;border:1px solid #4a3d1c;border-radius:10px;padding:8px 8px 8px 12px;font-size:12px;color:#ecd294">
           <span class="grow"><b>Saatlıq bonus:</b> +300 bal</span>
           ${ready ? '<button class="btn gold sm" data-act="bonus">Götür</button>' : `<b style="padding:0 6px">${left} dəq</b>`}</div>`}
       </div>
       ${dailyCard()}
       ${settings.meyOn === false && !isAdmin ? '' : `<a href="#rooms" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:16px;gap:14px;color:#fff">
         <div style="width:52px;height:52px;border-radius:14px;background:var(--v-acc);display:flex;align-items:center;justify-content:center">${svg(I.mey, 'width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"')}</div>
-        <div class="grow"><div style="font:800 18px 'Playfair Display',Georgia,serif">Musiqi otağı</div><div style="font-size:13px;color:var(--v-text)">Dostlarınla eyni anda musiqi dinlə</div></div>
-        <b style="color:#c4b2ff;font-size:14px">Keç ›</b></a>`}
+        <div class="grow"><div style="font:800 16px 'Playfair Display',Georgia,serif">Musiqi otağı</div><div style="font-size:12px;color:var(--v-text)">Dostlarınla eyni anda musiqi dinlə</div></div>
+        <b style="color:#c4b2ff;font-size:13px">Keç ›</b></a>`}
       <div class="card list" style="overflow:hidden">
-        ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:15px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
+        ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:14px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
         <a href="#msgs">Mesajlarım ${unreadTotal ? `<span class="unread">${unreadTotal}</span>` : '<span class="r">›</span>'}</a>
         <a href="#online">Online — Kişilər / Qadınlar <span class="r">${onlineCount}</span></a>
-        <a href="#games">Oyunlar — Domino, Uzun nərd <span class="r">›</span></a>
+        <a href="#games">Oyunlar — Domino, Nərd, Bura <span class="r">›</span></a>
         <a href="#vrooms">🎙 Səsli otaqlar <span class="r">›</span></a>
         <a href="#bank">🪙 Bank və bal köçürmə ${me.bank ? '<span class="r">🏦</span>' : '<span class="r">›</span>'}</a>
         <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
@@ -259,7 +259,7 @@ function home() {
         <a href="#search">Nick axtar <span class="r">›</span></a>
         <a href="#profile/${me.uid}">Profilim <span class="r">›</span></a>
         ${isAdmin ? '<a href="#admin" style="color:var(--red);font-weight:700">Admin panel <span class="r">yalnız admin</span></a>' : ''}
-        <button data-act="logout" style="background:none;border:0;cursor:pointer;color:var(--muted);font-size:15px;text-align:left">Çıxış</button>
+        <button data-act="logout" style="background:none;border:0;cursor:pointer;color:var(--muted);font-size:14px;text-align:left">Çıxış</button>
       </div>
     </div>`;
   };
@@ -327,71 +327,116 @@ async function report(uid, nick) {
 }
 
 /* ---------- Profil ---------- */
+const COVERS = {
+  gece: ['Gecə', 'linear-gradient(135deg,#1a1440,#3b2a7a 55%,#0d0a18)'],
+  qizil: ['Qızıl', 'linear-gradient(135deg,#3a2a0c,#b08a3e 55%,#1a1405)'],
+  benovse: ['Bənövşə', 'linear-gradient(135deg,#2a0f3d,#8a3fd1 55%,#140820)'],
+  okean: ['Okean', 'linear-gradient(135deg,#06263a,#1f7fa8 55%,#051520)'],
+  gul: ['Gül', 'linear-gradient(135deg,#3d0f22,#d14a7a 55%,#1e0812)'],
+  mese: ['Meşə', 'linear-gradient(135deg,#0c2a1c,#2f8a5a 55%,#06140d)'],
+  qurub: ['Qürub', 'linear-gradient(135deg,#3a1206,#e0703a 50%,#5a1a3a)'],
+};
+const MOODS = ['😊', '😎', '🥰', '😴', '🤔', '😢', '🎧', '☕', '🔥', '❤️', '🎮', '🌙'];
+const daysSince = (ts) => Math.max(1, Math.floor((nowMs() - (ts || nowMs())) / 864e5) + 1);
 async function profile(uid) {
   uid = uid || me.uid;
   const own = uid === me.uid;
   setWhere('Profil');
-  let u = null, on = null, fr = null, ign = false, gifts = [], showGifts = false, visits = [];
+  let u = null, on = null, fr = null, ign = false, gifts = [], showGifts = false, visits = [], edit = false, favs = [], frCount = null;
   recordVisit(uid);
   const draw = () => {
     if (!u) { $app.innerHTML = top('profile') + '<div class="empty">İstifadəçi tapılmadı</div>'; return; }
     const inRoom = on && on.where && (on.where.startsWith('Musiqi otağı') || on.where.startsWith('Meyxana'));
-    const frBtn = fr === 'ok' ? `<button class="btn ghost" data-act="frdel" data-uid="${uid}">✓ Dostsunuz</button>`
-      : fr === 'sent' ? `<button class="btn ghost" data-act="frdel" data-uid="${uid}">Təklif göndərilib</button>`
-      : fr === 'got' ? `<button class="btn gold" data-act="frok" data-uid="${uid}" data-nick="${esc(u.nick)}">Dostluğu qəbul et</button>`
-      : `<button class="btn gl" data-act="fradd" data-uid="${uid}" data-nick="${esc(u.nick)}">+ Dost əlavə et</button>`;
-    // hədiyyələri növə görə qrupla
-    const byType = {};
-    gifts.forEach((g) => { byType[g.type] = (byType[g.type] || 0) + 1; });
     const cat = giftCat();
-    $app.innerHTML = top(own ? 'profile' : '') + strip('İnfo: ' + esc(u.nick)) + `
-    <div class="page">
-      <div class="card pad" style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
-        ${avatar(u, 'big')}
-        <h1 style="margin:0;font-size:23px">${nickHtml(u, uid, false)}</h1>
-        <div class="small" style="color:${on ? 'var(--green)' : 'var(--dim)'}">${on ? '● online · ' + esc(on.where || '') : 'offline'}</div>
-        ${u.status ? `<div class="muted" style="font-size:14px">Status: ${esc(u.status)}</div>` : ''}
-        <div class="row small muted" style="gap:14px;margin-top:4px"><span>🏆 ${u.wins || 0} qələbə</span><span>🎁 ${gifts.length} hədiyyə</span></div>
-        ${badgesOf(u).length ? `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:center">${badgesOf(u).map(([ic, n]) => `<span class="tag gold" style="margin:0">${ic} ${n}</span>`).join('')}</div>` : ''}
+    const byType = {}; gifts.forEach((g) => { byType[g.type] = (byType[g.type] || 0) + 1; });
+    const cover = COVERS[u.cover] || COVERS.gece;
+    const frIc = fr === 'ok' ? ['✓', 'Dostsunuz', 'frdel'] : fr === 'sent' ? ['⏳', 'Göndərilib', 'frdel'] : fr === 'got' ? ['🤝', 'Qəbul et', 'frok'] : ['➕', 'Dost ol', 'fradd'];
+    const stats = [['🎁', gifts.length, 'hədiyyə'], ['🏆', u.wins || 0, 'qələbə'], ['☕', daysSince(u.created), 'gün']];
+    if (frCount !== null) stats.splice(1, 0, ['👥', frCount, 'dost']);
+    const meta = [u.city ? '📍 ' + esc(u.city) : '', u.age ? esc(u.age) + ' yaş' : '', u.sex === 'Q' ? 'Qadın' : 'Kişi'].filter(Boolean).join(' · ');
+    $app.innerHTML = top(own ? 'profile' : '') + `
+    <div class="page" style="padding-top:0">
+      <div class="pcard">
+        <div class="pcover" style="background:${cover[1]}"><div class="pcover-pat"></div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
+          ${own ? `<button class="pedit" data-act="pedit" aria-label="Profili redaktə et">✏️ ${edit ? 'Bağla' : 'Redaktə'}</button>` : ''}</div>
+        <div class="pav">${avatar(u, 'big')}${on ? '<i class="pdot" aria-label="online"></i>' : ''}</div>
+        <div class="pbody">
+          <h1 class="pnick">${nickHtml(u, uid, false)}</h1>
+          ${u.status ? `<div class="pstatus">“${esc(u.status)}”</div>` : ''}
+          <div class="small muted">${meta}</div>
+          <div class="pon ${on ? 'on' : ''}">${on ? '● online' + (on.where ? ' · ' + esc(on.where) : '') : 'offline'}</div>
+          <div class="pstats">${stats.map(([ic, v, l]) => `<div><b>${ic} ${v}</b><span>${l}</span></div>`).join('')}</div>
+        </div>
       </div>
-      ${inRoom && on.room ? `<a href="#room/${esc(on.room)}" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:12px 14px;color:#fff;gap:12px">${svg(I.mey, 'width="24" height="24" fill="none" stroke="#c4b2ff" stroke-width="2" stroke-linecap="round"')}<span class="grow small" style="color:var(--v-text)">İndi Musiqi otağında dinləyir</span><b style="color:#c4b2ff;font-size:13px">Qoşul ›</b></a>` : ''}
-      ${own ? `
-      <form class="card pad" data-form="status" style="display:flex;flex-direction:column;gap:8px">
-        <label class="f">Statusun<input class="inp" name="s" maxlength="60" value="${esc(u.status || '')}" placeholder="Məs. Darıxıram"></label>
-        <button class="btn gold">Yadda saxla</button></form>
-      <div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><a class="btn ghost" href="#games">Oyunlar</a></div>` : `
+      ${inRoom && on.room ? `<a href="#room/${esc(on.room)}" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:11px 14px;color:#fff;gap:12px">🎧<span class="grow small" style="color:var(--v-text)">İndi Musiqi otağında dinləyir</span><b style="color:#c4b2ff;font-size:12px">Qoşul ›</b></a>` : ''}
+      ${!own ? `
       ${ign ? '<div class="card pad small" style="color:#f0c46a">Bu istifadəçini iqnor etmisən: sənə yaza bilmir.</div>' : ''}
-      <div class="grid2"><a class="btn gold" href="#chat/${uid}">Mesaj yaz</a>${frBtn}</div>
-      <div class="grid2"><button class="btn gl" data-act="giftpick">🎁 Hədiyyə at</button><button class="btn gl" data-act="balto" data-nick="${esc(u.nick)}">💸 Bal göndər</button></div>
+      <div class="pacts">
+        <a href="#chat/${uid}" class="pact gold"><span>💬</span>Yaz</a>
+        <button class="pact" data-act="${frIc[2]}" data-uid="${uid}" data-nick="${esc(u.nick)}"><span>${frIc[0]}</span>${frIc[1]}</button>
+        <button class="pact" data-act="giftpick"><span>🎁</span>Hədiyyə</button>
+        <button class="pact" data-act="balto" data-nick="${esc(u.nick)}"><span>💸</span>Bal</button>
+      </div>
       ${showGifts ? `<div class="card" style="overflow:hidden"><div class="ttl">Hədiyyə seç <span>balın: ${fmtBal(me.bal)}</span></div>
-        ${Object.keys(cat).length ? Object.entries(cat).map(([k, g]) => `<div class="person"><span style="font-size:28px">${esc(g.icon)}</span><div class="grow"><b>${esc(g.name)}</b><div class="small muted">${fmtBal(g.bal)} bal</div></div>
-          <button class="btn gold sm" data-act="giftsend" data-type="${k}" data-uid="${uid}" data-nick="${esc(u.nick)}" ${(me.bal || 0) < g.bal ? 'disabled' : ''}>Göndər</button></div>`).join('') : '<div class="empty">Hədiyyə kataloqu hələ boşdur</div>'}</div>` : ''}
-      <div class="grid2"><button class="btn ghost" data-act="${ign ? 'unignore' : 'ignore'}" data-uid="${uid}" data-nick="${esc(u.nick)}">${ign ? 'İqnordan çıxar' : 'İqnor et'}</button><button class="btn ghost" data-act="report" data-uid="${uid}" data-nick="${esc(u.nick)}" style="color:var(--red)">Şikayət et</button></div>`}
-      ${gifts.length ? `<div class="card" style="overflow:hidden"><div class="ttl">Hədiyyələri <span>${gifts.length}</span></div>
-        <div class="row pad" style="flex-wrap:wrap;gap:10px">${Object.entries(byType).map(([t, n]) => `<div style="background:var(--card2);border-radius:12px;padding:8px 12px;display:flex;align-items:center;gap:6px"><span style="font-size:24px">${esc(cat[t]?.icon || '🎁')}</span><b>×${n}</b></div>`).join('')}</div>
-        ${gifts.slice(0, 6).map((g) => `<div class="person small"><span style="font-size:20px">${esc(cat[g.type]?.icon || '🎁')}</span><span class="grow"><a href="#profile/${g.from}">${esc(g.fromNick)}</a> göndərib</span><span class="muted">${tm(g.ts)}</span></div>`).join('')}</div>` : ''}
+        ${Object.keys(cat).length ? `<div class="gpick">${Object.entries(cat).map(([k, g]) => `<button class="gitem" data-act="giftsend" data-type="${k}" data-uid="${uid}" data-nick="${esc(u.nick)}" ${(me.bal || 0) < g.bal ? 'disabled' : ''}><span>${esc(g.icon)}</span><b>${esc(g.name)}</b><i>${fmtBal(g.bal)}</i></button>`).join('')}</div>` : '<div class="empty">Hədiyyə kataloqu hələ boşdur</div>'}</div>` : ''}` : ''}
+      ${own && edit ? `
+      <form class="card pad" data-form="profedit" style="display:flex;flex-direction:column;gap:12px">
+        <b>✏️ Profilini bəzə</b>
+        <label class="f">Status<input class="inp" name="s" maxlength="60" value="${esc(u.status || '')}" placeholder="Məs. Darıxıram"></label>
+        <label class="f">Haqqımda<textarea class="inp" name="b" maxlength="160" rows="3" placeholder="Özün haqqında bir-iki söz…" style="height:auto;padding:10px;resize:none">${esc(u.bio || '')}</textarea></label>
+        <label class="f">Şəhər<input class="inp" name="c" maxlength="30" value="${esc(u.city || '')}" placeholder="Məs. Bakı"></label>
+        <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#c3cad8">Əhval
+          <div class="row" style="gap:6px;flex-wrap:wrap" id="pmoods">${['', ...MOODS].map((m) => `<button type="button" class="chip ${(u.mood || '') === m ? 'on' : ''}" data-act="pmood" data-v="${m}">${m || '✕'}</button>`).join('')}</div></div>
+        <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#c3cad8">Örtük rəngi
+          <div class="row" style="gap:8px;flex-wrap:wrap" id="pcovers">${Object.entries(COVERS).map(([k, [n, g]]) => `<button type="button" class="pcv ${(u.cover || 'gece') === k ? 'on' : ''}" data-act="pcover" data-v="${k}" style="background:${g}" aria-label="${n}"></button>`).join('')}</div></div>
+        <button class="btn gold">Yadda saxla</button>
+      </form>` : ''}
+      ${u.bio ? `<div class="card pad"><div class="small muted" style="margin-bottom:4px">Haqqında</div><div style="line-height:1.5;white-space:pre-wrap">${esc(u.bio)}</div></div>` : (own && !edit ? '<button class="card pad" data-act="pedit" style="width:100%;text-align:left;color:var(--muted);border:1px dashed var(--line2)">✏️ Özün haqqında bir-iki söz yaz…</button>' : '')}
+      ${u.song?.vid ? `<div class="psong"><img src="https://i.ytimg.com/vi/${esc(u.song.vid)}/mqdefault.jpg" alt="" loading="lazy"><div class="grow" style="min-width:0"><div class="small" style="color:var(--v-dim)">🎵 Sevdiyi mahnı</div><b>${esc(u.song.title || '')}</b></div>
+          <a class="btn vio sm" href="https://youtu.be/${esc(u.song.vid)}" target="_blank" rel="noopener">▶</a>${own ? '<button class="chip" data-act="psongx" aria-label="Sil">✕</button>' : ''}</div>`
+        : own ? `<div class="card" style="overflow:hidden"><div class="ttl">🎵 Sevdiyin mahnı <span>sevimlilərindən seç</span></div>${favs.length ? favs.slice(0, 8).map((f) => `<button class="person" data-act="psong" data-vid="${esc(f.vid)}" data-title="${esc(f.title)}" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text)"><span>🎵</span><span class="grow small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.title)}</span><span class="small" style="color:var(--gold-t)">Seç</span></button>`).join('') : '<div class="empty small">Musiqi otağında mahnıya ❤️ bas, burada görünəcək</div>'}</div>` : ''}
+      ${gifts.length ? `<div class="card" style="overflow:hidden"><div class="ttl">🎁 Hədiyyə rəfi <span>${gifts.length}</span></div>
+        <div class="gshelf">${Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<div class="gs"><span>${esc(cat[t]?.icon || '🎁')}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}</div>
+        ${gifts.slice(0, 4).map((g) => `<div class="person small"><span style="font-size:18px">${esc(cat[g.type]?.icon || '🎁')}</span><span class="grow"><a href="#profile/${g.from}">${esc(g.fromNick)}</a> göndərib</span><span class="muted">${tm(g.ts)}</span></div>`).join('')}</div>` : ''}
       ${own ? visitsCard(visits) : ''}
-      <div class="card list" style="overflow:hidden;font-size:14px">
+      <div class="card list" style="overflow:hidden;font-size:13px">
         <div><span class="muted">ID</span><b>${u.id || '—'}</b></div>
-        <div><span class="muted">Cins</span><b>${u.sex === 'Q' ? 'Qadın' : 'Kişi'}</b></div>
-        <div><span class="muted">Yaş</span><b>${esc(u.age)}</b></div>
+        <div><span class="muted">Qoşulub</span><b>${u.created ? new Date(u.created).toLocaleDateString('az') : '—'}</b></div>
         ${own || isAdmin ? `<div><span class="muted">Bal</span><b>${fmtBal(u.bal)}</b></div><div><span class="muted">AZN</span><b>${azn(u.azn)}</b></div>` : ''}
         ${own ? `<div><span class="muted">UID (admin üçün)</span><span class="small" style="word-break:break-all;text-align:right">${esc(uid)}</span></div>` : ''}
       </div>
-      ${own ? '<button class="btn ghost" data-act="logout">Çıxış</button>' : ''}
+      ${own ? '<div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><button class="btn ghost" data-act="logout">Çıxış</button></div>'
+        : `<div class="row" style="justify-content:center;gap:18px"><button class="linkbtn" data-act="${ign ? 'unignore' : 'ignore'}" data-uid="${uid}" data-nick="${esc(u.nick)}">${ign ? 'İqnordan çıxar' : '🚫 İqnor et'}</button><button class="linkbtn" data-act="report" data-uid="${uid}" data-nick="${esc(u.nick)}" style="color:var(--red)">⚑ Şikayət et</button></div>`}
     </div>`;
   };
-  profileCtl = { toggleGifts: () => { showGifts = !showGifts; draw(); } };
+  let pend = {};
+  profileCtl = {
+    toggleGifts: () => { showGifts = !showGifts; draw(); },
+    edit: () => { edit = !edit; pend = {}; draw(); },
+    mood: (v, el) => { pend.mood = v; document.querySelectorAll('#pmoods .chip').forEach((b) => b.classList.toggle('on', b === el)); },
+    cover: (v, el) => { pend.cover = v; document.querySelectorAll('#pcovers .pcv').forEach((b) => b.classList.toggle('on', b === el)); document.querySelector('.pcover').style.background = COVERS[v][1]; },
+    save: async (f) => {
+      try {
+        await update(ref(db, 'users/' + me.uid), { status: clean(f.s.value).slice(0, 60) || null, bio: clean(f.b.value).slice(0, 160) || null, city: clean(f.c.value).slice(0, 30) || null, ...('mood' in pend ? { mood: pend.mood || null } : {}), ...('cover' in pend ? { cover: pend.cover } : {}) });
+        edit = false; toast('✅ Profil yeniləndi'); draw();
+      } catch (e) { toast(errText(e)); }
+    },
+    song: (vid, title) => set(ref(db, `users/${me.uid}/song`), { vid, title: String(title).slice(0, 120) }).then(() => toast('🎵 Sevdiyin mahnı seçildi')).catch((e) => toast(errText(e))),
+    songx: () => remove(ref(db, `users/${me.uid}/song`)).catch(() => {}),
+  };
   pageSubs.push(() => { profileCtl = null; });
-  live.any = () => { if (u) draw(); };
-  watch(ref(db, 'users/' + uid), (s) => { u = s.val(); draw(); });
-  watch(ref(db, 'online/' + uid), (s) => { on = s.val(); if (u) draw(); });
-  watch(query(ref(db, 'gifts/' + uid), limitToLast(200)), (s) => { gifts = []; s.forEach((c) => { gifts.push(c.val()); }); gifts.reverse(); if (u) draw(); });
-  if (own) watch(query(ref(db, 'visits/' + uid), orderByChild('ts'), limitToLast(20)), (s) => { visits = []; s.forEach((c) => { visits.push({ uid: c.key, ...c.val() }); }); visits.reverse(); if (u) draw(); });
-  if (!own) {
+  live.any = () => { if (u && !edit) draw(); };
+  watch(ref(db, 'users/' + uid), (s) => { u = s.val(); if (!edit) draw(); });
+  watch(ref(db, 'online/' + uid), (s) => { on = s.val(); if (u && !edit) draw(); });
+  watch(query(ref(db, 'gifts/' + uid), limitToLast(200)), (s) => { gifts = []; s.forEach((c) => { gifts.push(c.val()); }); gifts.reverse(); if (u && !edit) draw(); });
+  if (own) {
+    watch(query(ref(db, 'visits/' + uid), orderByChild('ts'), limitToLast(20)), (s) => { visits = []; s.forEach((c) => { visits.push({ uid: c.key, ...c.val() }); }); visits.reverse(); if (u && !edit) draw(); });
+    watch(ref(db, 'favs/' + uid), (s) => { favs = []; s.forEach((c) => { favs.push({ vid: c.key, ...c.val() }); }); favs.reverse(); if (u && !edit) draw(); });
+  } else {
     watch(ref(db, `friends/${me.uid}/${uid}`), (s) => { fr = s.val(); if (u) draw(); });
     watch(ref(db, `ignore/${me.uid}/${uid}`), (s) => { ign = s.exists(); if (u) draw(); });
   }
+  watch(ref(db, 'friends/' + uid), (s) => { let n = 0; s.forEach((c) => { if (c.val() === 'ok') n++; }); frCount = n; if (u && !edit) draw(); });
 }
 let profileCtl = null;
 
@@ -440,7 +485,7 @@ function friends() {
   const draw = () => {
     const ok = Object.keys(fr).filter((k) => fr[k] === 'ok'), got = Object.keys(fr).filter((k) => fr[k] === 'got'), sent = Object.keys(fr).filter((k) => fr[k] === 'sent'), ign = Object.keys(ig);
     document.getElementById('ftabs').innerHTML = [['ok', 'Dostlar', ok.length], ['got', 'Təkliflər', got.length + sent.length], ['ign', 'İqnor', ign.length]]
-      .map(([k, l, n]) => `<button data-act="ftab" data-v="${k}" class="${friendsTab === k ? 'on' : ''}" style="height:44px;font-size:13px">${l} (${n})</button>`).join('');
+      .map(([k, l, n]) => `<button data-act="ftab" data-v="${k}" class="${friendsTab === k ? 'on' : ''}" style="height:44px;font-size:12px">${l} (${n})</button>`).join('');
     const row = (uid, right) => { const u = users[uid] || { nick: ig[uid] || '…' }; return `<div class="person">${avatar(u, '', !!onl[uid])}<div class="grow"><a href="#profile/${uid}">${nickHtml(u, uid, false)}</a><div class="small muted">${onl[uid] ? 'online · ' + esc(onl[uid].where || '') : 'offline'}</div></div>${right}</div>`; };
     let html = '';
     if (friendsTab === 'ok') html = ok.sort((a, b) => (onl[b] ? 1 : 0) - (onl[a] ? 1 : 0)).map((k) => row(k, `<a class="btn gl sm" href="#chat/${k}">Yaz</a>`)).join('') || '<div class="empty">Hələ dostun yoxdur. Profillərdə “+ Dost əlavə et” bas.</div>';
@@ -479,7 +524,7 @@ function games() {
   setWhere('Oyunlar');
   $app.innerHTML = top('') + strip('Oyunlar') + `<div class="page">
     <form class="card pad" data-form="tnew" style="display:flex;flex-direction:column;gap:10px">
-      <b style="font-size:16px">Yeni masa aç</b>
+      <b style="font-size:15px">Yeni masa aç</b>
       <div id="topt" style="display:flex;flex-direction:column;gap:10px"></div>
       <button class="btn gold">+ Masa aç</button>
     </form>
@@ -704,7 +749,7 @@ async function table(tid) {
     <div class="card pad" id="tboard" style="overflow-x:auto"></div>
     <div class="card pad" id="thand"></div>
     <div class="card" style="overflow:hidden"><div class="ttl">💬 Masa söhbəti</div>
-      <div id="tch" style="max-height:220px;min-height:80px;overflow-y:auto;padding:10px 14px;font-size:14px;display:flex;flex-direction:column;gap:6px"></div>
+      <div id="tch" style="max-height:220px;min-height:80px;overflow-y:auto;padding:10px 14px;font-size:13px;display:flex;flex-direction:column;gap:6px"></div>
       <form class="row" data-form="tchat" data-tid="${tid}" style="padding:0 10px 10px;gap:8px"><label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" maxlength="300" placeholder="Yaz…" autocomplete="off"></label><button class="btn gold" data-keep>Göndər</button></form></div>
     <div class="card" style="overflow:hidden"><div class="ttl">🎧 Musiqi <span>hamı eyni mahnını eşidir</span></div>
       <div id="tmw" style="display:none;justify-content:center;padding-top:10px"><div id="tyt"></div></div>
@@ -740,7 +785,7 @@ async function table(tid) {
     let score = '';
     if (T.type === 'domino' && st) {
       const nm = (w) => (T.size === 4 ? `${esc(nickAt(w))} + ${esc(nickAt(w + 2))}` : esc(nickAt(w)));
-      score = `<div class="row" style="padding:10px 14px;gap:10px;border-top:1px solid var(--line)"><div class="grow small"><b style="font-size:18px;color:var(--gold-t)">${st.score?.[0] || 0}</b> ${nm(0)}</div><span class="small muted">${st.round || 1}-ci raund · ${T.target}</span><div class="grow small" style="text-align:right">${nm(1)} <b style="font-size:18px;color:var(--gold-t)">${st.score?.[1] || 0}</b></div></div>`;
+      score = `<div class="row" style="padding:10px 14px;gap:10px;border-top:1px solid var(--line)"><div class="grow small"><b style="font-size:16px;color:var(--gold-t)">${st.score?.[0] || 0}</b> ${nm(0)}</div><span class="small muted">${st.round || 1}-ci raund · ${T.target}</span><div class="grow small" style="text-align:right">${nm(1)} <b style="font-size:16px;color:var(--gold-t)">${st.score?.[1] || 0}</b></div></div>`;
     }
     const full = seats.every(Boolean);
     const startBtn = my >= 0 && !running && full ? `<div class="pad" style="padding-top:0"><button class="btn gold" style="width:100%" data-act="tstart">${st ? '🔁 Yenidən oyna' : '▶ Oyunu başlat'}</button></div>` : (!running && !full ? '<div class="small muted pad" style="padding-top:0">Masa dolanda oyun başlayacaq</div>' : '');
@@ -769,7 +814,7 @@ async function table(tid) {
       const r = st.rw || {}, wn = r.w < 0 ? 'Heç kim' : T.size === 4 ? `${nickAt(r.w)} + ${nickAt(r.w + 2)}` : nickAt(r.w);
       const mineWon = my >= 0 && r.w === my % 2;
       hEl.innerHTML = st.phase === 'over'
-        ? `<div style="text-align:center;font-size:20px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(wn)}</div><div class="small muted" style="text-align:center">Hesab ${st.score[0]} : ${st.score[1]}</div>`
+        ? `<div style="text-align:center;font-size:18px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(wn)}</div><div class="small muted" style="text-align:center">Hesab ${st.score[0]} : ${st.score[1]}</div>`
         : `<div style="text-align:center"><b>${r.blocked ? '🐟 Balıq! Oyun bağlandı. ' : ''}${esc(wn)}</b> ${r.pts ? `+${r.pts} xal` : ''}</div>${my >= 0 ? '<button class="btn gold" style="width:100%;margin-top:10px" data-act="dnext">Növbəti raund ›</button>' : ''}`;
       if (st.phase === 'over' && mineWon && rewarded !== st.id) { rewarded = st.id; claimWin(30, {}, 'domino'); }
       return;
@@ -866,7 +911,7 @@ async function table(tid) {
     const turnNick = nickAt(st.turn === 'w' ? 0 : 1);
     if (st.phase === 'over') {
       const wn = nickAt(st.winner === 'w' ? 0 : 1);
-      hEl.innerHTML = `<div style="text-align:center;font-size:20px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(wn)}${st.mars ? ' · MARS!' : ''}</div>`;
+      hEl.innerHTML = `<div style="text-align:center;font-size:18px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(wn)}${st.mars ? ' · MARS!' : ''}</div>`;
       if (col && st.winner === col && rewarded !== st.id) { rewarded = st.id; claimWin(st.mars ? 50 : 30, {}, 'nard'); }
       return;
     }
@@ -926,13 +971,13 @@ async function table(tid) {
     const lead = st.plays[0];
     bEl.innerHTML = `<div class="small muted" style="margin-bottom:8px">${esc(st.msg || '')}</div>
       <div class="row" style="gap:14px;align-items:center">
-        <div class="bdeck"><div class="row" style="gap:4px">${st.deck.length > 1 ? bCard(null, 'sm') : ''}${st.deck.length ? bCard(st.trumpCard, 'sm trump') : ''}</div><div class="small muted" style="text-align:center">Kozır <b style="color:${'hd'.includes(st.trump) ? '#ff6b72' : '#fff'};font-size:15px">${BSUIT[st.trump]}</b> · ${st.deck.length}</div></div>
+        <div class="bdeck"><div class="row" style="gap:4px">${st.deck.length > 1 ? bCard(null, 'sm') : ''}${st.deck.length ? bCard(st.trumpCard, 'sm trump') : ''}</div><div class="small muted" style="text-align:center">Kozır <b style="color:${'hd'.includes(st.trump) ? '#ff6b72' : '#fff'};font-size:14px">${BSUIT[st.trump]}</b> · ${st.deck.length}</div></div>
         <div class="grow" style="display:flex;flex-direction:column;gap:8px">${st.plays.length ? st.plays.map((p) => `<div class="row" style="gap:6px"><span class="small" style="width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${st.best === p.s ? 'color:var(--gold-t);font-weight:700' : 'color:var(--dim)'}">${esc(nickAt(p.s))}</span>${p.c.map((c) => bCard(p.k === 'drop' ? null : c, 'sm')).join('')}${p.k === 'drop' ? '<span class="small muted">atdı</span>' : ''}</div>`).join('') : '<div class="small muted">Masa boşdur</div>'}</div>
       </div>`;
     if (st.phase !== 'play') {
       const r = st.rw || {};
       hEl.innerHTML = st.phase === 'over'
-        ? `<div style="text-align:center;font-size:20px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(nickAt(st.winner))}</div>`
+        ? `<div style="text-align:center;font-size:18px;font-weight:800;color:var(--gold-t)">🏆 Qalib: ${esc(nickAt(st.winner))}</div>`
         : `<div style="text-align:center"><b>${esc(nickAt(r.w))}</b> raundu qazandı <span class="muted">(${esc(r.why || '')})</span></div>${my >= 0 ? '<button class="btn gold" style="width:100%;margin-top:10px" data-act="bnext">Növbəti raund ›</button>' : ''}`;
       if (st.phase === 'over' && my === st.winner && rewarded !== st.id) { rewarded = st.id; claimWin(30, {}, 'bura'); }
       return;
@@ -1175,7 +1220,7 @@ function dailyCard() {
   const d = daily();
   const L = lvl(me.xp), cur = (me.xp || 0) - lvlXp(L), need = lvlXp(L + 1) - lvlXp(L);
   return `<div class="card pad" style="display:flex;flex-direction:column;gap:10px">
-    <div class="row"><b style="font-size:16px" class="grow">⭐ Səviyyə ${L}</b><span class="small muted">${me.xp || 0} XP · növbəti: ${lvlXp(L + 1)}</span></div>
+    <div class="row"><b style="font-size:15px" class="grow">⭐ Səviyyə ${L}</b><span class="small muted">${me.xp || 0} XP · növbəti: ${lvlXp(L + 1)}</span></div>
     <div class="bar"><i style="width:${Math.min(100, (cur / need) * 100)}%"></i></div>
     <div class="row" style="margin-top:4px"><b class="grow">📋 Gündəlik tapşırıqlar</b><a href="#wheel" class="btn gl sm">🎡 Bəxt çarxı${me.lastSpin === dayKey() ? '' : ' <span class="unread" style="margin-left:4px">1</span>'}</a></div>
     ${DAILY.map((t) => { const v = Math.min(d[t.k] || 0, t.n), ok = v >= t.n, done = d.done?.[t.k];
@@ -1197,7 +1242,7 @@ function wheel() {
     <div style="position:relative;width:300px;height:300px;margin:10px auto">
       <div style="position:absolute;left:50%;top:-6px;transform:translateX(-50%);z-index:2;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:24px solid var(--gold)"></div>
       <div id="wh" style="width:300px;height:300px;border-radius:50%;border:6px solid var(--gold);background:conic-gradient(${grad});position:relative;transition:transform 4.5s cubic-bezier(.12,.7,.15,1)">
-        ${WHEEL.map((w, i) => `<div style="position:absolute;left:50%;top:50%;transform:rotate(${i * seg + seg / 2}deg) translateY(-110px) rotate(90deg);transform-origin:0 0;font-weight:800;font-size:13px;color:${w.v || w.xp ? '#ecd294' : '#8b94a7'};white-space:nowrap;margin-left:-26px">${w.t}</div>`).join('')}
+        ${WHEEL.map((w, i) => `<div style="position:absolute;left:50%;top:50%;transform:rotate(${i * seg + seg / 2}deg) translateY(-110px) rotate(90deg);transform-origin:0 0;font-weight:800;font-size:12px;color:${w.v || w.xp ? '#ecd294' : '#8b94a7'};white-space:nowrap;margin-left:-26px">${w.t}</div>`).join('')}
         <div style="position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:26px">🍵</div>
       </div></div>
     <div class="card pad" id="wres" style="text-align:center;width:100%">${used ? 'Bu gün artıq fırlatmısan. Sabah yenə gəl!' : 'Fırlat və bəxtini yoxla!'}</div>
@@ -1255,19 +1300,19 @@ function meet() {
       return;
     }
     const q = queue(), u = q[0];
-    el.innerHTML = `<div class="tabs" style="margin-bottom:10px">${[['Q', 'Qadınlar'], ['K', 'Kişilər'], ['all', 'Hamısı']].map(([k, l]) => `<button data-act="msex" data-v="${k}" class="${meetSex === k ? 'on' : ''}" style="height:38px;font-size:13px">${l}</button>`).join('')}</div>` +
+    el.innerHTML = `<div class="tabs" style="margin-bottom:10px">${[['Q', 'Qadınlar'], ['K', 'Kişilər'], ['all', 'Hamısı']].map(([k, l]) => `<button data-act="msex" data-v="${k}" class="${meetSex === k ? 'on' : ''}" style="height:38px;font-size:12px">${l}</button>`).join('')}</div>` +
       (!u ? '<div class="card empty">Hələlik başqa kart yoxdur. Sonra yenə bax!</div>' : `
       <div class="card meetcard" id="mcard">
         <div class="mc-top" style="background:${avColor(u.nick)}"><span>${esc([...u.nick][0])}</span>${onl[u.uid] ? '<i class="mc-on">● online</i>' : ''}</div>
         <div class="pad" style="display:flex;flex-direction:column;gap:6px">
-          <div style="font-size:22px">${nickHtml(u, u.uid, false)}</div>
+          <div style="font-size:19px">${nickHtml(u, u.uid, false)}</div>
           <div class="muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} yaş</div>
-          ${u.status ? `<div style="font-size:15px">“${esc(u.status)}”</div>` : ''}
+          ${u.status ? `<div style="font-size:14px">“${esc(u.status)}”</div>` : ''}
           <div class="row" style="gap:6px;flex-wrap:wrap">${badgesOf(u).map(([ic, n]) => `<span class="tag gold" style="margin:0">${ic} ${n}</span>`).join('')}</div>
         </div></div>
       <div class="row" style="justify-content:center;gap:28px;margin-top:12px">
         <button class="mbtn" data-act="mpass" data-uid="${u.uid}" aria-label="Keç">✕</button>
-        <a class="mbtn" href="#profile/${u.uid}" aria-label="Profil" style="font-size:22px">👤</a>
+        <a class="mbtn" href="#profile/${u.uid}" aria-label="Profil" style="font-size:19px">👤</a>
         <button class="mbtn like" data-act="mlike" data-uid="${u.uid}" data-nick="${esc(u.nick)}" aria-label="Bəyən">❤</button>
       </div><div class="note" style="margin-top:8px">Sağa sürüşdür: bəyən · sola: keç. İkiniz də bəyənsəniz, yazışa bilərsiniz.</div>`);
     const card = document.getElementById('mcard'); if (!card) return;
@@ -1322,7 +1367,7 @@ async function chat(other) {
     <div id="rbarq"></div>
     ${me.muted ? '<div class="composer"><span class="muted small">Sən susdurulmusan, mesaj yaza bilməzsən.</span></div>' : `
     <form class="composer" data-form="dm" data-other="${other}" data-cid="${cid}" data-onick="${esc(o.nick)}">
-      <button type="button" class="btn ghost" data-act="rec" data-keep aria-label="Səsli mesaj" id="recb" style="width:44px;padding:0;font-size:18px">🎤</button>
+      <button type="button" class="btn ghost" data-act="rec" data-keep aria-label="Səsli mesaj" id="recb" style="width:44px;padding:0;font-size:16px">🎤</button>
       <label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off" id="dmi"></label>
       <button class="btn gold" data-keep>Göndər</button></form>`}
   </div>`;
@@ -1347,7 +1392,7 @@ async function chat(other) {
         + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx">${esc(m.text)}</span>`)
         + `<div class="t">${tm(m.ts)}${mine && m === lastMine ? (seenOther >= (m.ts || 0) ? ' <b style="color:#3b6ea5">✓✓</b>' : ' ✓') : ''}</div></div>`
         + (Object.keys(rc).length ? `<div class="rx">${Object.entries(rc).map(([e, n]) => `${e}${n > 1 ? n : ''}`).join(' ')}</div>` : '')
-        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:13px;font-weight:700">↩ Cavab</button></div>` : '')
+        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:12px;font-weight:700">↩ Cavab</button></div>` : '')
         + '</div>'; }).join('') : '<div class="empty">İlk mesajı sən yaz</div>';
     if (atBottom || !draw.done) tb.scrollTop = tb.scrollHeight;
     draw.done = true;
@@ -1535,13 +1580,13 @@ function roomExtras(rid, getNow, getMembers, advance, addSong) {
   watch(query(ref(db, `roomhist/${rid}`), limitToLast(15)), (s) => {
     const arr = []; s.forEach((c) => { arr.push(c.val()); }); arr.reverse();
     const el = document.getElementById('rhist'); if (!el) return;
-    el.innerHTML = arr.length ? arr.map((h) => `<div class="vrow" style="font-size:14px;gap:10px"><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(h.title)}</span><span class="small" style="color:var(--v-dim)">${esc(h.by)}</span><button class="chip" data-act="readd" data-vid="${esc(h.vid)}" data-title="${esc(h.title)}" aria-label="Yenidən əlavə et">+</button></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Hələ heç nə çalınmayıb</div>';
+    el.innerHTML = arr.length ? arr.map((h) => `<div class="vrow" style="font-size:13px;gap:10px"><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(h.title)}</span><span class="small" style="color:var(--v-dim)">${esc(h.by)}</span><button class="chip" data-act="readd" data-vid="${esc(h.vid)}" data-title="${esc(h.title)}" aria-label="Yenidən əlavə et">+</button></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Hələ heç nə çalınmayıb</div>';
   });
   watch(ref(db, `favs/${me.uid}`), (s) => {
     favs = s.val() || {}; drawBar();
     const el = document.getElementById('rfavs'); if (!el) return;
     const arr = Object.entries(favs).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
-    el.innerHTML = arr.length ? arr.map(([vid, f]) => `<div class="vrow" style="font-size:14px;gap:10px"><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">❤️ ${esc(f.title)}</span><button class="chip" data-act="readd" data-vid="${esc(vid)}" data-title="${esc(f.title)}" aria-label="Növbəyə əlavə et">+</button></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Bəyəndiyin mahnılarda 🤍 bas, burada qalsın</div>';
+    el.innerHTML = arr.length ? arr.map(([vid, f]) => `<div class="vrow" style="font-size:13px;gap:10px"><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">❤️ ${esc(f.title)}</span><button class="chip" data-act="readd" data-vid="${esc(vid)}" data-title="${esc(f.title)}" aria-label="Növbəyə əlavə et">+</button></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Bəyəndiyin mahnılarda 🤍 bas, burada qalsın</div>';
   });
   return {
     drawBar,
@@ -1566,7 +1611,7 @@ function vrooms() {
     arr.sort((a, b) => b.n - a.n || (b.created || 0) - (a.created || 0));
     const el = document.getElementById('vrl'); if (!el) return;
     el.innerHTML = arr.length ? arr.map((r) => `<a class="card pad row" href="#vroom/${r.id}" style="gap:12px;color:var(--text)"><span style="font-size:30px">🎙</span>
-      <div class="grow" style="min-width:0"><b style="font-size:15px">${esc(r.name)}</b><div class="small muted">${esc(r.ownerNick)} · ${Object.keys(r.stage || {}).length} danışır · ${r.n} nəfər</div></div><span class="btn vio sm">Gir</span></a>`).join('')
+      <div class="grow" style="min-width:0"><b style="font-size:14px">${esc(r.name)}</b><div class="small muted">${esc(r.ownerNick)} · ${Object.keys(r.stage || {}).length} danışır · ${r.n} nəfər</div></div><span class="btn vio sm">Gir</span></a>`).join('')
       : '<div class="empty">Hələ səsli otaq yoxdur. İlkini sən aç!</div>';
   });
 }
@@ -1655,7 +1700,7 @@ function drawTour() {
   const [ic, t, d, tab] = TOUR[tourStep];
   if (tab) document.querySelector(`.tabbar a[href="#${tab}"]`)?.classList.add('hl');
   const el = document.createElement('div'); el.id = 'tour'; el.className = 'tour';
-  el.innerHTML = `<div class="tourbox" role="dialog" aria-label="${esc(t)}"><div style="font-size:40px">${ic}</div><b style="font-size:19px">${esc(t)}</b><div class="muted" style="line-height:1.5">${esc(d)}</div>
+  el.innerHTML = `<div class="tourbox" role="dialog" aria-label="${esc(t)}"><div style="font-size:40px">${ic}</div><b style="font-size:17px">${esc(t)}</b><div class="muted" style="line-height:1.5">${esc(d)}</div>
     <div class="row" style="gap:6px;justify-content:center">${TOUR.map((_, i) => `<i class="tdot ${i === tourStep ? 'on' : ''}"></i>`).join('')}</div>
     <div class="row" style="gap:8px;width:100%"><button class="btn ghost" data-act="tourskip" style="flex:1">Keç</button><button class="btn gold" data-act="tournext" style="flex:2">${tourStep === TOUR.length - 1 ? 'Başla' : 'Davam ›'}</button></div></div>`;
   document.body.appendChild(el);
@@ -1670,8 +1715,8 @@ function bankPage() {
   const draw = () => {
     const b = me.bank, int = bankInterest(b);
     $app.innerHTML = top('') + strip('🪙 Çayxana bankı') + `<div class="page">
-      <div class="card pad row" style="gap:18px"><div class="grow"><div class="small muted">Balın</div><b style="font-size:24px;color:var(--gold-t)">${fmtBal(me.bal)}</b></div>
-        <div style="text-align:right"><div class="small muted">Bankda</div><b style="font-size:18px">${fmtBal(b ? b.amt + int : 0)}</b></div></div>
+      <div class="card pad row" style="gap:18px"><div class="grow"><div class="small muted">Balın</div><b style="font-size:21px;color:var(--gold-t)">${fmtBal(me.bal)}</b></div>
+        <div style="text-align:right"><div class="small muted">Bankda</div><b style="font-size:16px">${fmtBal(b ? b.amt + int : 0)}</b></div></div>
       <form class="card pad" data-form="txsend" style="display:flex;flex-direction:column;gap:10px">
         <b>💸 Bal göndər</b>
         <div class="small muted">Dostuna bal köçür. Köçürmə haqqı ${TX_FEE * 100}% (ən azı 1 bal) — o pul yox olur, buna görə bal getdikcə qiymətli olur.</div>
@@ -1694,7 +1739,7 @@ function bankPage() {
   watch(query(ref(db, 'txlog/' + me.uid), limitToLast(20)), (s) => {
     const arr = []; s.forEach((c) => { arr.push(c.val()); }); arr.reverse();
     const el = document.getElementById('txl'); if (!el) return;
-    el.innerHTML = arr.length ? arr.map((t) => `<div class="person"><span style="font-size:20px">${t.in ? '📥' : '📤'}</span><div class="grow"><b>${esc(t.nick)}</b><div class="small muted">${tm(t.ts)}</div></div><b style="color:${t.in ? 'var(--green)' : 'var(--red)'}">${t.in ? '+' : '−'}${fmtBal(t.amt)}</b></div>`).join('') : '<div class="empty">Hələ köçürmə yoxdur</div>';
+    el.innerHTML = arr.length ? arr.map((t) => `<div class="person"><span style="font-size:18px">${t.in ? '📥' : '📤'}</span><div class="grow"><b>${esc(t.nick)}</b><div class="small muted">${tm(t.ts)}</div></div><b style="color:${t.in ? 'var(--green)' : 'var(--red)'}">${t.in ? '+' : '−'}${fmtBal(t.amt)}</b></div>`).join('') : '<div class="empty">Hələ köçürmə yoxdur</div>';
   });
 }
 async function txSend(f) {
@@ -1739,10 +1784,10 @@ function topup() {
   setWhere('AZN artır');
   const m10 = settings.m10 || '', name = settings.m10name || '';
   $app.innerHTML = top('') + strip('💳 AZN artır') + `<div class="page">
-    <div class="card pad row"><div class="grow"><div class="small muted">Hazırkı AZN</div><b style="font-size:24px;color:var(--gold-t)">${azn(me.azn)}</b></div></div>
+    <div class="card pad row"><div class="grow"><div class="small muted">Hazırkı AZN</div><b style="font-size:21px;color:var(--gold-t)">${azn(me.azn)}</b></div></div>
     ${m10 ? `<form class="card pad" data-form="payreq" style="display:flex;flex-direction:column;gap:12px">
       <div><b>1.</b> m10 tətbiqində bu nömrəyə pul köçür:</div>
-      <div class="row" style="gap:10px;background:#221d10;border:1px solid #4a3d1c;border-radius:12px;padding:12px"><div class="grow"><b style="font-size:20px;letter-spacing:.5px;color:var(--gold-t)">${esc(m10)}</b>${name ? `<div class="small muted">${esc(name)}</div>` : ''}</div><button type="button" class="btn gl sm" data-act="m10copy">Kopyala</button></div>
+      <div class="row" style="gap:10px;background:#221d10;border:1px solid #4a3d1c;border-radius:12px;padding:12px"><div class="grow"><b style="font-size:18px;letter-spacing:.5px;color:var(--gold-t)">${esc(m10)}</b>${name ? `<div class="small muted">${esc(name)}</div>` : ''}</div><button type="button" class="btn gl sm" data-act="m10copy">Kopyala</button></div>
       <div><b>2.</b> Məbləği seç:</div>
       <div class="row" style="gap:6px;flex-wrap:wrap" id="ppk">${PAY_PACKS.map((a) => `<button type="button" class="chip ${payAmt === a ? 'on' : ''}" data-act="paypk" data-v="${a}">${a} AZN</button>`).join('')}</div>
       <label class="f">Və ya başqa məbləğ (AZN)<input class="inp" name="amt" type="number" inputmode="decimal" min="1" max="500" step="0.01" value="${payAmt}"></label>
@@ -1832,7 +1877,7 @@ function shopPage() {
     const keys = Object.keys(ITEMS).filter((k) => shop[k]);
     $app.innerHTML = top('') + strip('Mağaza') + `
     <div class="page">
-      <div class="card pad row"><div class="grow row" style="gap:18px"><div><div class="small muted">AZN</div><b style="font-size:20px">${azn(me.azn)}</b></div><div><div class="small muted">Bal</div><b style="font-size:20px">${fmtBal(me.bal)}</b></div></div></div>
+      <div class="card pad row"><div class="grow row" style="gap:18px"><div><div class="small muted">AZN</div><b style="font-size:18px">${azn(me.azn)}</b></div><div><div class="small muted">Bal</div><b style="font-size:18px">${fmtBal(me.bal)}</b></div></div></div>
       <div class="tabs"><button data-act="cur" data-v="azn" class="${shopCur === 'azn' ? 'on' : ''}">AZN ilə</button><button data-act="cur" data-v="bal" class="${shopCur === 'bal' ? 'on' : ''}">Bal ilə</button></div>
       <div class="card" style="overflow:hidden">${keys.length ? keys.map((k) => {
         const price = shop[k][shopCur]; const has = k === 'vip' ? isVip(me) : me.perks?.[k];
@@ -1840,7 +1885,7 @@ function shopPage() {
         const canBuy = price != null && (me[shopCur] || 0) >= price;
         return `<div style="border-bottom:1px solid #1f2533"><div class="person" style="border:0">
           <div class="grow"><b>${ITEMS[k][0]}</b>${has && k !== 'color' ? ` <span class="tag gold">${k === 'vip' ? 'bitir: ' + new Date(me.perks.vip).toLocaleDateString('az') : 'var'}</span>` : ''}<div class="small muted">${ITEMS[k][1]}</div></div>
-          <b style="color:var(--gold-t);font-size:14px">${pTxt}</b>
+          <b style="color:var(--gold-t);font-size:13px">${pTxt}</b>
           ${k === 'color' ? '' : `<button class="btn gl sm" data-act="buy" data-item="${k}" ${!canBuy || (has && k !== 'color') ? 'disabled' : ''}>Al</button>`}</div>
           ${k === 'color' && price != null ? `<div class="swatches">${COLORS.map((c) => `<button aria-label="Bu rəngi al" data-act="buy" data-item="color" data-color="${c}" style="background:${c}" ${canBuy ? '' : 'disabled'}></button>`).join('')}</div>` : ''}
         </div>`;
@@ -1891,7 +1936,7 @@ function rooms() {
     document.getElementById('rc').textContent = `${arr.length} otaq · ${arr.reduce((a, r) => a + cnt(r), 0)} nəfər`;
     document.getElementById('rl').innerHTML = arr.length ? arr.map((r) => `
       <div class="vcard room" style="${r.radio ? 'border-color:var(--gold-line)' : ''}"><div class="ico" style="background:${theme(r).c};font-size:26px">${theme(r).ic}</div>
-        <div class="grow"><b style="font-size:15px">${esc(r.name)}</b>${r.radio ? ' <span class="tag gold">RƏSMİ</span>' : ''}${r.private ? ' <span class="tag gold">şəxsi</span>' : ''}
+        <div class="grow"><b style="font-size:14px">${esc(r.name)}</b>${r.radio ? ' <span class="tag gold">RƏSMİ</span>' : ''}${r.private ? ' <span class="tag gold">şəxsi</span>' : ''}
           <div class="small" style="color:var(--v-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.now?.title ? 'İndi: ' + esc(r.now.title) : 'Mahnı yoxdur'}</div>
           <div class="small" style="color:var(--v-dim)">${esc(r.ownerNick)} · ${cnt(r)} nəfər</div></div>
         <a class="btn vio sm" href="#room/${r.id}">Qoşul</a></div>`).join('') : '<div class="empty">Hələ otaq yoxdur. İlk otağı sən yarat!</div>';
@@ -1924,7 +1969,7 @@ async function room(rid) {
   pageSubs.push(() => update(ref(db, 'online/' + me.uid), { room: null }).catch(() => {}));
   $app.innerHTML = top('rooms') + `
   <div class="mey"><div class="page" style="padding:12px">
-    <div class="row" style="justify-content:space-between;padding:0 2px"><div class="row" style="align-items:baseline"><h1 style="margin:0;font:800 22px 'Playfair Display',Georgia,serif;color:#f1eefc">${theme(R).ic} ${esc(R.name)}</h1><span class="small" style="color:var(--v-dim)" id="mc"></span></div><span class="small" style="color:var(--green);font-weight:600">● canlı</span></div>
+    <div class="row" style="justify-content:space-between;padding:0 2px"><div class="row" style="align-items:baseline"><h1 style="margin:0;font:800 19px 'Playfair Display',Georgia,serif;color:#f1eefc">${theme(R).ic} ${esc(R.name)}</h1><span class="small" style="color:var(--v-dim)" id="mc"></span></div><span class="small" style="color:var(--green);font-weight:600">● canlı</span></div>
     <div class="vcard">
       <div class="video"><div id="yt"></div><div class="idle" id="idle">${svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', 'width="40" height="40" fill="none" stroke="#8f86b3" stroke-width="1.6"')}<span>Mahnı yoxdur. Aşağıdan axtar və əlavə et.</span></div>
         <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div><div class="floats" id="rfl"></div></div>
@@ -1932,8 +1977,8 @@ async function room(rid) {
       <div class="ctrl">
         <button class="cb" data-act="rnext" aria-label="Növbəti" id="bn"><svg viewBox="0 0 24 24" fill="none" stroke="#e0d6ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/></svg></button>
         <button class="cb play" data-act="rplay" aria-label="Oxut / dayandır" id="bp">${PAUSE}</button>
-        <div class="grow" style="padding-left:4px"><div id="nt" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="small" style="color:var(--v-dim)" id="ni"></div></div>
-        <button class="cb" data-act="rmini" aria-label="Kiçik ekran / yalnız səs" title="Kiçik ekran" style="font-size:15px">🎧</button>
+        <div class="grow" style="padding-left:4px"><div id="nt" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="small" style="color:var(--v-dim)" id="ni"></div></div>
+        <button class="cb" data-act="rmini" aria-label="Kiçik ekran / yalnız səs" title="Kiçik ekran" style="font-size:14px">🎧</button>
       </div>
     </div>
     <form class="vcard pad" data-form="yts" style="display:flex;flex-direction:column;gap:10px">
@@ -1946,7 +1991,7 @@ async function room(rid) {
       ${me.muted ? '<div class="small muted" style="padding:10px 14px;border-top:1px solid var(--v-line)">Sən susdurulmusan.</div>' : `
       <form class="row" data-form="rchat" data-rid="${rid}" style="padding:10px;border-top:1px solid var(--v-line)"><label class="grow"><span class="hide">Mesaj</span><input class="vinp" name="t" maxlength="300" placeholder="Mesaj yaz…" autocomplete="off"></label><button class="btn gold" data-keep>Göndər</button></form>`}
     </div>
-    <button class="vcard" data-act="rmore" id="rmoreb" style="width:100%;padding:12px;color:#c4b2ff;font:700 14px Inter,sans-serif;cursor:pointer">⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)</button>
+    <button class="vcard" data-act="rmore" id="rmoreb" style="width:100%;padding:12px;color:#c4b2ff;font:700 13px Inter,sans-serif;cursor:pointer">⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)</button>
     <div id="rmore" style="display:none;flex-direction:column;gap:12px">
       <div class="vcard"><div class="ttl">Reaksiya və səs</div><div class="row" id="rbar" style="padding:10px;gap:6px;flex-wrap:wrap"></div>
         <label class="row small" style="padding:0 14px 12px;gap:10px;color:var(--v-text)">🔊 Musiqi səsi<input type="range" min="0" max="100" id="rvol" style="flex:1;accent-color:var(--gold)"></label></div>
@@ -1956,8 +2001,8 @@ async function room(rid) {
       <div class="vcard"><div class="ttl">🕘 Son çalınanlar</div><div id="rhist"></div></div>
       <div class="vcard"><div class="ttl">❤️ Sevimlilərim</div><div id="rfavs"></div></div>
       <div class="vcard">
-        <button class="vrow" data-act="share" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px">Linki paylaş <span class="small" style="color:var(--v-dim)">›</span></button>
-        ${R.owner === me.uid || isAdmin ? `<button class="vrow" data-act="delroom" data-rid="${rid}" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:15px;color:var(--red)">Otağı bağla <span class="small">›</span></button>` : ''}
+        <button class="vrow" data-act="share" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:14px">Linki paylaş <span class="small" style="color:var(--v-dim)">›</span></button>
+        ${R.owner === me.uid || isAdmin ? `<button class="vrow" data-act="delroom" data-rid="${rid}" style="width:100%;background:none;border:0;border-bottom:1px solid #241d42;cursor:pointer;font-size:14px;color:var(--red)">Otağı bağla <span class="small">›</span></button>` : ''}
         <a class="vrow" href="#rooms">Bütün otaqlar <span class="small" style="color:var(--v-dim)">›</span></a>
       </div>
     </div>
@@ -1983,13 +2028,13 @@ async function room(rid) {
     const el = document.getElementById('rset'); if (!el) return;
     const ms = Object.entries(members).filter(([id]) => id !== me.uid);
     const opt = (k, v, l) => `<button class="chip ${((cfg[k] || (k === 'add' || k === 'ctl' ? 'all' : '')) === v) ? 'on' : ''}" data-act="rcfg" data-k="${k}" data-v="${v}" ${isOwner() ? '' : 'disabled'}>${l}</button>`;
-    const tog = (k, l, def) => { const on = cfg[k] === undefined ? def : !!cfg[k]; return `<div class="vrow" style="font-size:14px"><span>${l}</span><button class="sw ${on ? 'on' : ''}" data-act="rcfg" data-k="${k}" data-v="${on ? '0' : '1'}" ${isOwner() ? '' : 'disabled'} aria-label="${l}"><i></i></button></div>`; };
+    const tog = (k, l, def) => { const on = cfg[k] === undefined ? def : !!cfg[k]; return `<div class="vrow" style="font-size:13px"><span>${l}</span><button class="sw ${on ? 'on' : ''}" data-act="rcfg" data-k="${k}" data-v="${on ? '0' : '1'}" ${isOwner() ? '' : 'disabled'} aria-label="${l}"><i></i></button></div>`; };
     el.innerHTML = `<div class="ttl">⚙️ Otaq qaydaları <span>${isOwner() ? 'sən idarə edirsən' : 'yalnız sahibi dəyişir'}</span></div>
       <div class="pad" style="display:flex;flex-direction:column;gap:8px;padding-bottom:4px">
         <div class="small" style="color:var(--v-dim)">Mahnı əlavə etmək</div><div class="row" style="gap:6px;flex-wrap:wrap">${opt('add', 'all', 'Hamı')}${opt('add', 'friends', 'Sahibin dostları')}${opt('add', 'owner', 'Yalnız sahibi')}</div>
         <div class="small" style="color:var(--v-dim)">Dayandırmaq / keçmək</div><div class="row" style="gap:6px;flex-wrap:wrap">${opt('ctl', 'all', 'Hamı')}${opt('ctl', 'owner', 'Yalnız sahibi')}</div></div>
       ${tog('dj', '🎧 DJ növbəsi (hər kəs növbə ilə)', false)}${tog('auto', '🔁 Avto-pleylist (növbə boşalanda)', true)}
-      ${isOwner() && ms.length ? `<div class="small pad" style="color:var(--v-dim);padding-bottom:0">Otaqdakılar</div>${ms.map(([id, nick]) => `<div class="vrow" style="font-size:14px"><a href="#profile/${id}" style="color:#f1eefc">${esc(nick)}</a><button class="chip" data-act="rkick" data-uid="${id}" data-nick="${esc(nick)}" style="color:var(--red)">Çıxar</button></div>`).join('')}` : ''}`;
+      ${isOwner() && ms.length ? `<div class="small pad" style="color:var(--v-dim);padding-bottom:0">Otaqdakılar</div>${ms.map(([id, nick]) => `<div class="vrow" style="font-size:13px"><a href="#profile/${id}" style="color:#f1eefc">${esc(nick)}</a><button class="chip" data-act="rkick" data-uid="${id}" data-nick="${esc(nick)}" style="color:var(--red)">Çıxar</button></div>`).join('')}` : ''}`;
   };
   watch(ref(db, `rooms/${rid}/cfg`), (s) => { cfg = s.val() || {}; drawSet(); drawNow(); });
   watch(ref(db, `rooms/${rid}/banned/${me.uid}`), (s) => { if (s.val() === true && !isAdmin) { toast('Səni bu otaqdan çıxarıblar'); location.hash = '#rooms'; } });
@@ -2008,7 +2053,7 @@ async function room(rid) {
   watch(query(ref(db, `rooms/${rid}/queue`), orderByChild('ts')), (s) => {
     queue = []; s.forEach((c) => { queue.push({ key: c.key, ...c.val() }); });
     document.getElementById('qc').textContent = queue.length;
-    document.getElementById('ql').innerHTML = queue.length ? queue.map((q, i) => `<div class="vrow" style="font-size:14px;gap:10px"><b style="width:18px;color:var(--v-dim)">${i + 1}</b><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(q.title)}</span><span class="small" style="color:var(--v-dim)">${esc(q.by)}</span></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Növbə boşdur</div>';
+    document.getElementById('ql').innerHTML = queue.length ? queue.map((q, i) => `<div class="vrow" style="font-size:13px;gap:10px"><b style="width:18px;color:var(--v-dim)">${i + 1}</b><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(q.title)}</span><span class="small" style="color:var(--v-dim)">${esc(q.by)}</span></div>`).join('') : '<div class="empty" style="color:var(--v-dim)">Növbə boşdur</div>';
   });
   watch(query(ref(db, `roomchat/${rid}`), limitToLast(60)), (s) => {
     const el = document.getElementById('rch'); if (!el) return;
@@ -2168,8 +2213,8 @@ async function doYtSearch(f) {
   try {
     lastResults = await ytSearch(q);
     box.innerHTML = (lastResults.length ? '<div class="row" style="justify-content:space-between"><span class="small" style="color:var(--v-dim)">Seç, növbəyə düşsün</span><button type="button" class="chip" data-act="yclose">✕ Bağla</button></div>' : '') + (lastResults.length ? lastResults.map((r, i) => `<div class="res">${r.th && /^https:\/\/i\.ytimg\.com\//.test(r.th) ? `<img src="${esc(r.th)}" alt="">` : '<div class="th"></div>'}
-      <div class="grow"><div style="font-size:13px;font-weight:600">${esc(r.title)}</div><div class="small" style="color:var(--v-dim)">${esc(r.ch)}</div></div>
-      <button type="button" class="btn gl sm" data-act="addq" data-i="${i}" aria-label="Növbəyə əlavə et" style="width:36px;padding:0;font-size:18px">+</button></div>`).join('') : '<div class="small" style="color:var(--v-dim)">Heç nə tapılmadı</div>');
+      <div class="grow"><div style="font-size:12px;font-weight:600">${esc(r.title)}</div><div class="small" style="color:var(--v-dim)">${esc(r.ch)}</div></div>
+      <button type="button" class="btn gl sm" data-act="addq" data-i="${i}" aria-label="Növbəyə əlavə et" style="width:36px;padding:0;font-size:16px">+</button></div>`).join('') : '<div class="small" style="color:var(--v-dim)">Heç nə tapılmadı</div>');
   } catch (e) { box.innerHTML = `<div class="small" style="color:var(--red)">${esc(errText(e))}</div>`; }
 }
 
@@ -2218,7 +2263,7 @@ function admin() {
   };
   const drawGifts = () => { const el = document.getElementById('agf'); if (!el) return;
     const keys = Object.keys(giftcat);
-    el.innerHTML = keys.length ? keys.map((k) => `<div class="person"><span style="font-size:24px">${esc(giftcat[k].icon)}</span><span class="grow">${esc(giftcat[k].name)}</span><label><span class="hide">${esc(giftcat[k].name)} qiyməti</span><input class="inp" name="g_${k}" type="number" min="1" value="${giftcat[k].bal}" style="width:100px;height:36px"></label></div>`).join('') + '<div class="pad"><button class="btn gold" style="width:100%">Qiymətləri yadda saxla</button></div>'
+    el.innerHTML = keys.length ? keys.map((k) => `<div class="person"><span style="font-size:21px">${esc(giftcat[k].icon)}</span><span class="grow">${esc(giftcat[k].name)}</span><label><span class="hide">${esc(giftcat[k].name)} qiyməti</span><input class="inp" name="g_${k}" type="number" min="1" value="${giftcat[k].bal}" style="width:100px;height:36px"></label></div>`).join('') + '<div class="pad"><button class="btn gold" style="width:100%">Qiymətləri yadda saxla</button></div>'
       : '<div class="pad"><button type="button" class="btn gold" style="width:100%" data-act="gseed">Standart hədiyyələri yarat (gül, ürək, maşın…)</button></div>'; };
   live.any = () => { drawSet(); drawGifts(); }; drawSet(); drawGifts();
   const stats = { online: 0, users: '…', today: '…', rooms: 0, reports: 0, yt: 0 };
@@ -2229,7 +2274,7 @@ function admin() {
     const box = document.getElementById('aul'); if (!box) return;
     const f = (document.getElementById('auf')?.value || '').trim().toLowerCase();
     const tabs = [['all', 'Hamısı', allUsers.length], ['on', 'Online', allUsers.filter((u) => onlineSet[u.uid]).length], ['ban', 'Ban / susdurulan', allUsers.filter((u) => u.banned || u.muted).length]];
-    document.getElementById('aut').innerHTML = tabs.map(([k, l, n]) => `<button data-act="autab" data-v="${k}" class="${auTab === k ? 'on' : ''}" style="height:40px;font-size:13px">${l} (${n})</button>`).join('');
+    document.getElementById('aut').innerHTML = tabs.map(([k, l, n]) => `<button data-act="autab" data-v="${k}" class="${auTab === k ? 'on' : ''}" style="height:40px;font-size:12px">${l} (${n})</button>`).join('');
     let list = allUsers.filter((u) => auTab === 'all' || (auTab === 'on' ? onlineSet[u.uid] : (u.banned || u.muted)));
     if (f) list = list.filter((u) => (u.nick || '').toLowerCase().includes(f) || String(u.id || '').includes(f));
     document.getElementById('aulc').textContent = allUsers.length + ' nəfər';
@@ -2353,6 +2398,11 @@ document.addEventListener('click', async (e) => {
   else if (a === 'addq') { const it = lastResults[+d.i]; if (it) { (tableCtl?.music || roomCtl)?.add(it); closeSearch(); } }
   else if (a === 'vrjoin') vroomCtl?.join();
   else if (a === 'bankout') bankOut();
+  else if (a === 'pedit') profileCtl?.edit();
+  else if (a === 'pmood') profileCtl?.mood(d.v, el);
+  else if (a === 'pcover') profileCtl?.cover(d.v, el);
+  else if (a === 'psong') profileCtl?.song(d.vid, d.title);
+  else if (a === 'psongx') profileCtl?.songx();
   else if (a === 'paypk') { payAmt = +d.v; const f = document.querySelector('form[data-form=payreq]'); if (f) f.amt.value = d.v; document.querySelectorAll('#ppk .chip').forEach((b) => b.classList.toggle('on', b === el)); }
   else if (a === 'm10copy') { try { await navigator.clipboard.writeText(settings.m10 || ''); toast('Nömrə kopyalandı'); } catch (e) { toast(settings.m10 || ''); } }
   else if (a === 'payok') adminPay(d.uid, d.id, true);
@@ -2436,6 +2486,7 @@ document.addEventListener('submit', async (e) => {
   else if (k === 'bankin') bankIn(f);
   else if (k === 'tchat') sendTableChat(f);
   else if (k === 'newroom') newRoom(f);
+  else if (k === 'profedit') profileCtl?.save(f);
   else if (k === 'status') { await set(ref(db, `users/${me.uid}/status`), clean(f.s.value).slice(0, 60)); toast('Yadda saxlandı'); }
   else if (k === 'nick') {
     const s = await get(ref(db, 'nicks/' + f.n.value.trim().toLowerCase()));
