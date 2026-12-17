@@ -2187,7 +2187,7 @@ async function room(rid) {
     <div class="rv-head"><a href="#rooms" class="rv-ic" aria-label="Otaqlar">‹</a>
       <div class="grow" style="min-width:0"><b>${theme(R).ic} ${esc(R.name)}</b><span id="mc"></span></div>
       <div class="vtop" id="vtop"></div>
-      <span class="rv-live">● canlı</span></div>
+      <button class="rv-ic rv-ppl" data-act="rside" aria-label="Otaqdakılar">☰<b id="pcount"></b></button></div>
     <div class="video"><div id="yt"></div><div class="idle" id="idle">${svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', 'width="40" height="40" fill="none" stroke="#e9b98a" stroke-width="1.6"')}<span>Mahnı yoxdur. 🔍 ilə axtar və əlavə et.</span></div>
       <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div><div class="floats" id="rfl"></div></div>
     <div class="prog"><i id="pg"></i></div>
@@ -2231,7 +2231,9 @@ async function room(rid) {
       <button class="rv-ic" data-act="share" aria-label="Paylaş">↗</button>
       <button class="rv-ic" data-act="rmore2" aria-label="Daha çox">⋯</button>
     </div>
-  </div>`;
+  </div>
+  <div class="rv-shade" data-act="rside" aria-hidden="true"></div>
+  <aside class="rv-side" id="rside" aria-label="Otaqdakılar"><div class="rvs-h"><b>Otaqdakılar</b><span id="pc2"></span></div><div id="rsl"></div></aside>`;
 
   // membership
   const mRef = ref(db, `rooms/${rid}/members/${me.uid}`);
@@ -2283,6 +2285,8 @@ async function room(rid) {
     members = s.val() || {}; const n = Object.keys(members).length; drawSet();
     if (joinKnown) Object.entries(members).forEach(([uid, nick]) => { if (!joinKnown.has(uid) && uid !== me.uid) joinNote(uid, typeof nick === 'string' ? nick : '?'); });
     joinKnown = new Set(Object.keys(members));
+    const pc = document.getElementById('pcount'); if (pc) pc.textContent = n;
+    try { drawSide(); } catch (e) {}
     document.getElementById('mc').textContent = n + ' nəfər'; document.getElementById('mc2').textContent = n + ' nəfər';
     drawNow();
   });
@@ -2378,7 +2382,23 @@ async function room(rid) {
     unlock: () => { unlocked = true; document.getElementById('tap').style.display = 'none'; if (player && ready) { quiet(); player.unMute(); if (!now?.paused) player.playVideo(); sync(); } },
   };
   roomCtl.extras = roomExtras(rid, () => now, () => members, advance, roomCtl.add);
-  let vPeers = {}, vKnown = null;
+  let vPeers = {}, vKnown = null, myFr = {}; const pInfo = {};
+  watch(ref(db, 'friends/' + me.uid), (s) => { myFr = s.val() || {}; drawSide(); });
+  function drawSide() {
+    const el = document.getElementById('rsl'); if (!el) return;
+    const ids = Object.keys(members).sort((a, b) => (a === me.uid ? -1 : b === me.uid ? 1 : (vPeers[b] ? 1 : 0) - (vPeers[a] ? 1 : 0)));
+    const pc2 = document.getElementById('pc2'); if (pc2) pc2.textContent = ids.length + ' nəfər';
+    el.innerHTML = ids.map((id) => {
+      const nick = typeof members[id] === 'string' ? members[id] : '?', info = pInfo[id] || {}, v = vPeers[id];
+      const mic = v ? (v.muted ? '<span class="rsm off">🔇</span>' : '<span class="rsm on">🎙</span>') : '<span class="rsm" aria-label="səsdə deyil"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#e9c9a6" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg></span>';
+      const fr = id === me.uid ? '<span class="small" style="color:#e9c9a6">sən</span>' : myFr[id] === 'ok' ? '<span class="rsfr ok" title="Dostsunuz">✓</span>' : myFr[id] ? '<span class="rsfr" title="Təklif var">⏳</span>'
+        : `<button class="rsfr" data-act="fradd" data-uid="${id}" data-nick="${esc(nick)}" aria-label="Dostluq təklifi göndər">👤+</button>`;
+      return `<div class="rsi">${id === me.uid ? '' : `<a href="#profile/${id}" class="rsa" aria-label="${esc(nick)} profili"></a>`}<div class="rsav ${v && !v.muted ? 'talk' : ''}">${avatar({ nick, ava: info.ava || v?.ava, perks: info.vip ? { vip: info.vip } : null })}</div>
+        <div class="grow" style="min-width:0"><b class="rsn" style="color:${info.sex === 'Q' ? 'var(--q)' : '#fff'}">${isVip(info) ? '💎 ' : ''}${esc(nick)}</b><div class="rss">${mic}<span>${info.age ? info.age + ' yaş' : ''}${info.city ? ' · ' + esc(info.city) : ''}</span></div></div>${fr}</div>`;
+    }).join('') || '<div class="empty" style="color:#e9c9a6">Heç kim yoxdur</div>';
+    ids.forEach((id) => { if (!(id in pInfo)) { pInfo[id] = null; get(ref(db, 'online/' + id)).then((s) => { pInfo[id] = s.val() || {}; drawSide(); }).catch(() => {}); } });
+  }
+  pageSubs.push(() => document.body.classList.remove('rvside'));
   const drawVTop = () => {
     const el = document.getElementById('vtop'); if (!el) return;
     const ids = Object.keys(vPeers).sort((a, b) => (a === me.uid ? -1 : b === me.uid ? 1 : (vPeers[a].ts || 0) - (vPeers[b].ts || 0)));
@@ -2393,7 +2413,7 @@ async function room(rid) {
     onPeers: (p) => {
       vPeers = p || {};
       if (vKnown) Object.entries(vPeers).forEach(([id, v]) => { if (!vKnown.has(id) && id !== me.uid) joinNote(id, v.nick, '🎙 səsə qoşuldu', { nick: v.nick, ava: v.ava }); });
-      drawVTop(); vKnown = new Set(Object.keys(vPeers));
+      drawVTop(); drawSide(); vKnown = new Set(Object.keys(vPeers));
     },
   });
   roomCtl.micTap = () => { if (voiceOn) roomCtl.voice.leave(); else roomCtl.voice.join(); };
@@ -2813,6 +2833,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'rmini') roomCtl?.mini();
   else if (a === 'rsearch') { const w = document.getElementById('rsrchw'); if (w) { const open = w.style.display === 'none'; w.style.display = open ? '' : 'none'; if (open) { w.scrollIntoView({ behavior: 'smooth', block: 'start' }); w.querySelector('input')?.focus(); } } }
   else if (a === 'rvoice') roomCtl?.micTap();
+  else if (a === 'rside') document.body.classList.toggle('rvside');
   else if (a === 'rmore2') { const m = document.getElementById('rmore'); if (m) { if (m.style.display === 'none') { m.style.display = 'flex'; m.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else m.style.display = 'none'; } }
   else if (a === 'rmore') { const m = document.getElementById('rmore'), open = m.style.display === 'none'; m.style.display = open ? 'flex' : 'none'; el.textContent = open ? '▴ Gizlət' : '⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)'; }
   else if (a === 'share') { const url = location.href; try { if (navigator.share) await navigator.share({ title: 'Çayxana · Musiqi otağı', url }); else { await navigator.clipboard.writeText(url); toast('Link kopyalandı'); } } catch (x) {} }
