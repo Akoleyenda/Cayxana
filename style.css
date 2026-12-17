@@ -538,3 +538,5 @@ body.inroom .mey.rave{max-width:720px;margin:0 auto;box-shadow:0 0 40px #000c}
 body.inroom .mey.rave>.video:not(.mini){aspect-ratio:auto;height:min(calc(min(100vw,720px) * .5625),42dvh)}
 body.inroom .rv-side{right:max(0px,calc((100vw - 720px) / 2))}
 body.inroom.rvside .mey.rave{transform:translateX(calc(-1 * min(70vw,380px)))}
+.rv-side{visibility:hidden;transition:transform .35s cubic-bezier(.3,.7,.2,1),visibility 0s linear .35s}
+body.rvside .rv-side{visibility:visible;transition:transform .35s cubic-bezier(.3,.7,.2,1),visibility 0s}
