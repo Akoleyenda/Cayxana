@@ -1752,7 +1752,7 @@ function voiceRoom(rid, onState = () => {}, opts = {}) {
       const pRef = ref(db, `voice/${rid}/peers/${me.uid}`);
       onDisconnect(pRef).remove(); onDisconnect(ref(db, `voice/${rid}/sig/${me.uid}`)).remove();
       offs.push(onChildAdded(ref(db, `voice/${rid}/sig/${me.uid}`), (s) => { onSig(s.val()); remove(s.ref).catch(() => {}); }));
-      await set(pRef, { nick: me.nick, muted: false, spk: spk, ts: serverTimestamp() });
+      await set(pRef, { nick: me.nick, muted: false, spk: spk, ts: serverTimestamp(), ...(avaOk(me.ava) ? { ava: me.ava } : {}) });
       ensure();
       onState(true); toast(spk ? (opts.max ? '🎙 Səhnədəsən, danışa bilərsən' : 'Səsli söhbətə qoşuldun 🎙 Musiqinin səsi azaldıldı') : '🎧 Dinləyirsən'); draw();
     },
@@ -2186,6 +2186,7 @@ async function room(rid) {
   <div class="mey rave">
     <div class="rv-head"><a href="#rooms" class="rv-ic" aria-label="Otaqlar">‹</a>
       <div class="grow" style="min-width:0"><b>${theme(R).ic} ${esc(R.name)}</b><span id="mc"></span></div>
+      <div class="vtop" id="vtop"></div>
       <span class="rv-live">● canlı</span></div>
     <div class="video"><div id="yt"></div><div class="idle" id="idle">${svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', 'width="40" height="40" fill="none" stroke="#e9b98a" stroke-width="1.6"')}<span>Mahnı yoxdur. 🔍 ilə axtar və əlavə et.</span></div>
       <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div><div class="floats" id="rfl"></div></div>
@@ -2223,7 +2224,7 @@ async function room(rid) {
     </div>
     </div>
     <div class="rv-bar">
-      <button class="rv-mic" data-act="rvoice" aria-label="Səsli söhbət">🎤</button>
+      <button class="rv-mic" data-act="rvoice" aria-label="Səsli söhbətə qoşul">🎙</button>
       ${me.muted ? '<div class="grow small" style="color:#e9c9a6;padding-left:74px">Sən susdurulmusan.</div>' : `
       <form class="grow row" data-form="rchat" data-rid="${rid}" style="gap:6px;padding-left:74px"><label class="grow"><span class="hide">Mesaj</span><input class="rv-inp" name="t" maxlength="300" placeholder="Söhbət" autocomplete="off"></label><button class="rv-ic" data-keep aria-label="Göndər">➤</button></form>`}
       <button class="rv-ic" data-act="rsearch" aria-label="Mahnı axtar">🔍</button>
@@ -2269,12 +2270,12 @@ async function room(rid) {
 
   watch(ref(db, `rooms/${rid}/owner`), (s) => { if (!s.exists()) { toast('Otaq bağlandı'); location.hash = '#rooms'; } else R = { ...R, owner: s.val() }; });
   let joinKnown = null;
-  const joinNote = async (uid, nick) => {
-    let u = { nick };
+  const joinNote = async (uid, nick, txt = 'qoşuldu', base = null) => {
+    let u = base || { nick };
     try { const o = (await get(ref(db, 'online/' + uid))).val(); if (o) u = { ...o, nick: o.nick || nick }; } catch (e) {}
     const box = document.getElementById('rjoin'); if (!box) return;
     const el = document.createElement('div'); el.className = 'rj';
-    el.innerHTML = `<span class="rjname">${esc(u.nick)}</span><span class="rjtx">qoşuldu</span>${avatar(u, 'rjav')}`;
+    el.innerHTML = `<span class="rjname">${esc(u.nick)}</span><span class="rjtx">${txt}</span>${avatar(u, 'rjav')}`;
     box.appendChild(el); while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 600); }, 6000);
   };
@@ -2377,7 +2378,25 @@ async function room(rid) {
     unlock: () => { unlocked = true; document.getElementById('tap').style.display = 'none'; if (player && ready) { quiet(); player.unMute(); if (!now?.paused) player.playVideo(); sync(); } },
   };
   roomCtl.extras = roomExtras(rid, () => now, () => members, advance, roomCtl.add);
-  roomCtl.voice = voiceRoom(rid, (on) => { voiceOn = on; applyVol(); });
+  let vPeers = {}, vKnown = null;
+  const drawVTop = () => {
+    const el = document.getElementById('vtop'); if (!el) return;
+    const ids = Object.keys(vPeers).sort((a, b) => (a === me.uid ? -1 : b === me.uid ? 1 : (vPeers[a].ts || 0) - (vPeers[b].ts || 0)));
+    const shown = ids.slice(0, 4), more = ids.length - shown.length;
+    el.innerHTML = shown.map((id) => { const p = vPeers[id];
+      return `<button class="vtp ${vKnown && !vKnown.has(id) ? 'new' : ''} ${p.muted ? 'mut' : ''}" ${id === me.uid ? 'data-act="vmute" aria-label="Səsimi bağla / aç"' : `aria-label="${esc(p.nick)}" tabindex="-1"`}>${avatar({ nick: p.nick, ava: p.ava })}<i>${p.muted ? '🔇' : '🎙'}</i></button>`; }).join('')
+      + (more > 0 ? `<span class="vtmore">+${more}</span>` : '');
+    const mic = document.querySelector('.rv-mic');
+    if (mic) { mic.classList.toggle('on', voiceOn); mic.classList.toggle('mut', !!(voiceOn && vPeers[me.uid]?.muted)); mic.textContent = voiceOn && vPeers[me.uid]?.muted ? '🔇' : '🎙'; mic.setAttribute('aria-label', voiceOn ? 'Səsli söhbətdən çıx' : 'Səsli söhbətə qoşul'); }
+  };
+  roomCtl.voice = voiceRoom(rid, (on) => { voiceOn = on; applyVol(); drawVTop(); }, {
+    onPeers: (p) => {
+      vPeers = p || {};
+      if (vKnown) Object.entries(vPeers).forEach(([id, v]) => { if (!vKnown.has(id) && id !== me.uid) joinNote(id, v.nick, '🎙 səsə qoşuldu', { nick: v.nick, ava: v.ava }); });
+      drawVTop(); vKnown = new Set(Object.keys(vPeers));
+    },
+  });
+  roomCtl.micTap = () => { if (voiceOn) roomCtl.voice.leave(); else roomCtl.voice.join(); };
   pageSubs.push(() => { roomCtl = null; });
 
   // player
@@ -2793,7 +2812,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'rkick') roomCtl?.kick(d.uid, d.nick);
   else if (a === 'rmini') roomCtl?.mini();
   else if (a === 'rsearch') { const w = document.getElementById('rsrchw'); if (w) { const open = w.style.display === 'none'; w.style.display = open ? '' : 'none'; if (open) { w.scrollIntoView({ behavior: 'smooth', block: 'start' }); w.querySelector('input')?.focus(); } } }
-  else if (a === 'rmore2' || a === 'rvoice') { const m = document.getElementById('rmore'); if (m) { if (a === 'rvoice' || m.style.display === 'none') { m.style.display = 'flex'; (a === 'rvoice' ? document.getElementById('vbox') : m).scrollIntoView({ behavior: 'smooth', block: 'center' }); } else m.style.display = 'none'; } }
+  else if (a === 'rvoice') roomCtl?.micTap();
+  else if (a === 'rmore2') { const m = document.getElementById('rmore'); if (m) { if (m.style.display === 'none') { m.style.display = 'flex'; m.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else m.style.display = 'none'; } }
   else if (a === 'rmore') { const m = document.getElementById('rmore'), open = m.style.display === 'none'; m.style.display = open ? 'flex' : 'none'; el.textContent = open ? '▴ Gizlət' : '⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)'; }
   else if (a === 'share') { const url = location.href; try { if (navigator.share) await navigator.share({ title: 'Çayxana · Musiqi otağı', url }); else { await navigator.clipboard.writeText(url); toast('Link kopyalandı'); } } catch (x) {} }
   else if (a === 'delroom') { if (confirm('Otaq bağlansın?')) { try { await remove(ref(db, 'roomchat/' + d.rid)); await remove(ref(db, 'rooms/' + d.rid)); } catch (x) { toast(errText(x)); } } }

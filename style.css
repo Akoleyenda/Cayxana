@@ -482,3 +482,18 @@ body[data-season=sevgi] .logo::after{content:' 💘';font-size:.8em}
 .rv-inp::placeholder{color:#e9d9cc}
 .rv-inp:focus{outline:none}
 .mey.rave #rmore .vcard{background:#1a0806b3;border-color:#ffffff22;backdrop-filter:blur(10px)}
+/* səsli söhbət: yuxarıda dairələr, yaşıl mikrofon */
+.vtop{display:flex;align-items:center;flex-shrink:0}
+.vtp{position:relative;border:0;background:none;padding:0;margin-left:-8px;cursor:pointer}
+.vtp:first-child{margin-left:0}
+.vtp .av{width:42px;height:42px;font-size:17px;border:2.5px solid #3ddc84;box-shadow:0 0 0 2px #2a1208,0 0 12px #3ddc8466}
+.vtp.mut .av{border-color:#ff5a4f;box-shadow:0 0 0 2px #2a1208}
+.vtp i{position:absolute;right:-3px;bottom:-3px;font-style:normal;font-size:10px;background:#1b1b1b;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border:1.5px solid #2a1208}
+.vtp.new{animation:vpop .5s cubic-bezier(.2,.9,.3,1.5)}
+@keyframes vpop{from{transform:scale(0);opacity:0}to{transform:none;opacity:1}}
+.vtmore{margin-left:4px;font-size:12px;font-weight:800;background:#ffffff26;border-radius:12px;padding:4px 7px}
+.rv-mic{transition:background .25s,transform .15s}
+.rv-mic:active{transform:scale(.94)}
+.rv-mic.on{background:#2ecc71;color:#fff;box-shadow:0 0 0 4px #2ecc7155,0 4px 14px #000a;animation:micp 2s infinite}
+.rv-mic.on.mut{background:#ff5a4f;box-shadow:0 0 0 4px #ff5a4f44,0 4px 14px #000a;animation:none}
+@keyframes micp{50%{box-shadow:0 0 0 10px #2ecc7122,0 4px 14px #000a}}
