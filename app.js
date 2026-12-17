@@ -2183,30 +2183,30 @@ async function room(rid) {
   update(ref(db, 'online/' + me.uid), { where, room: rid }).catch(() => {});
   pageSubs.push(() => update(ref(db, 'online/' + me.uid), { room: null }).catch(() => {}));
   $app.innerHTML = top('rooms') + `
-  <div class="mey"><div class="page" style="padding:12px">
-    <div class="row" style="justify-content:space-between;padding:0 2px"><div class="row" style="align-items:baseline"><h1 style="margin:0;font:800 19px 'Playfair Display',Georgia,serif;color:#f1eefc">${theme(R).ic} ${esc(R.name)}</h1><span class="small" style="color:var(--v-dim)" id="mc"></span></div><span class="small" style="color:var(--green);font-weight:600">● canlı</span></div>
-    <div class="vcard">
-      <div class="video"><div id="yt"></div><div class="idle" id="idle">${svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', 'width="40" height="40" fill="none" stroke="#8f86b3" stroke-width="1.6"')}<span>Mahnı yoxdur. Aşağıdan axtar və əlavə et.</span></div>
-        <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div><div class="floats" id="rfl"></div></div>
-      <div class="prog"><i id="pg"></i></div>
-      <div class="ctrl">
-        <button class="cb" data-act="rnext" aria-label="Növbəti" id="bn"><svg viewBox="0 0 24 24" fill="none" stroke="#e0d6ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/></svg></button>
-        <button class="cb play" data-act="rplay" aria-label="Oxut / dayandır" id="bp">${PAUSE}</button>
-        <div class="grow" style="padding-left:4px"><div id="nt" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="small" style="color:var(--v-dim)" id="ni"></div></div>
-        <button class="cb" data-act="rmini" aria-label="Kiçik ekran / yalnız səs" title="Kiçik ekran" style="font-size:14px">🎧</button>
-      </div>
+  <div class="mey rave">
+    <div class="rv-head"><a href="#rooms" class="rv-ic" aria-label="Otaqlar">‹</a>
+      <div class="grow" style="min-width:0"><b>${theme(R).ic} ${esc(R.name)}</b><span id="mc"></span></div>
+      <span class="rv-live">● canlı</span></div>
+    <div class="video"><div id="yt"></div><div class="idle" id="idle">${svg('<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>', 'width="40" height="40" fill="none" stroke="#e9b98a" stroke-width="1.6"')}<span>Mahnı yoxdur. 🔍 ilə axtar və əlavə et.</span></div>
+      <div class="tap" id="tap" style="display:none"><button class="btn gold" data-act="unmute">Səsi aç və qoşul</button></div><div class="floats" id="rfl"></div></div>
+    <div class="prog"><i id="pg"></i></div>
+    <div class="ctrl rv-now">
+      <button class="cb play" data-act="rplay" aria-label="Oxut / dayandır" id="bp">${PAUSE}</button>
+      <div class="grow" style="min-width:0"><div id="nt" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">—</div><div class="small" style="color:#e9c9a6" id="ni"></div></div>
+      <button class="cb" data-act="rnext" aria-label="Növbəti" id="bn"><svg viewBox="0 0 24 24" fill="none" stroke="#ffe3c2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/></svg></button>
+      <button class="cb" data-act="rmini" aria-label="Kiçik ekran / yalnız səs" title="Kiçik ekran" style="font-size:14px">🎧</button>
     </div>
-    <form class="vcard pad" data-form="yts" style="display:flex;flex-direction:column;gap:10px">
-      <div class="row"><label class="grow"><span class="hide">Mahnı axtar</span><input class="vinp" name="q" placeholder="🔍 Mahnı axtar və ya YouTube linki…" autocomplete="off"></label><button class="btn vio">Axtar</button></div>
-      <div id="yr" style="display:flex;flex-direction:column;gap:10px"></div>
-    </form>
-    <div class="vcard">
-      <div class="ttl">Otaq chat-ı <span id="mc2"></span></div>
-      <div class="rchat" id="rch" style="max-height:340px;min-height:160px"></div>
-      ${me.muted ? '<div class="small muted" style="padding:10px 14px;border-top:1px solid var(--v-line)">Sən susdurulmusan.</div>' : `
-      <form class="row" data-form="rchat" data-rid="${rid}" style="padding:10px;border-top:1px solid var(--v-line)"><label class="grow"><span class="hide">Mesaj</span><input class="vinp" name="t" maxlength="300" placeholder="Mesaj yaz…" autocomplete="off"></label><button class="btn gold" data-keep>Göndər</button></form>`}
+    <div class="rv-stage">
+      <div id="rsrchw" style="display:none;padding:0 12px 10px">
+        <form class="rv-glass pad" data-form="yts" style="display:flex;flex-direction:column;gap:10px">
+          <div class="row"><label class="grow"><span class="hide">Mahnı axtar</span><input class="vinp" name="q" placeholder="🔍 Mahnı axtar və ya YouTube linki…" autocomplete="off"></label><button class="btn gold">Axtar</button></div>
+          <div id="yr" style="display:flex;flex-direction:column;gap:10px"></div>
+        </form></div>
+      <div class="rjoin" id="rjoin" aria-live="polite"></div>
+      <div class="rchat rv-chat" id="rch"></div>
+      <span id="mc2" class="hide"></span>
     </div>
-    <button class="vcard" data-act="rmore" id="rmoreb" style="width:100%;padding:12px;color:#c4b2ff;font:700 13px Inter,sans-serif;cursor:pointer">⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)</button>
+    <div class="page" style="padding:0 12px 12px">
     <div id="rmore" style="display:none;flex-direction:column;gap:12px">
       <div class="vcard"><div class="ttl">Reaksiya və səs</div><div class="row" id="rbar" style="padding:10px;gap:6px;flex-wrap:wrap"></div>
         <label class="row small" style="padding:0 14px 12px;gap:10px;color:var(--v-text)">🔊 Musiqi səsi<input type="range" min="0" max="100" id="rvol" style="flex:1;accent-color:var(--gold)"></label></div>
@@ -2221,7 +2221,16 @@ async function room(rid) {
         <a class="vrow" href="#rooms">Bütün otaqlar <span class="small" style="color:var(--v-dim)">›</span></a>
       </div>
     </div>
-  </div></div>`;
+    </div>
+    <div class="rv-bar">
+      <button class="rv-mic" data-act="rvoice" aria-label="Səsli söhbət">🎤</button>
+      ${me.muted ? '<div class="grow small" style="color:#e9c9a6;padding-left:74px">Sən susdurulmusan.</div>' : `
+      <form class="grow row" data-form="rchat" data-rid="${rid}" style="gap:6px;padding-left:74px"><label class="grow"><span class="hide">Mesaj</span><input class="rv-inp" name="t" maxlength="300" placeholder="Söhbət" autocomplete="off"></label><button class="rv-ic" data-keep aria-label="Göndər">➤</button></form>`}
+      <button class="rv-ic" data-act="rsearch" aria-label="Mahnı axtar">🔍</button>
+      <button class="rv-ic" data-act="share" aria-label="Paylaş">↗</button>
+      <button class="rv-ic" data-act="rmore2" aria-label="Daha çox">⋯</button>
+    </div>
+  </div>`;
 
   // membership
   const mRef = ref(db, `rooms/${rid}/members/${me.uid}`);
@@ -2259,8 +2268,20 @@ async function room(rid) {
   const pos = () => !now ? 0 : now.paused ? (now.pos || 0) : Math.max(0, (nowMs() - now.startAt) / 1000);
 
   watch(ref(db, `rooms/${rid}/owner`), (s) => { if (!s.exists()) { toast('Otaq bağlandı'); location.hash = '#rooms'; } else R = { ...R, owner: s.val() }; });
+  let joinKnown = null;
+  const joinNote = async (uid, nick) => {
+    let u = { nick };
+    try { const o = (await get(ref(db, 'online/' + uid))).val(); if (o) u = { ...o, nick: o.nick || nick }; } catch (e) {}
+    const box = document.getElementById('rjoin'); if (!box) return;
+    const el = document.createElement('div'); el.className = 'rj';
+    el.innerHTML = `<span class="rjname">${esc(u.nick)}</span><span class="rjtx">qoşuldu</span>${avatar(u, 'rjav')}`;
+    box.appendChild(el); while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 600); }, 6000);
+  };
   watch(ref(db, `rooms/${rid}/members`), (s) => {
     members = s.val() || {}; const n = Object.keys(members).length; drawSet();
+    if (joinKnown) Object.entries(members).forEach(([uid, nick]) => { if (!joinKnown.has(uid) && uid !== me.uid) joinNote(uid, typeof nick === 'string' ? nick : '?'); });
+    joinKnown = new Set(Object.keys(members));
     document.getElementById('mc').textContent = n + ' nəfər'; document.getElementById('mc2').textContent = n + ' nəfər';
     drawNow();
   });
@@ -2771,6 +2792,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'rcfg') roomCtl?.setCfg(d.k, d.v);
   else if (a === 'rkick') roomCtl?.kick(d.uid, d.nick);
   else if (a === 'rmini') roomCtl?.mini();
+  else if (a === 'rsearch') { const w = document.getElementById('rsrchw'); if (w) { const open = w.style.display === 'none'; w.style.display = open ? '' : 'none'; if (open) { w.scrollIntoView({ behavior: 'smooth', block: 'start' }); w.querySelector('input')?.focus(); } } }
+  else if (a === 'rmore2' || a === 'rvoice') { const m = document.getElementById('rmore'); if (m) { if (a === 'rvoice' || m.style.display === 'none') { m.style.display = 'flex'; (a === 'rvoice' ? document.getElementById('vbox') : m).scrollIntoView({ behavior: 'smooth', block: 'center' }); } else m.style.display = 'none'; } }
   else if (a === 'rmore') { const m = document.getElementById('rmore'), open = m.style.display === 'none'; m.style.display = open ? 'flex' : 'none'; el.textContent = open ? '▴ Gizlət' : '⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)'; }
   else if (a === 'share') { const url = location.href; try { if (navigator.share) await navigator.share({ title: 'Çayxana · Musiqi otağı', url }); else { await navigator.clipboard.writeText(url); toast('Link kopyalandı'); } } catch (x) {} }
   else if (a === 'delroom') { if (confirm('Otaq bağlansın?')) { try { await remove(ref(db, 'roomchat/' + d.rid)); await remove(ref(db, 'rooms/' + d.rid)); } catch (x) { toast(errText(x)); } } }
