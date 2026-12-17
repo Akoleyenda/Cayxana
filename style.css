@@ -518,3 +518,18 @@ body.rvside .rv-shade{display:block}
 .rsfr{position:relative;z-index:2;flex-shrink:0;width:40px;height:40px;border-radius:50%;border:0;background:#ffffff1f;color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .rsfr.ok{background:#2ecc7133;color:#3ddc84}
 .rj .av.rjav,.vtp .av,.typbub .av{border-radius:50%}
+/* ===== Musiqi otağı tam ekran: yuxarı başlıq və aşağı menyu gizlənir ===== */
+body.inroom .top,body.inroom .tabbar{display:none}
+body.inroom .mey.rave{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;min-height:0;padding:0 0 env(safe-area-inset-bottom);overflow:hidden;background-attachment:scroll}
+body.inroom .rv-head{padding-top:calc(10px + env(safe-area-inset-top));flex-shrink:0}
+.rv-back{font-size:26px;line-height:1;background:#ffffff2e}
+body.inroom .mey.rave>.video,body.inroom .mey.rave>.prog,body.inroom .rv-now{flex-shrink:0}
+body.inroom .rv-stage{flex:1;min-height:0;padding-top:10px;overflow:hidden}
+body.inroom .rv-chat{flex:1;min-height:0;max-height:none;overflow-y:auto;justify-content:flex-start}
+body.inroom .rv-chat>div:first-child{margin-top:auto}
+body.inroom .rv-bar{position:relative;bottom:auto;flex-shrink:0;margin:6px 0 10px;max-width:none;border-radius:0 30px 30px 0;width:calc(100% - 10px)}
+body.inroom .rv-mic{bottom:-6px}
+.rv-sheet{position:absolute;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));max-height:62%;overflow-y:auto;z-index:20;padding:0 10px}
+body:not(.rvsheet) .rv-sheet{pointer-events:none}
+.rv-sheet #rmore{padding:10px 0;pointer-events:auto}
+body.inroom .rv-side,body.inroom .rv-shade{top:0;bottom:0}

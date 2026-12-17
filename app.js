@@ -2184,7 +2184,7 @@ async function room(rid) {
   pageSubs.push(() => update(ref(db, 'online/' + me.uid), { room: null }).catch(() => {}));
   $app.innerHTML = top('rooms') + `
   <div class="mey rave">
-    <div class="rv-head"><a href="#rooms" class="rv-ic" aria-label="Otaqlar">‹</a>
+    <div class="rv-head"><a href="#rooms" class="rv-ic rv-back" aria-label="Geri, otaqlara">‹</a>
       <div class="grow" style="min-width:0"><b>${theme(R).ic} ${esc(R.name)}</b><span id="mc"></span></div>
       <div class="vtop" id="vtop"></div>
       <button class="rv-ic rv-ppl" data-act="rside" aria-label="Otaqdakılar">☰<b id="pcount"></b></button></div>
@@ -2207,7 +2207,7 @@ async function room(rid) {
       <div class="rchat rv-chat" id="rch"></div>
       <span id="mc2" class="hide"></span>
     </div>
-    <div class="page" style="padding:0 12px 12px">
+    <div class="rv-sheet">
     <div id="rmore" style="display:none;flex-direction:column;gap:12px">
       <div class="vcard"><div class="ttl">Reaksiya və səs</div><div class="row" id="rbar" style="padding:10px;gap:6px;flex-wrap:wrap"></div>
         <label class="row small" style="padding:0 14px 12px;gap:10px;color:var(--v-text)">🔊 Musiqi səsi<input type="range" min="0" max="100" id="rvol" style="flex:1;accent-color:var(--gold)"></label></div>
@@ -2398,7 +2398,8 @@ async function room(rid) {
     }).join('') || '<div class="empty" style="color:#e9c9a6">Heç kim yoxdur</div>';
     ids.forEach((id) => { if (!(id in pInfo)) { pInfo[id] = null; get(ref(db, 'online/' + id)).then((s) => { pInfo[id] = s.val() || {}; drawSide(); }).catch(() => {}); } });
   }
-  pageSubs.push(() => document.body.classList.remove('rvside'));
+  document.body.classList.add('inroom');
+  pageSubs.push(() => document.body.classList.remove('rvside', 'inroom', 'rvsheet'));
   const drawVTop = () => {
     const el = document.getElementById('vtop'); if (!el) return;
     const ids = Object.keys(vPeers).sort((a, b) => (a === me.uid ? -1 : b === me.uid ? 1 : (vPeers[a].ts || 0) - (vPeers[b].ts || 0)));
@@ -2831,10 +2832,10 @@ document.addEventListener('click', async (e) => {
   else if (a === 'rcfg') roomCtl?.setCfg(d.k, d.v);
   else if (a === 'rkick') roomCtl?.kick(d.uid, d.nick);
   else if (a === 'rmini') roomCtl?.mini();
-  else if (a === 'rsearch') { const w = document.getElementById('rsrchw'); if (w) { const open = w.style.display === 'none'; w.style.display = open ? '' : 'none'; if (open) { w.scrollIntoView({ behavior: 'smooth', block: 'start' }); w.querySelector('input')?.focus(); } } }
+  else if (a === 'rsearch') { const w = document.getElementById('rsrchw'); if (w) { const open = w.style.display === 'none'; w.style.display = open ? '' : 'none'; if (open) w.querySelector('input')?.focus(); } }
   else if (a === 'rvoice') roomCtl?.micTap();
   else if (a === 'rside') document.body.classList.toggle('rvside');
-  else if (a === 'rmore2') { const m = document.getElementById('rmore'); if (m) { if (m.style.display === 'none') { m.style.display = 'flex'; m.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else m.style.display = 'none'; } }
+  else if (a === 'rmore2') { const m = document.getElementById('rmore'); if (m) { const open = m.style.display === 'none'; m.style.display = open ? 'flex' : 'none'; document.body.classList.toggle('rvsheet', open); } }
   else if (a === 'rmore') { const m = document.getElementById('rmore'), open = m.style.display === 'none'; m.style.display = open ? 'flex' : 'none'; el.textContent = open ? '▴ Gizlət' : '⋯ Daha çox (növbə, reaksiya, səsli söhbət, sevimlilər)'; }
   else if (a === 'share') { const url = location.href; try { if (navigator.share) await navigator.share({ title: 'Çayxana · Musiqi otağı', url }); else { await navigator.clipboard.writeText(url); toast('Link kopyalandı'); } } catch (x) {} }
   else if (a === 'delroom') { if (confirm('Otaq bağlansın?')) { try { await remove(ref(db, 'roomchat/' + d.rid)); await remove(ref(db, 'rooms/' + d.rid)); } catch (x) { toast(errText(x)); } } }
