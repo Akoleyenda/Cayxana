@@ -533,3 +533,8 @@ body.inroom .rv-mic{bottom:-6px}
 body:not(.rvsheet) .rv-sheet{pointer-events:none}
 .rv-sheet #rmore{padding:10px 0;pointer-events:auto}
 body.inroom .rv-side,body.inroom .rv-shade{top:0;bottom:0}
+/* geniş ekranda (kompüter) otaq ortada, video ekranı tam tutmasın */
+body.inroom .mey.rave{max-width:720px;margin:0 auto;box-shadow:0 0 40px #000c}
+body.inroom .mey.rave>.video:not(.mini){aspect-ratio:auto;height:min(calc(min(100vw,720px) * .5625),42dvh)}
+body.inroom .rv-side{right:max(0px,calc((100vw - 720px) / 2))}
+body.inroom.rvside .mey.rave{transform:translateX(calc(-1 * min(70vw,380px)))}
