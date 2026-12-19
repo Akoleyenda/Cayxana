@@ -2,6 +2,7 @@
   "name": "cayxana",
   "private": true,
   "dependencies": {
-    "firebase-admin": "^12.7.0"
+    "firebase-admin": "^12.7.0",
+    "sharp": "^0.34.3"
   }
 }

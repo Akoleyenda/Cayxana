@@ -37,7 +37,130 @@ function nickHtml(u, uid, link = true) {
   const tags = (isVip(u) ? '<span class="tag vip">👑 VIP</span>' : '') + (u?.perks?.gold ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
   return (link && uid ? `<a href="#profile/${uid}">${name}</a>` : name) + tags;
 }
+const photoCache = new Map();
+async function photoRequest(id, image) {
+  const token = await auth.currentUser.getIdToken();
+  const response = await fetch('/api/photo' + (id ? '?id=' + encodeURIComponent(id) : ''), {
+    method: id ? 'GET' : image ? 'POST' : 'DELETE',
+    headers: {Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
+    body: image ? JSON.stringify({image}) : undefined, cache:'no-store'
+  });
+  if (!response.ok) throw new Error('photo-' + response.status);
+  if (!id) return response.json();
+  if (response.headers.get('content-type')?.split(';')[0] !== 'image/jpeg') throw new Error('photo');
+  const blob = await response.blob();
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+const photoObserver = new IntersectionObserver(entries => {
+  for (const {target,isIntersecting} of entries) {
+    if (!isIntersecting || !target.isConnected) continue;
+    photoObserver.unobserve(target);
+    const id = target.dataset.photo;
+    if (!photoCache.has(id)) {
+      if (photoCache.size >= 80) photoCache.delete(photoCache.keys().next().value);
+      photoCache.set(id, photoRequest(id));
+    }
+    photoCache.get(id).then(src => {
+      if (!target.isConnected) return;
+      const img = new Image();
+      img.alt = ''; img.src = src; target.replaceChildren(img);
+    }).catch(() => photoCache.delete(id));
+  }
+}, {rootMargin:'100px'});
+customElements.define('profile-photo', class extends HTMLElement {
+  connectedCallback() { photoObserver.observe(this); }
+  disconnectedCallback() { photoObserver.unobserve(this); }
+});
 function avatar(u, cls = '', dot = false) {
+  if (!u?.photoId) return basicAvatar(u, cls, dot);
+  const ring = isVip(u) ? 'vipr' : u.perks?.gold ? 'goldr' : '';
+  return `<div class="av photo-av ${cls} ${ring}" style="background:${avColor(u.nick)}">
+    <profile-photo data-photo="${esc(u.photoId)}">${esc([...(u.nick || '?')][0])}</profile-photo>
+    ${dot ? '<span class="dot"></span>' : ''}</div>`;
+}
+async function changePhoto(file) {
+  const uid = me.uid;
+  if (!file) return;
+  if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || file.size > 15*1024*1024)
+    return toast('15 MB-a qədər JPG, PNG və ya WebP şəkli seç');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'photo-editor';
+  dialog.innerHTML = `<h2>Profil şəkli</h2>
+    <canvas width="384" height="384"></canvas>
+    <p>Şəkli sürüşdürərək kadrı seç</p>
+    <label>Yaxınlaşdır <input type="range" min="1" max="3" step=".01" value="1"></label>
+    <p class="photo-msg" role="status">Şəkil Çayxana istifadəçilərinə görünəcək.</p>
+    <div class="row"><button class="btn ghost grow">Ləğv et</button><button class="btn gold grow" disabled>Yadda saxla</button></div>`;
+  document.body.append(dialog);
+  const canvas = dialog.querySelector('canvas'), ctx = canvas.getContext('2d');
+  const zoom = dialog.querySelector('input'), msg = dialog.querySelector('.photo-msg');
+  const [cancel,save] = dialog.querySelectorAll('button');
+  const img = new Image(), url = URL.createObjectURL(file);
+  let x=0, y=0, drag=null, saving=false;
+  const close = () => { dialog.close(); dialog.remove(); URL.revokeObjectURL(url); };
+  dialog.oncancel = e => { e.preventDefault(); if (!saving) close(); };
+  cancel.onclick = close;
+  pageSubs.push(() => { if (dialog.isConnected) close(); });
+  dialog.showModal();
+  try { img.src = url; await img.decode(); }
+  catch { close(); return toast('Şəkil açılmadı. Başqa şəkil seç.'); }
+  if (!dialog.isConnected) return;
+  function paint() {
+    const scale = 384 * Number(zoom.value) / Math.min(img.naturalWidth,img.naturalHeight);
+    const w=img.naturalWidth*scale, h=img.naturalHeight*scale;
+    const clamp = (value,size) => Math.min((size-384)/2, Math.max((384-size)/2,value));
+    x=clamp(x,w); y=clamp(y,h);
+    ctx.fillStyle='#09152d'; ctx.fillRect(0,0,384,384);
+    ctx.drawImage(img,(384-w)/2+x,(384-h)/2+y,w,h);
+  }
+  paint(); save.disabled=false; zoom.oninput=paint;
+  canvas.onpointerdown=e=>{
+    if (saving) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  };
+  canvas.onlostpointercapture=()=>{drag=null;};
+  canvas.onpointermove=e=>{
+    if (drag?.id!==e.pointerId || saving) return;
+    const k=384/canvas.getBoundingClientRect().width;
+    x+=(e.clientX-drag.x)*k; y+=(e.clientY-drag.y)*k;
+    drag.x=e.clientX; drag.y=e.clientY; paint();
+  };
+  save.onclick=async()=>{
+    if (uid!==me?.uid) return close();
+    saving=save.disabled=cancel.disabled=zoom.disabled=true;
+    msg.textContent='Yüklənir…';
+    try {
+      const {id}=await photoRequest(null, canvas.toDataURL('image/jpeg',.87).split(',')[1]);
+      if (me?.uid===uid) {
+        update(ref(db,'online/'+uid),{photoId:id}).catch(()=>{});
+        toast('Profil şəkli yeniləndi');
+      }
+      close();
+    } catch {
+      msg.textContent='Şəkil yüklənmədi. Yenidən cəhd et.';
+      saving=save.disabled=cancel.disabled=zoom.disabled=false;
+    }
+  };
+}
+async function clearPhoto() {
+  if (!me.photoId || !confirm('Profil şəkli silinsin? Əvvəlki avatarın görünəcək.')) return;
+  const uid=me.uid, id=me.photoId;
+  try {
+    await photoRequest(null,null);
+    photoCache.delete(id);
+    if (me?.uid===uid) {
+      update(ref(db,'online/'+uid),{photoId:null}).catch(()=>{});
+      toast('Profil şəkli silindi');
+    }
+  } catch { toast('Şəkil silinmədi. Yenidən cəhd et.'); }
+}
+function basicAvatar(u, cls = '', dot = false) {
   if (avaOk(u?.ava)) return `<div class="av ava ${cls} ${isVip(u) ? 'vipr' : u?.perks?.gold ? 'goldr' : ''}">${avaSvg(u.ava)}${dot ? '<span class="dot"></span>' : ''}</div>`;
   return `<div class="av ${cls} ${isVip(u) ? 'vipr' : u?.perks?.gold ? 'goldr' : ''}" style="background:${avColor(u?.nick)}">${esc([...(u?.nick || '?')][0])}${dot ? '<span class="dot"></span>' : ''}</div>`;
 }
@@ -174,6 +297,7 @@ async function doRegister(f) {
 /* ---------- session ---------- */
 onValue(ref(db, '.info/serverTimeOffset'), (s) => { serverOffset = s.val() || 0; });
 onAuthStateChanged(auth, (user) => {
+  photoCache.clear();
   sessionSubs.forEach((f) => { try { f(); } catch (e) {} }); sessionSubs = []; cleanup();
   me = null; isAdmin = false;
   if (!user) { renderLogin(); return; }
@@ -224,7 +348,7 @@ function startPresence() {
   const oRef = ref(db, 'online/' + me.uid);
   watch(ref(db, '.info/connected'), (s) => {
     if (s.val() !== true) return;
-    whereSent = where; onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null, ava: avaOk(me.ava) ? me.ava : null }));
+    whereSent = where; onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null, photoId: me.photoId || null, ava: avaOk(me.ava) ? me.ava : null }));
   }, sessionSubs);
 }
 // "harada" yazısı hər səhifə keçidində bütün online adamlara getməsin deyə: dəyişəndə və ən çox 20 saniyədə bir yazılır
@@ -254,7 +378,7 @@ function route() {
 window.addEventListener('hashchange', route);
 
 /* ---------- Dəhliz ---------- */
-function nightHeader(onHome = true) {
+function nightHeader(onHome = true, onProfile = false) {
   return `
     <header class="night-head">
       <a class="night-logo" href="#home"><svg viewBox="0 0 50 62" aria-hidden="true"><g stroke="#ffcf70" stroke-width="2" fill="none"><path d="M22 19C10 12 32 10 24 1Q34 7 25 14M6 50Q-9 58 25 60T44 50"/><path fill="#9f2b0c" d="M9 22Q25 26 41 22C29 42 51 54 25 54S21 42 9 22Z"/><ellipse cx="25" cy="22" rx="16" ry="3"/><path stroke="#ff9661" d="M17 30Q19 36 16 45"/></g></svg>Çayxana</a>
@@ -263,7 +387,7 @@ function nightHeader(onHome = true) {
       <a href="#profile/${me.uid}" aria-label="Profil">${avatar(me)}</a>
     </header>
     <nav class="tabbar night-nav">${[['#home','Dəhliz',I.home],['#online','Onlayn',I.online],['#msgs','Mesajlar',I.msg],['#profile/'+me.uid,'Profil',I.user]].map(([href,title,icon]) => `
-      <a href="${href}" class="${onHome && href==='#home'?'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
+      <a href="${href}" class="${(onHome && href==='#home') || (onProfile && href.startsWith('#profile/')) ? 'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
 `;
 }
 function home() {
@@ -332,7 +456,7 @@ function online() {
     const f = onlineFilter.toLowerCase();
     const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || u.nick.toLowerCase().includes(f))).sort((a, b) => (isVip(b) ? 1 : 0) - (isVip(a) ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
     document.getElementById('olist').innerHTML = list.length ? list.map((u) => `
-      <div class="person">${avatar({ nick: u.nick, perks: { gold: u.gold } }, '', true)}
+      <div class="person">${avatar({ nick: u.nick, photoId:u.photoId, ava:u.ava, perks: { gold: u.gold } }, '', true)}
         <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color) ? u.color : (u.sex === 'Q' ? 'var(--q)' : 'var(--k)')}">${esc(u.nick)}</a>${u.xp ? lvTag(u.xp) : ''}${u.gold ? '<span class="tag gold">Gold</span>' : ''}
         <div class="small muted">${esc(u.age)} yaş · ${esc(u.where || '')}</div></div>
         ${u.uid === me.uid ? '<span class="small muted">sən</span>' : `<a class="btn gl sm" href="#chat/${u.uid}">Yaz</a>`}
@@ -411,17 +535,22 @@ async function profile(uid) {
     const stats = [['🎁', gifts.length, 'hədiyyə'], ['🏆', u.wins || 0, 'qələbə'], ['☕', daysSince(u.created), 'gün']];
     if (frCount !== null) stats.splice(1, 0, ['👥', frCount, 'dost']);
     const meta = [u.city ? '📍 ' + esc(u.city) : '', u.age ? esc(u.age) + ' yaş' : '', u.sex === 'Q' ? 'Qadın' : 'Kişi'].filter(Boolean).join(' · ');
-    $app.innerHTML = top(own ? 'profile' : '') + `
-    <div class="page" style="padding-top:0">
+    $app.innerHTML = nightHeader(false, own) + `
+    <div class="page profile-night" style="padding-top:0">
       <div class="pcard">
-        <div class="pcover" style="background:${cover[1]}"><div class="pcover-pat"></div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
+        <div class="pcover" style="background:${cover[1]}"><div class="pcover-pat ${!u.cover || u.cover === 'gece' ? 'profile-baku' : ''}"></div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
           ${own ? `<button class="pedit" data-act="pedit" aria-label="Profili redaktə et">✏️ ${edit ? 'Bağla' : 'Redaktə'}</button>` : ''}</div>
-        <div class="pav">${avatar(u, 'big')}${on ? '<i class="pdot" aria-label="online"></i>' : ''}</div>
+        <div class="pav">${avatar(u, 'big')}
+          ${own && !edit ? `<button class="profile-camera" data-act="photochoose" aria-label="Profil şəkli seç">${svg('<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>')}</button>` : ''}${on ? '<i class="pdot" aria-label="online"></i>' : ''}</div>
         <div class="pbody">
           <h1 class="pnick">${nickHtml(u, uid, false)}</h1>
           ${u.status ? `<div class="pstatus">“${esc(u.status)}”</div>` : ''}
           <div class="small muted">${meta}</div>${zodTag(u) ? `<div>${zodTag(u)}</div>` : ''}
           <div class="pon ${on ? 'on' : ''}">${on ? '● online' + (on.where ? ' · ' + esc(on.where) : '') : 'offline'}</div>
+          ${own && !edit ? `<div class="photo-options">
+            <button data-act="photochoose">${u.photoId ? 'Şəkli dəyiş' : 'Profil şəkli yüklə'}</button>
+            ${u.photoId ? '<button data-act="photoremove">Şəkli sil</button>' : ''}
+          </div>` : ''}
           <div class="pstats">${stats.map(([ic, v, l]) => `<div><b>${ic} ${v}</b><span>${l}</span></div>`).join('')}</div>
         </div>
       </div>
@@ -450,7 +579,7 @@ async function profile(uid) {
           <div class="row" style="gap:8px;flex-wrap:wrap" id="pcovers">${Object.entries(COVERS).map(([k, [n, g]]) => `<button type="button" class="pcv ${(u.cover || 'gece') === k ? 'on' : ''}" data-act="pcover" data-v="${k}" style="background:${g}" aria-label="${n}"></button>`).join('')}</div></div>
         <button class="btn gold">Yadda saxla</button>
       </form>` : ''}
-      ${own ? `<button class="card pad avbtn" data-act="avaopen">${avatar({ nick: u.nick, ava: u.ava })}<div class="grow" style="text-align:left"><b>🎨 ${avaOk(u.ava) ? 'Avatarını dəyiş' : 'Öz cizgi avatarını yarat'}</b><div class="small muted">Saç, göz, aksesuar, paltar seç</div></div><span style="color:var(--gold-t)">›</span></button><div id="avaslot"></div>` : ''}
+      ${own && !u.photoId ? `<button class="card pad avbtn" data-act="avaopen">${avatar({ nick: u.nick, ava: u.ava })}<div class="grow" style="text-align:left"><b>🎨 ${avaOk(u.ava) ? 'Avatarını dəyiş' : 'Öz cizgi avatarını yarat'}</b><div class="small muted">Saç, göz, aksesuar, paltar seç</div></div><span style="color:var(--gold-t)">›</span></button><div id="avaslot"></div>` : ''}
       ${u.bio ? `<div class="card pad"><div class="small muted" style="margin-bottom:4px">Haqqında</div><div style="line-height:1.5;white-space:pre-wrap">${esc(u.bio)}</div></div>` : (own && !edit ? '<button class="card pad" data-act="pedit" style="width:100%;text-align:left;color:var(--muted);border:1px dashed var(--line2)">✏️ Özün haqqında bir-iki söz yaz…</button>' : '')}
       ${u.song?.vid ? `<div class="psong"><img src="https://i.ytimg.com/vi/${esc(u.song.vid)}/mqdefault.jpg" alt="" loading="lazy"><div class="grow" style="min-width:0"><div class="small" style="color:var(--v-dim)">🎵 Sevdiyi mahnı</div><b>${esc(u.song.title || '')}</b></div>
           <a class="btn vio sm" href="https://youtu.be/${esc(u.song.vid)}" target="_blank" rel="noopener">▶</a>${own ? '<button class="chip" data-act="psongx" aria-label="Sil">✕</button>' : ''}</div>`
@@ -482,7 +611,7 @@ async function profile(uid) {
     edit: () => { edit = !edit; pend = {}; draw(); },
     zod: (v, el) => { pend.zod = +v; document.querySelectorAll('#pzods .chip').forEach((b) => b.classList.toggle('on', b === el)); },
     mood: (v, el) => { pend.mood = v; document.querySelectorAll('#pmoods .chip').forEach((b) => b.classList.toggle('on', b === el)); },
-    cover: (v, el) => { pend.cover = v; document.querySelectorAll('#pcovers .pcv').forEach((b) => b.classList.toggle('on', b === el)); document.querySelector('.pcover').style.background = COVERS[v][1]; },
+    cover: (v, el) => { pend.cover = v; document.querySelectorAll('#pcovers .pcv').forEach((b) => b.classList.toggle('on', b === el)); document.querySelector('.pcover').style.background = COVERS[v][1]; document.querySelector('.pcover-pat').classList.toggle('profile-baku',v==='gece'); },
     save: async (f) => {
       try {
         await update(ref(db, 'users/' + me.uid), { status: clean(f.s.value).slice(0, 60) || null, bio: clean(f.b.value).slice(0, 160) || null, city: clean(f.c.value).slice(0, 30) || null, ...('mood' in pend ? { mood: pend.mood || null } : {}), ...('cover' in pend ? { cover: pend.cover } : {}), ...('zod' in pend ? { zod: pend.zod >= 0 ? pend.zod : null } : {}) });
@@ -2850,6 +2979,13 @@ document.addEventListener('click', async (e) => {
   else if (a === 'addq') { const it = lastResults[+d.i]; if (it) { (tableCtl?.music || roomCtl)?.add(it); closeSearch(); } }
   else if (a === 'vrjoin') vroomCtl?.join();
   else if (a === 'bankout') bankOut();
+  else if (a === 'photochoose') {
+    const picker = document.createElement('input');
+    picker.type = 'file'; picker.accept = 'image/jpeg,image/png,image/webp';
+    picker.onchange = () => changePhoto(picker.files[0]);
+    picker.click();
+  }
+  else if (a === 'photoremove') clearPhoto();
   else if (a === 'pedit') profileCtl?.edit();
   else if (a === 'pmood') profileCtl?.mood(d.v, el);
   else if (a === 'pcover') profileCtl?.cover(d.v, el);

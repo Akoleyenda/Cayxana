@@ -650,3 +650,38 @@ body.rvside .rv-side{visibility:visible;transition:transform .35s cubic-bezier(.
 .music-hall input[type=checkbox]{appearance:none;width:44px;height:25px;flex:none;border-radius:18px;background:radial-gradient(circle at 12px center,#fff 9px,transparent 10px),#555966;cursor:pointer}
 .music-hall input:checked{background:radial-gradient(circle at 32px center,#151023 9px,transparent 10px),#ffd368}
 .music-hall button.music-gold{font-size:4.8cqw;min-height:max(46px,10cqw)}
+
+/* Profil */
+#app:has(.profile-night){background:#020b20;container-type:inline-size}
+.profile-night{--card:#0b1930;--line:#253b55;--muted:#bac6dc;--gold:#ffd068;--line2:#514832;--gold-t:#ffdd88}
+.profile-night .pcard{margin-top:8px;border-color:#8a7141;background:radial-gradient(ellipse at top,#17435a,#08162e 73%)}
+.profile-night .pcover{height:clamp(132px,38cqw,202px)}
+.profile-night .profile-baku{opacity:1;background:url(baki.png) center top/101% 220% no-repeat}
+.profile-night .pcover:after{background:linear-gradient(transparent,#071932)}
+.profile-night .pedit{border:1px solid #ffda8599;background:#030918da}
+.profile-night .pav .av.big{width:clamp(100px,27cqw,134px);height:clamp(100px,27cqw,134px);border-radius:50%;box-shadow:0 0 0 3px #ffdc83,0 0 0 7px #07162a,0 5px 28px #0008}
+.profile-night .pav{margin-top:-15cqw}
+.profile-night .pdot{right:4px;bottom:auto;top:5px}
+.profile-night .pbody{padding-top:14px}
+.profile-night .pnick{font-size:24px}
+.profile-night .pstats{border-color:#a8894e85}
+.profile-night .pstats b{color:#ffe098;font-size:17px}
+.profile-night .pstats span{font-size:13px}
+.profile-night .card,.profile-night .psong{border-radius:18px;border-color:#3c4b59}
+.profile-camera,.photo-options button,.photo-editor .gold{cursor:pointer;color:#191108;background:linear-gradient(150deg,#fff0aa,#ffca49 60%,#df8f17);border:1px solid #ffe6a3;border-radius:30px;font-weight:800}
+.profile-camera{position:absolute;bottom:-3px;right:-6px;display:grid;place-items:center;width:40px;height:40px;box-shadow:0 0 0 3px #061126}
+.profile-camera svg{width:23px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;fill:none}
+.photo-options{display:flex;gap:10px;margin-top:5px}
+.photo-options button{min-height:42px;padding:0 20px}
+.photo-options button+button{color:#ffb9ae;border-color:#ad6961;background:#251928}
+.photo-av,profile-photo,profile-photo img{border-radius:50%}
+profile-photo{display:grid;place-items:center;width:100%;height:100%;overflow:hidden}
+profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-editor{width:min(92vw,390px);max-height:92dvh;border:1px solid #d6ad58;border-radius:24px;padding:22px;background:#08162e;color:white;text-align:center}
+.photo-editor::backdrop{background:#000b}
+.photo-editor h2{color:#ffda83;margin:0 0 16px}
+.photo-editor canvas{width:min(100%,35dvh);aspect-ratio:1;border-radius:50%;outline:2px solid #ffd272;touch-action:none;cursor:move}
+.photo-editor p{font-size:13px;color:#c3d2e7}
+.photo-editor label{display:flex;font-size:14px;align-items:center;gap:12px}
+.photo-editor input{accent-color:#ffc245;min-width:0;flex:1}
+.photo-editor .row{gap:8px}
