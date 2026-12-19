@@ -685,3 +685,70 @@ profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
 .photo-editor label{display:flex;font-size:14px;align-items:center;gap:12px}
 .photo-editor input{accent-color:#ffc245;min-width:0;flex:1}
 .photo-editor .row{gap:8px}
+
+/* Sahil — profil və mesajlar */
+#app:has(.mailbox){background:#020b20;container-type:inline-size}
+#app:has(.mailbox,.profile-night){--sea:linear-gradient(140deg,#003944,#021925);--sun:linear-gradient(155deg,#ffedac,#efb849 68%,#bd7414);--sand:#ffd276}
+#app:has(.mailbox,.profile-night) .night-head a:last-child{display:none}
+#app:has(.mailbox,.profile-night) .night-nav a:not(.on){color:white}
+.profile-night{gap:10px;padding-inline:2.6cqw}
+.profile-night .pcard{background:none;border:0;margin:6px -2.6cqw 0;border-radius:0}
+.profile-night .profile-baku{background:url(sahil.webp) top center/100% 202% no-repeat}
+.profile-night .pcover{height:36cqw;border-bottom:1px solid var(--sand);border-radius:0 0 6cqw 6cqw}
+.profile-night .pav{margin-top:-20cqw}
+.profile-night .pav .av.big{width:31cqw;height:31cqw;box-shadow:0 0 0 2px var(--sand),0 0 0 5px #021228,0 0 0 6px var(--sand)}
+.profile-night .pbody{padding:12px 2.6cqw 0;gap:4px}
+.profile-night .pnick{font-size:7cqw;overflow-wrap:anywhere}
+.profile-night .pnick .nick:not(.vipn){font-weight:800}
+.profile-night .pbody>.small,.profile-night .pon{font-size:3.7cqw;font-weight:600;color:white;background:none}
+.profile-night .pon.on:before{content:"";width:9px;height:9px;border-radius:50%;background:#21ed6e;display:inline-block;margin-right:6px}
+.profile-edit,.song-play,.mailbox .compose,.mailbox .unread{background:var(--sun);border:1px solid #ffda86;color:#100d04}
+.profile-edit,.song-play,.mailbox .compose{display:flex;align-items:center;justify-content:center;cursor:pointer;gap:9px;border-radius:40px}
+.profile-edit{padding:0 6cqw;min-height:42px;font-size:4cqw;font-weight:750;margin:3px auto}
+.profile-edit svg,.profile-fold summary svg,.pstats svg,.mailbox svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex:none}
+.profile-night .pstats,.profile-night .psong,.profile-fold{border:1px solid #c49c54;background:var(--sea);border-radius:14px;color:#fff}
+.profile-night .pstats{padding:10px 0}
+.profile-night .pstats svg,.profile-fold summary svg{color:var(--sand)}
+.profile-night .pstats b{font-size:5cqw;color:white}
+.profile-night .pstats span{color:white}
+.profile-night .pstats>div+div{border-color:#d9ae5e}
+.profile-night .psong{gap:2cqw}
+.record{width:23cqw;flex:none;position:relative;background:radial-gradient(circle,#efb64c 13%,#282328 14%,#05060b 43%,#333 49%,#04030a 67%,transparent 68%) right center/17cqw 17cqw no-repeat}
+.record img{width:17cqw;height:17cqw;border:1px solid #bea267;display:block}
+.profile-night .psong b{font-size:4.2cqw;margin:4px 0}
+.profile-night .psong .chip{padding:0;background:#061d29;border-color:#486776}
+.song-play{width:40px;height:40px;flex:none}
+.sound-bars{display:inline-flex;width:min(100%,140px);align-items:center;vertical-align:middle;color:var(--sand);gap:2px}
+.sound-bars i{background:currentColor;flex:1;border-radius:2px}
+.profile-fold summary{display:flex;gap:12px;align-items:center;min-height:46px;padding:6px 16px;font-size:4cqw;font-weight:700;cursor:pointer}
+.profile-fold summary::-webkit-details-marker{display:none}
+.profile-fold summary:after{content:'›';margin-left:auto;color:var(--sand);font-size:25px}
+.profile-fold[open] summary:after{transform:rotate(90deg)}
+.profile-fold>div{padding:8px;display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.profile-fold .photo-options{justify-content:center}
+.mailbox{padding:0 2.5cqw 82px;color:white}
+.mail-title{background:linear-gradient(0deg,#020b20 0%,#010a1b00 75%),url(sahil.webp) bottom center/100% 202% no-repeat;margin:0 -2.5cqw;height:32cqw;padding:0 4cqw 2cqw;display:flex;align-items:end;justify-content:space-between;color:var(--sand);font-size:4cqw;text-shadow:0 2px 8px #000}
+.mail-title h1{font-size:7.7cqw;letter-spacing:-.04em;color:white;margin:0}
+#msged{border:0;background:#020b2088;color:var(--sand);height:44px;min-width:44px;border-radius:14px;cursor:pointer}
+.mail-search{display:flex;align-items:center;gap:10px;color:var(--sand);border:1px solid #356271;background:#032534;border-radius:30px;padding:0 14px;margin:8px 0 12px}
+.mail-search input{flex:1;min-width:0;height:44px;background:none;border:none;color:white;font-size:16px;outline:none}
+.mail-search:focus-within{border-color:var(--sand)}
+.mail-search input::placeholder{color:#bbccd3}
+.mailbox .convo-w{background:var(--sea);border-radius:14px;overflow:hidden;border:0;margin-bottom:3px}
+.mailbox .convo{padding:2.4cqw 3cqw;gap:3cqw}
+.mail-face{position:relative;flex:none}
+.mail-face .av,.bot-face{display:grid;place-items:center;width:14cqw;height:14cqw;border-radius:50%;outline:1.5px solid var(--sand);font-size:6cqw}
+.bot-face{background:#02091a}
+.mail-face.present:after{content:'';position:absolute;bottom:0;right:0;width:3cqw;height:3cqw;background:#24ef54;border-radius:50%;border:2px solid #052831}
+.mail-copy{flex:1;min-width:0}
+.mail-copy>span{display:flex;align-items:center;gap:7px;justify-content:space-between}
+.mail-copy>span+span{margin-top:5px;min-height:22px}
+.mail-copy b,.snippet{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mail-copy b{font-size:4.8cqw}
+.mail-copy time{font-size:3.4cqw}
+.mail-copy em,.snippet svg,#msged svg{color:var(--sand)}
+.snippet{font-size:3.8cqw;color:#bfdae7}
+.snippet .sound-bars{width:16cqw;margin:0 5px}
+.snippet svg{vertical-align:middle;width:18px}
+.mailbox .unread{min-width:22px;height:22px;flex:none;border-radius:22px}
+.mailbox .compose{position:fixed;bottom:calc(var(--navh) + 14px);right:max(16px,calc(50% - 244px));height:54px;width:54px;box-shadow:0 6px 18px #0008;z-index:10}

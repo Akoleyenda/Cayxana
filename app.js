@@ -298,6 +298,7 @@ async function doRegister(f) {
 onValue(ref(db, '.info/serverTimeOffset'), (s) => { serverOffset = s.val() || 0; });
 onAuthStateChanged(auth, (user) => {
   photoCache.clear();
+  inboxSnapshot = presenceSnapshot = null;
   sessionSubs.forEach((f) => { try { f(); } catch (e) {} }); sessionSubs = []; cleanup();
   me = null; isAdmin = false;
   if (!user) { renderLogin(); return; }
@@ -335,11 +336,12 @@ async function startSession(user) {
   watch(ref(db, 'giftcat'), (s) => { giftcat = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'friends/' + uid), (s) => { frReq = 0; s.forEach((c) => { if (c.val() === 'got') frReq++; }); refreshLive(); }, sessionSubs);
   watch(ref(db, 'inbox/' + uid), (s) => {
+    inboxSnapshot = s;
     unreadTotal = 0; s.forEach((c) => { if (c.key === uid) { remove(ref(db, `inbox/${uid}/${uid}`)).catch(() => {}); return; } unreadTotal += c.val().unread || 0; });
     const b = document.getElementById('ub'); if (b) b.textContent = unreadTotal || '';
     refreshLive('inbox', s);
   }, sessionSubs);
-  watch(ref(db, 'online'), (s) => { onlineCount = s.size;
+  watch(ref(db, 'online'), (s) => { presenceSnapshot = s; onlineCount = s.size;
     musicCount = 0;
     s.forEach(c => { if (String(c.val()?.where || '').startsWith('Musiqi otağı: ')) musicCount++; });
     refreshLive('online', s); }, sessionSubs);
@@ -378,7 +380,7 @@ function route() {
 window.addEventListener('hashchange', route);
 
 /* ---------- Dəhliz ---------- */
-function nightHeader(onHome = true, onProfile = false) {
+function nightHeader(onHome = true, onProfile = false, onMessages = false) {
   return `
     <header class="night-head">
       <a class="night-logo" href="#home"><svg viewBox="0 0 50 62" aria-hidden="true"><g stroke="#ffcf70" stroke-width="2" fill="none"><path d="M22 19C10 12 32 10 24 1Q34 7 25 14M6 50Q-9 58 25 60T44 50"/><path fill="#9f2b0c" d="M9 22Q25 26 41 22C29 42 51 54 25 54S21 42 9 22Z"/><ellipse cx="25" cy="22" rx="16" ry="3"/><path stroke="#ff9661" d="M17 30Q19 36 16 45"/></g></svg>Çayxana</a>
@@ -387,7 +389,7 @@ function nightHeader(onHome = true, onProfile = false) {
       <a href="#profile/${me.uid}" aria-label="Profil">${avatar(me)}</a>
     </header>
     <nav class="tabbar night-nav">${[['#home','Dəhliz',I.home],['#online','Onlayn',I.online],['#msgs','Mesajlar',I.msg],['#profile/'+me.uid,'Profil',I.user]].map(([href,title,icon]) => `
-      <a href="${href}" class="${(onHome && href==='#home') || (onProfile && href.startsWith('#profile/')) ? 'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
+      <a href="${href}" class="${(onHome && href==='#home') || (onProfile && href.startsWith('#profile/')) || (onMessages && href==='#msgs') ? 'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
 `;
 }
 function home() {
@@ -468,7 +470,12 @@ function online() {
 }
 
 /* ---------- Mesajlarım ---------- */
-let msgEdit = false, msgsCtl = null;
+let msgEdit = false, msgsCtl = null, inboxSnapshot = null, presenceSnapshot = null;
+const pencilIcon = '<path d="m4 16 12-12a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>';
+const giftIcon = '<path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C1 8 5-3 12 8c7-11 11 0 0 0"/>';
+const cupIcon = '<path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H2q0 7 6 7M17 5h5q0 7-6 7M12 14v7M7 21h10"/>';
+const eyeIcon = '<path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>';
+const settingsIcon = '<path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>';
 async function delConvo(uid, nick) {
   if (!confirm(`${nick} ilə söhbət siyahından silinsin?\n(Yazdığın mesajlar qarşı tərəfdən də silinəcək)`)) return;
   try {
@@ -480,26 +487,88 @@ async function delConvo(uid, nick) {
     toast('Söhbət silindi');
   } catch (e) { toast(errText(e)); }
 }
+function soundBars() {
+  return '<span class="sound-bars" aria-hidden="true">'+[3,6,9,5,14,7,10,16,9,22,14,6,11,18,12,7,15,10,6,12,7,4,8,3].map(h=>`<i style="height:${h}px"></i>`).join('')+'</span>';
+}
+function inboxPreview(last) {
+  const voice = /^(Sən: )?🎤 Səsli mesaj(?: \((\d+) san\))?$/.exec(last);
+  if (!voice) return esc(last);
+  return `${voice[1] || ''}${svg('<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>')}${soundBars()}${voice[2] ? '0:'+voice[2].padStart(2,'0') : 'Səsli mesaj'}`;
+}
 function msgs() {
   setWhere('Mesajlar');
-  $app.innerHTML = top('msgs') + strip('Mesajlarım', `<span id="un">${unreadTotal}</span> oxunmamış <button class="chip" data-act="msged" id="msged" style="margin-left:8px;display:none">🗑 Sil</button>`) + `<div class="page"><div class="card" style="overflow:hidden" id="clist"><div class="empty">Yüklənir…</div></div></div>`;
-  const draw = (s) => {
-    const arr = []; s.forEach((c) => { if (c.key !== me.uid) arr.push({ uid: c.key, ...c.val() }); });
-    arr.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    const un = document.getElementById('un'); if (!un) return; un.textContent = unreadTotal;
-    document.getElementById('msged').style.display = arr.length ? '' : 'none';
-    document.getElementById('msged').textContent = msgEdit ? 'Hazır' : '🗑 Sil';
-    document.getElementById('clist').innerHTML = arr.length ? arr.map((c) => `<div class="convo-w">
-      <a class="convo" href="#chat/${c.uid}">${c.uid === CXBOT ? avatar(BOT_U) : avatar({ nick: c.nick })}
-        <div class="grow" style="min-width:0"><div class="row" style="justify-content:space-between"><b>${esc(c.nick)}</b><span class="small" style="color:var(--dim)">${tm(c.ts)}</span></div>
-        <div class="row" style="justify-content:space-between;margin-top:2px"><span class="small" style="color:${c.unread ? 'var(--text)' : 'var(--muted)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.last)}</span>${c.unread ? `<span class="unread">${c.unread}</span>` : ''}</div></div>
-      </a>${msgEdit ? `<button class="convo-del" data-act="cdel" data-uid="${c.uid}" data-nick="${esc(c.nick)}" aria-label="${esc(c.nick)} söhbətini sil">🗑</button>` : ''}</div>`).join('') : '<div class="empty">Hələ mesaj yoxdur. Online siyahıdan kiməsə “Yaz” bas.</div>';
+  const trash = svg('<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>');
+  $app.innerHTML = nightHeader(false,false,true) + `
+    <section class="mailbox">
+      <div class="mail-title"><div><h1>Mesajlarım</h1><span id="un">${unreadTotal}</span> oxunmamış</div>
+        <button data-act="msged" id="msged" aria-label="Söhbətləri sil" hidden>${trash}</button>
+      </div>
+      <label class="mail-search">${svg('<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>')}
+        <input type="search" placeholder="Söhbət axtar" aria-label="Söhbət axtar">
+      </label>
+      <div id="clist"><div class="empty">Yüklənir…</div></div>
+      <a class="compose" href="#online" aria-label="Yeni mesaj üçün istifadəçi seç">${svg(pencilIcon)}</a>
+    </section>`;
+  const list = document.getElementById('clist'), search = $app.querySelector('.mail-search input');
+  const edit = document.getElementById('msged'), photos = new Map();
+  let rows = null;
+  const fold = s => String(s || '').toLocaleLowerCase('az').replaceAll('ı','i');
+  function render() {
+    if (!list.isConnected || !rows) return;
+    const q = fold(search.value.trim());
+    const filtered = rows.filter(c => fold(c.nick).includes(q) || fold(c.last).includes(q));
+    document.getElementById('un').textContent = unreadTotal;
+    edit.hidden = !rows.length;
+    edit.innerHTML = msgEdit ? 'Hazır' : trash;
+    edit.setAttribute('aria-label',msgEdit?'Hazır':'Söhbətləri sil');
+    list.innerHTML = filtered.map(c => {
+      const bot = c.uid === CXBOT, online = presenceSnapshot?.child(c.uid).val();
+      const photoId = online ? online.photoId : photos.get(c.uid);
+      const face = bot ? '<span class="bot-face">☕</span>' : avatar({nick:c.nick,ava:online?.ava,photoId});
+      return `<div class="convo-w">
+        <a class="convo" href="#chat/${esc(c.uid)}">
+          <span class="mail-face ${online?'present':''}" data-contact="${esc(c.uid)}">${face}</span>
+          <span class="mail-copy">
+            <span><b>${esc(c.nick)}${bot?' <em>✓</em>':''}</b><time>${tm(c.ts)}</time></span>
+            <span><span class="snippet">${inboxPreview(c.last)}</span>${c.unread ? `<span class="unread">${esc(c.unread)}</span>` : ''}</span>
+          </span>
+        </a>${msgEdit ? `<button class="convo-del" data-act="cdel" data-uid="${esc(c.uid)}" data-nick="${esc(c.nick)}" aria-label="${esc(c.nick)} söhbətini sil">${trash}</button>` : ''}
+      </div>`;
+    }).join('') || `<div class="empty">${rows.length?'Söhbət tapılmadı.':'Hələ mesaj yoxdur. Yazmaq üçün qələmə toxun.'}</div>`;
+    observer.disconnect();
+    list.querySelectorAll('.mail-face:not(.present)').forEach(el=>{
+      if (el.dataset.contact!==CXBOT && !photos.has(el.dataset.contact)) observer.observe(el);
+    });
+  }
+  const observer = new IntersectionObserver(entries=>{
+    for (const {target,isIntersecting} of entries) {
+      if (!isIntersecting || !target.isConnected) continue;
+      observer.unobserve(target);
+      const uid = target.dataset.contact;
+      if (photos.has(uid)) continue;
+      photos.set(uid,null);
+      get(ref(db,'users/'+uid+'/photoId')).then(s=>{
+        const id=s.val(); photos.set(uid,id);
+        if (!id || !list.isConnected) return;
+        const el = [...list.querySelectorAll('.mail-face:not(.present)')].find(e=>e.dataset.contact===uid);
+        if (el) el.innerHTML=avatar({nick:el.textContent,photoId:id});
+      }).catch(()=>{});
+    }
+  });
+  const draw = s => {
+    if (!list.isConnected) return;
+    rows = [];
+    s.forEach(c => { if (c.key!==me.uid) rows.push({...c.val(),uid:c.key}); });
+    rows.sort((a,b)=>(b.ts||0)-(a.ts||0));
+    render();
   };
-  msgsCtl = { toggle: () => { msgEdit = !msgEdit; get(ref(db, 'inbox/' + me.uid)).then(draw); } };
-  pageSubs.push(() => { msgsCtl = null; msgEdit = false; });
-  get(ref(db, 'inbox/' + me.uid)).then(draw); live.inbox = draw;
+  search.oninput=render;
+  msgsCtl={toggle:()=>{msgEdit=!msgEdit;render();}};
+  pageSubs.push(()=>{observer.disconnect();msgsCtl=null;msgEdit=false;});
+  live.inbox=draw;
+  live.online=render;
+  if (inboxSnapshot) draw(inboxSnapshot);
 }
-
 async function report(uid, nick) {
   const why = prompt(`${nick} haqqında şikayət: səbəbi yaz`);
   if (!why || !why.trim()) return;
@@ -532,26 +601,24 @@ async function profile(uid) {
     const byType = {}; gifts.forEach((g) => { byType[g.type] = (byType[g.type] || 0) + 1; });
     const cover = COVERS[u.cover] || COVERS.gece;
     const frIc = fr === 'ok' ? ['✓', 'Dostsunuz', 'frdel'] : fr === 'sent' ? ['⏳', 'Göndərilib', 'frdel'] : fr === 'got' ? ['🤝', 'Qəbul et', 'frok'] : ['➕', 'Dost ol', 'fradd'];
-    const stats = [['🎁', gifts.length, 'hədiyyə'], ['🏆', u.wins || 0, 'qələbə'], ['☕', daysSince(u.created), 'gün']];
-    if (frCount !== null) stats.splice(1, 0, ['👥', frCount, 'dost']);
-    const meta = [u.city ? '📍 ' + esc(u.city) : '', u.age ? esc(u.age) + ' yaş' : '', u.sex === 'Q' ? 'Qadın' : 'Kişi'].filter(Boolean).join(' · ');
+    const stats = [[I.online, frCount ?? '…', 'Dost'], [giftIcon,gifts.length,'Hədiyyə'], [cupIcon,u.wins||0,'Qələbə']];
+    const opened = new Set([...$app.querySelectorAll('.profile-night details[open]')].map(d=>d.dataset.panel));
+    const panel = (key,icon,label,html) => `<details class="profile-fold" data-panel="${key}" ${opened.has(key)?'open':''}><summary>${svg(icon)}${label}</summary><div>${html}</div></details>`;
+    const meta = [u.city ? esc(u.city) : '', u.age ? esc(u.age) + ' yaş' : '', u.sex === 'Q' ? 'Qadın' : 'Kişi'].filter(Boolean).join(' · ');
     $app.innerHTML = nightHeader(false, own) + `
     <div class="page profile-night" style="padding-top:0">
       <div class="pcard">
         <div class="pcover" style="background:${cover[1]}"><div class="pcover-pat ${!u.cover || u.cover === 'gece' ? 'profile-baku' : ''}"></div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
-          ${own ? `<button class="pedit" data-act="pedit" aria-label="Profili redaktə et">✏️ ${edit ? 'Bağla' : 'Redaktə'}</button>` : ''}</div>
+        </div>
         <div class="pav">${avatar(u, 'big')}
-          ${own && !edit ? `<button class="profile-camera" data-act="photochoose" aria-label="Profil şəkli seç">${svg('<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>')}</button>` : ''}${on ? '<i class="pdot" aria-label="online"></i>' : ''}</div>
+          ${own && !edit ? `<button class="profile-camera" data-act="photochoose" aria-label="Profil şəkli seç">${svg('<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>')}</button>` : ''}</div>
         <div class="pbody">
           <h1 class="pnick">${nickHtml(u, uid, false)}</h1>
           ${u.status ? `<div class="pstatus">“${esc(u.status)}”</div>` : ''}
           <div class="small muted">${meta}</div>${zodTag(u) ? `<div>${zodTag(u)}</div>` : ''}
-          <div class="pon ${on ? 'on' : ''}">${on ? '● online' + (on.where ? ' · ' + esc(on.where) : '') : 'offline'}</div>
-          ${own && !edit ? `<div class="photo-options">
-            <button data-act="photochoose">${u.photoId ? 'Şəkli dəyiş' : 'Profil şəkli yüklə'}</button>
-            ${u.photoId ? '<button data-act="photoremove">Şəkli sil</button>' : ''}
-          </div>` : ''}
-          <div class="pstats">${stats.map(([ic, v, l]) => `<div><b>${ic} ${v}</b><span>${l}</span></div>`).join('')}</div>
+          <div class="pon ${on ? 'on' : ''}">${on ? 'Onlayn' + (on.where ? ' · ' + esc(on.where) : '') : 'Oflayn'}</div>
+          ${own ? `<button class="profile-edit" data-act="pedit">${svg(pencilIcon)}${edit?'Bağla':'Profili redaktə et'}</button>` : ''}
+          <div class="pstats">${stats.map(([ic,v,l])=>`<div>${svg(ic)}<b>${v}</b><span>${l}</span></div>`).join('')}</div>
         </div>
       </div>
       ${inRoom && on.room ? `<a href="#room/${esc(on.room)}" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:11px 14px;color:#fff;gap:12px">🎧<span class="grow small" style="color:var(--v-text)">İndi Musiqi otağında dinləyir</span><b style="color:#c4b2ff;font-size:12px">Qoşul ›</b></a>` : ''}
@@ -579,15 +646,20 @@ async function profile(uid) {
           <div class="row" style="gap:8px;flex-wrap:wrap" id="pcovers">${Object.entries(COVERS).map(([k, [n, g]]) => `<button type="button" class="pcv ${(u.cover || 'gece') === k ? 'on' : ''}" data-act="pcover" data-v="${k}" style="background:${g}" aria-label="${n}"></button>`).join('')}</div></div>
         <button class="btn gold">Yadda saxla</button>
       </form>` : ''}
-      ${own && !u.photoId ? `<button class="card pad avbtn" data-act="avaopen">${avatar({ nick: u.nick, ava: u.ava })}<div class="grow" style="text-align:left"><b>🎨 ${avaOk(u.ava) ? 'Avatarını dəyiş' : 'Öz cizgi avatarını yarat'}</b><div class="small muted">Saç, göz, aksesuar, paltar seç</div></div><span style="color:var(--gold-t)">›</span></button><div id="avaslot"></div>` : ''}
-      ${u.bio ? `<div class="card pad"><div class="small muted" style="margin-bottom:4px">Haqqında</div><div style="line-height:1.5;white-space:pre-wrap">${esc(u.bio)}</div></div>` : (own && !edit ? '<button class="card pad" data-act="pedit" style="width:100%;text-align:left;color:var(--muted);border:1px dashed var(--line2)">✏️ Özün haqqında bir-iki söz yaz…</button>' : '')}
-      ${u.song?.vid ? `<div class="psong"><img src="https://i.ytimg.com/vi/${esc(u.song.vid)}/mqdefault.jpg" alt="" loading="lazy"><div class="grow" style="min-width:0"><div class="small" style="color:var(--v-dim)">🎵 Sevdiyi mahnı</div><b>${esc(u.song.title || '')}</b></div>
-          <a class="btn vio sm" href="https://youtu.be/${esc(u.song.vid)}" target="_blank" rel="noopener">▶</a>${own ? '<button class="chip" data-act="psongx" aria-label="Sil">✕</button>' : ''}</div>`
+      ${u.bio ? `<div class="card pad"><div class="small muted" style="margin-bottom:4px">Haqqında</div><div style="line-height:1.5;white-space:pre-wrap">${esc(u.bio)}</div></div>` : ''}
+      ${u.song?.vid ? `<div class="psong">
+        <div class="record"><img src="https://i.ytimg.com/vi/${esc(u.song.vid)}/mqdefault.jpg" alt="" loading="lazy"></div>
+        <div class="grow" style="min-width:0"><span>${own?'Sevdiyim':'Sevdiyi'} mahnı</span><b>${esc(u.song.title || '')}</b>${soundBars()}</div>
+        <a class="song-play" href="https://youtu.be/${esc(u.song.vid)}" target="_blank" rel="noopener" aria-label="YouTube-da dinlə">▶</a>
+        ${own ? '<button class="chip" data-act="psongx" aria-label="Sevdiyim mahnını sil">✕</button>' : ''}</div>`
         : own ? `<div class="card" style="overflow:hidden"><div class="ttl">🎵 Sevdiyin mahnı <span>sevimlilərindən seç</span></div>${favs.length ? favs.slice(0, 8).map((f) => `<button class="person" data-act="psong" data-vid="${esc(f.vid)}" data-title="${esc(f.title)}" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text)"><span>🎵</span><span class="grow small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.title)}</span><span class="small" style="color:var(--gold-t)">Seç</span></button>`).join('') : '<div class="empty small">Musiqi otağında mahnıya ❤️ bas, burada görünəcək</div>'}</div>` : ''}
-      ${gifts.length ? `<div class="card" style="overflow:hidden"><div class="ttl">🎁 Hədiyyə rəfi <span>${gifts.length}</span></div>
+      ${panel('gifts',giftIcon,own?'Hədiyyələrim':'Hədiyyələr',(gifts.length ? `<div class="card" style="overflow:hidden"><div class="ttl">🎁 Hədiyyə rəfi <span>${gifts.length}</span></div>
         <div class="gshelf">${Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<div class="gs"><span>${esc(cat[t]?.icon || '🎁')}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}</div>
-        ${gifts.slice(0, 4).map((g) => `<div class="person small"><span style="font-size:18px">${esc(cat[g.type]?.icon || '🎁')}</span><span class="grow"><a href="#profile/${g.from}">${esc(g.fromNick)}</a> göndərib</span><span class="muted">${tm(g.ts)}</span></div>`).join('')}</div>` : ''}
-      ${own ? visitsCard(visits) : ''}
+        ${gifts.slice(0, 4).map((g) => `<div class="person small"><span style="font-size:18px">${esc(cat[g.type]?.icon || '🎁')}</span><span class="grow"><a href="#profile/${g.from}">${esc(g.fromNick)}</a> göndərib</span><span class="muted">${tm(g.ts)}</span></div>`).join('')}</div>` : '') || '<div class="empty">Hələ hədiyyə yoxdur.</div>')}
+      ${own ? panel('visits',eyeIcon,'Profilimə baxanlar',visitsCard(visits)) : ''}
+      ${panel('settings',settingsIcon,own?'Ayarlar':'Profil məlumatları',`
+      ${own && !edit ? `<div class="photo-options"><button data-act="photochoose">${u.photoId ? 'Şəkli dəyiş' : 'Profil şəkli yüklə'}</button>${u.photoId ? '<button data-act="photoremove">Şəkli sil</button>' : ''}</div>` : ''}
+      ${own && !u.photoId ? `<button class="card pad avbtn" data-act="avaopen">${avatar({ nick: u.nick, ava: u.ava })}<div class="grow" style="text-align:left"><b>🎨 ${avaOk(u.ava) ? 'Avatarını dəyiş' : 'Öz cizgi avatarını yarat'}</b><div class="small muted">Saç, göz, aksesuar, paltar seç</div></div><span style="color:var(--gold-t)">›</span></button><div id="avaslot"></div>` : ''}
       <div class="card list" style="overflow:hidden;font-size:13px">
         <div><span class="muted">ID</span><b>${u.id || '—'}</b></div>
         <div><span class="muted">Qoşulub</span><b>${u.created ? new Date(u.created).toLocaleDateString('az') : '—'}</b></div>
@@ -602,6 +674,7 @@ async function profile(uid) {
         <button class="btn gold">Dəyiş</button></form>
       <div class="grid2"><a class="btn ghost" href="#friends">Dostlarım</a><button class="btn ghost" data-act="logout">Çıxış</button></div>`
         : `<div class="row" style="justify-content:center;gap:18px"><button class="linkbtn" data-act="${ign ? 'unignore' : 'ignore'}" data-uid="${uid}" data-nick="${esc(u.nick)}">${ign ? 'İqnordan çıxar' : '🚫 İqnor et'}</button><button class="linkbtn" data-act="report" data-uid="${uid}" data-nick="${esc(u.nick)}" style="color:var(--red)">⚑ Şikayət et</button></div>`}
+      `)}
     </div>`;
     if (avaDraft) { const sl = document.getElementById('avaslot'); if (sl) sl.innerHTML = avaBuilderHtml(); }
   };
@@ -683,7 +756,7 @@ function friends() {
     const ok = Object.keys(fr).filter((k) => fr[k] === 'ok'), got = Object.keys(fr).filter((k) => fr[k] === 'got'), sent = Object.keys(fr).filter((k) => fr[k] === 'sent'), ign = Object.keys(ig);
     document.getElementById('ftabs').innerHTML = [['ok', 'Dostlar', ok.length], ['got', 'Təkliflər', got.length + sent.length], ['ign', 'İqnor', ign.length]]
       .map(([k, l, n]) => `<button data-act="ftab" data-v="${k}" class="${friendsTab === k ? 'on' : ''}" style="height:44px;font-size:12px">${l} (${n})</button>`).join('');
-    const row = (uid, right) => { const u = users[uid] || { nick: ig[uid] || '…' }; return `<div class="person">${avatar(u, '', !!onl[uid])}<div class="grow"><a href="#profile/${uid}">${nickHtml(u, uid, false)}</a><div class="small muted">${onl[uid] ? 'online · ' + esc(onl[uid].where || '') : 'offline'}</div></div>${right}</div>`; };
+    const row = (uid, right) => { const u = users[uid] || { nick: ig[uid] || '…' }; return `<div class="person">${avatar(u, '', !!onl[uid])}<div class="grow"><a href="#profile/${uid}">${nickHtml(u, uid, false)}</a><div class="small muted">${onl[uid] ? 'online · ' + esc(onl[uid].where || '') : 'Oflayn'}</div></div>${right}</div>`; };
     let html = '';
     if (friendsTab === 'ok') html = ok.sort((a, b) => (onl[b] ? 1 : 0) - (onl[a] ? 1 : 0)).map((k) => row(k, `<a class="btn gl sm" href="#chat/${k}">Yaz</a>`)).join('') || '<div class="empty">Hələ dostun yoxdur. Profillərdə “+ Dost əlavə et” bas.</div>';
     if (friendsTab === 'got') html = got.map((k) => row(k, `<button class="btn gold sm" data-act="frok" data-uid="${k}">Qəbul</button><button class="btn ghost sm" data-act="frdel" data-uid="${k}">Rədd</button>`)).join('')
@@ -1834,7 +1907,7 @@ async function sendVoice(cid, other, onick, dataUrl, sec) {
   if (!dataUrl || dataUrl.length > 480000) return toast('Səsli mesaj çox böyükdür (maks. 30 san)');
   try {
     await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `🎤 Səsli mesaj (${sec} san)`, voice: dataUrl, ts: serverTimestamp() });
-    dmInbox(other, onick, '🎤 Səsli mesaj'); addXp(2); bumpStat('msg'); progress('msg');
+    dmInbox(other, onick, `🎤 Səsli mesaj (${sec} san)`); addXp(2); bumpStat('msg'); progress('msg');
   } catch (e) { toast('Səsli mesaj getmədi: ' + errText(e)); }
 }
 
