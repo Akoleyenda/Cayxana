@@ -16,7 +16,7 @@ let shop = {};
 let serverOffset = 0;
 let unreadTotal = 0;
 let frReq = 0;
-let onlineCount = 0;
+let onlineCount = 0, musicCount = 0;
 let where = 'Dəhliz';
 let pageSubs = [];        // cleaned on every route change
 let sessionSubs = [];     // cleaned on logout
@@ -215,7 +215,10 @@ async function startSession(user) {
     const b = document.getElementById('ub'); if (b) b.textContent = unreadTotal || '';
     refreshLive('inbox', s);
   }, sessionSubs);
-  watch(ref(db, 'online'), (s) => { onlineCount = s.size; refreshLive('online', s); }, sessionSubs);
+  watch(ref(db, 'online'), (s) => { onlineCount = s.size;
+    musicCount = 0;
+    s.forEach(c => { if (String(c.val()?.where || '').startsWith('Musiqi otağı: ')) musicCount++; });
+    refreshLive('online', s); }, sessionSubs);
 }
 function startPresence() {
   const oRef = ref(db, 'online/' + me.uid);
@@ -256,34 +259,33 @@ function home() {
   const draw = () => {
     const ready = !me.lastBonus || nowMs() - me.lastBonus >= 3600000;
     const left = Math.ceil((3600000 - (nowMs() - (me.lastBonus || 0))) / 60000);
-    $app.innerHTML = top('home') + strip(`Nick: ${esc(me.nick)} / ${me.id || ''}`) + `
-    <div class="page">
+    $app.innerHTML = `
+    <header class="night-head">
+      <a class="night-logo" href="#home"><svg viewBox="0 0 50 62" aria-hidden="true"><g stroke="#ffcf70" stroke-width="2" fill="none"><path d="M22 19C10 12 32 10 24 1Q34 7 25 14M6 50Q-9 58 25 60T44 50"/><path fill="#9f2b0c" d="M9 22Q25 26 41 22C29 42 51 54 25 54S21 42 9 22Z"/><ellipse cx="25" cy="22" rx="16" ry="3"/><path stroke="#ff9661" d="M17 30Q19 36 16 45"/></g></svg>Çayxana</a>
+      ${isAdmin ? '<a href="#admin" aria-label="Admin panel">'+svg(I.admin)+'</a>' : ''}
+      <a href="#msgs" aria-label="Mesajlar">${svg('<path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0"/>')}${unreadTotal ? '<i></i>' : ''}</a>
+      <a href="#profile/${me.uid}" aria-label="Profil">${avatar(me)}</a>
+    </header>
+    <nav class="tabbar night-nav">${[['#home','Dəhliz',I.home],['#online','Onlayn',I.online],['#msgs','Mesajlar',I.msg],['#profile/'+me.uid,'Profil',I.user]].map(([href,title,icon]) => `
+      <a href="${href}" class="${href==='#home'?'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
+    <div class="page night">
+      <div class="night-wallet">
+        <a href="#topup" aria-label="Balansı artır">${svg('<rect x="2" y="6" width="20" height="15" rx="3"/><path d="M3 7l15-5v4M22 11h-6v5h6"/>')}${azn(me.azn)} ₼</a>
+        <a href="#bank">${svg('<ellipse cx="12" cy="6" rx="9" ry="4"/><path d="M3 6v12c0 5 18 5 18 0V6M3 12c0 5 18 5 18 0"/>')}${fmtBal(me.bal)} bal</a>
+      </div>
+      ${settings.meyOn === false && !isAdmin ? '' : `<a class="night-hero" href="#rooms">
+        <strong>Musiqi otağı</strong><span>${musicCount ? musicCount+' nəfər' : 'Birlikdə dinlə'}</span><b>Qoşul</b></a>`}
+      <div class="night-grid">
+        <a href="#games">Oyunlar</a><a href="#vrooms">Səsli<br>otaqlar</a>
+        <a href="#shorts">Shorts</a><a href="#fal">Fal və<br>bürclər</a>
+      </div>
+      ${settings.bonusOn === false ? '' : `<div class="night-bonus"><span aria-hidden="true">🎁</span><strong>Saatlıq bonus<small>+300 bal</small></strong>
+        ${ready ? '<button data-act="bonus">Götür</button>' : `<b>${left} dəq</b>`}</div>`}
+      ${dailyCard()}
       ${seasonBanner()}
       ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
-      <div class="card pad" style="display:flex;flex-direction:column;gap:12px">
-        <div class="grid2">
-          <a class="stat" href="#topup" style="color:inherit"><div class="k">AZN <span style="color:var(--gold-t)">+ artır</span></div><div class="v">${azn(me.azn)}</div></a>
-          <div class="stat"><div class="k">Bal</div><div class="v">${fmtBal(me.bal)}</div></div>
-        </div>
-        ${settings.bonusOn === false ? '' : `<div class="row" style="background:#221d10;border:1px solid #4a3d1c;border-radius:10px;padding:8px 8px 8px 12px;font-size:12px;color:#ecd294">
-          <span class="grow"><b>Saatlıq bonus:</b> +300 bal</span>
-          ${ready ? '<button class="btn gold sm" data-act="bonus">Götür</button>' : `<b style="padding:0 6px">${left} dəq</b>`}</div>`}
-      </div>
-      ${dailyCard()}
-      <div class="grid2">
-        <a href="#shorts" class="hcard shc"><span class="hci">▶</span><b>Shorts</b><span>Sürüşdür, gül, əylən</span></a>
-        <a href="#fal" class="hcard falc"><span class="hci">🔮</span><b>Fal və bürclər</b><span>Taro · bürc · qəhvə falı</span></a>
-      </div>
-      ${settings.meyOn === false && !isAdmin ? '' : `<a href="#rooms" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:16px;gap:14px;color:#fff">
-        <div style="width:52px;height:52px;border-radius:14px;background:var(--v-acc);display:flex;align-items:center;justify-content:center">${svg(I.mey, 'width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"')}</div>
-        <div class="grow"><div style="font:800 16px 'Playfair Display',Georgia,serif">Musiqi otağı</div><div style="font-size:12px;color:var(--v-text)">Dostlarınla eyni anda musiqi dinlə</div></div>
-        <b style="color:#c4b2ff;font-size:13px">Keç ›</b></a>`}
       <div class="card list" style="overflow:hidden">
         ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:14px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
-        <a href="#msgs">Mesajlarım ${unreadTotal ? `<span class="unread">${unreadTotal}</span>` : '<span class="r">›</span>'}</a>
-        <a href="#online">Online — Kişilər / Qadınlar <span class="r">${onlineCount}</span></a>
-        <a href="#games">Oyunlar — Domino, Nərd, Bura <span class="r">›</span></a>
-        <a href="#vrooms">🎙 Səsli otaqlar <span class="r">›</span></a>
         <a href="#bank">🪙 Bank və bal köçürmə ${me.bank ? '<span class="r">🏦</span>' : '<span class="r">›</span>'}</a>
         <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
         <a href="#wheel">🎡 Bəxt çarxı ${me.lastSpin === dayKey() ? '<span class="r">sabah</span>' : '<span class="unread">1</span>'}</a>

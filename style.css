@@ -540,3 +540,41 @@ body.inroom .rv-side{right:max(0px,calc((100vw - 720px) / 2))}
 body.inroom.rvside .mey.rave{transform:translateX(calc(-1 * min(70vw,380px)))}
 .rv-side{visibility:hidden;transition:transform .35s cubic-bezier(.3,.7,.2,1),visibility 0s linear .35s}
 body.rvside .rv-side{visibility:visible;transition:transform .35s cubic-bezier(.3,.7,.2,1),visibility 0s}
+
+/* Dəhliz — Bakı gecəsi */
+#app:has(.night){background:#020b20;color:white;container-type:inline-size}
+.night-head,.night-head a,.night-wallet,.night-wallet a,.night-bonus{display:flex;align-items:center}
+.night-head{padding:calc(3cqw + env(safe-area-inset-top)) 4cqw 1cqw;gap:3cqw}
+.night-head a{color:#ffcf70;position:relative}
+.night-head .night-logo{font:bold 9cqw Georgia,serif;gap:2cqw;margin-right:auto}
+.night-logo svg{width:10cqw}
+.night-head a:not(.night-logo) svg:not(.av *),.night-wallet svg{stroke:#ffcd66;stroke-width:1.8;stroke-linejoin:round;fill:none;width:7cqw;height:7cqw}
+.night-head .av{width:11cqw;height:11cqw;border:2px solid #ffd371;color:white}
+.night-head i{position:absolute;right:0;top:0;border-radius:50%;background:#ff4c69;width:9px;height:9px}
+.night{padding:2.8cqw;gap:3cqw}
+.night-wallet,.night-bonus{background:linear-gradient(115deg,#122245,#060f28);border:1px solid #be9650;border-radius:6cqw}
+.night-wallet a{color:white;justify-content:center;flex:1;gap:2cqw;font-size:4.7cqw;font-weight:800;overflow-wrap:anywhere;min-height:11cqw}
+.night-wallet a+a{box-shadow:-1px 0 #b99759}
+.night-wallet svg{width:6cqw;flex:none}
+.night-hero,.night-grid a{background-image:url(baki.png);background-repeat:no-repeat;display:flex;justify-content:center;flex-direction:column;color:white;box-shadow:inset 0 0 0 1px #ffffff42;text-shadow:0 2px 8px #05052190;letter-spacing:-.04em;line-height:1.06}
+.night-hero{background-color:#132044;background-size:101% 216%;background-position:center top;border-radius:5cqw;height:43cqw;padding:4cqw;gap:2.5cqw}
+.night-hero strong{font-size:7.4cqw;font-weight:800;letter-spacing:-.045em}
+.night-hero span{font-size:3.8cqw;font-weight:600}
+.night-hero span:before{content:'';display:inline-block;background:#24ef6e;width:2.3cqw;height:2.3cqw;border-radius:50%;margin-right:1.4cqw}
+.night-hero b,.night-bonus button,.night-bonus small{width:fit-content;padding:2.3cqw 6cqw;border-radius:10cqw;color:#100c12;background:linear-gradient(#ffec9e,#ffca42 50%,#d98909);border:1px solid #ffdf82;text-shadow:none;font-family:inherit;font-size:5cqw;font-weight:800;box-shadow:0 3px 12px #ffb43120}
+.night-grid{display:grid;grid-template-columns:1fr 1fr;gap:2.5cqw}
+.night-grid a{height:24cqw;border-radius:4cqw;background-color:#611457;background-size:202% 398%;background-position:0 62.8%;padding-left:2.6cqw;font-size:5.2cqw;font-weight:800}
+.night-grid a:nth-child(2){background-position:100% 62.8%;background-color:#480cb5}
+.night-grid a:nth-child(3){background-position:0 99%;background-size:202% 366%}
+.night-grid a:nth-child(4){background-position:100% 99%;background-size:202% 366%;background-color:#1c1a82}
+.night-bonus{padding:2.4cqw 4cqw;gap:3cqw;border-radius:4cqw}
+.night-bonus span{font-size:11cqw}
+.night-bonus strong{flex:1;font-size:4.6cqw;letter-spacing:-.04em}
+.night-bonus small{display:block;font-size:3.8cqw;padding:.6cqw 3cqw;margin-top:1cqw}
+.night-bonus button{font-size:4.6cqw;padding:2.2cqw 5cqw;cursor:pointer}
+.night-nav{background:#030d23f7;border-radius:22px 22px 0 0;border:1px solid #25355b}
+.night-nav a{color:#fff;font-size:13px}
+.night-nav a.on{color:#ffce62;text-shadow:0 0 12px #ffb92266}
+.night-nav a.on:before{top:auto;bottom:2px;background:#ffce62;box-shadow:0 0 9px #ffa034}
+.night a:active,.night button:active{filter:brightness(1.22)}
+.night .list{background:#0a1530;border-radius:18px}
