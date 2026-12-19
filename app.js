@@ -254,12 +254,8 @@ function route() {
 window.addEventListener('hashchange', route);
 
 /* ---------- Dəhliz ---------- */
-function home() {
-  setWhere('Dəhliz');
-  const draw = () => {
-    const ready = !me.lastBonus || nowMs() - me.lastBonus >= 3600000;
-    const left = Math.ceil((3600000 - (nowMs() - (me.lastBonus || 0))) / 60000);
-    $app.innerHTML = `
+function nightHeader(onHome = true) {
+  return `
     <header class="night-head">
       <a class="night-logo" href="#home"><svg viewBox="0 0 50 62" aria-hidden="true"><g stroke="#ffcf70" stroke-width="2" fill="none"><path d="M22 19C10 12 32 10 24 1Q34 7 25 14M6 50Q-9 58 25 60T44 50"/><path fill="#9f2b0c" d="M9 22Q25 26 41 22C29 42 51 54 25 54S21 42 9 22Z"/><ellipse cx="25" cy="22" rx="16" ry="3"/><path stroke="#ff9661" d="M17 30Q19 36 16 45"/></g></svg>Çayxana</a>
       ${isAdmin ? '<a href="#admin" aria-label="Admin panel">'+svg(I.admin)+'</a>' : ''}
@@ -267,7 +263,16 @@ function home() {
       <a href="#profile/${me.uid}" aria-label="Profil">${avatar(me)}</a>
     </header>
     <nav class="tabbar night-nav">${[['#home','Dəhliz',I.home],['#online','Onlayn',I.online],['#msgs','Mesajlar',I.msg],['#profile/'+me.uid,'Profil',I.user]].map(([href,title,icon]) => `
-      <a href="${href}" class="${href==='#home'?'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
+      <a href="${href}" class="${onHome && href==='#home'?'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
+`;
+}
+function home() {
+  setWhere('Dəhliz');
+  const draw = () => {
+    const ready = !me.lastBonus || nowMs() - me.lastBonus >= 3600000;
+    const left = Math.ceil((3600000 - (nowMs() - (me.lastBonus || 0))) / 60000);
+    $app.innerHTML = `
+${nightHeader()}
     <div class="page night">
       <div class="night-wallet">
         <a href="#topup" aria-label="Balansı artır">${svg('<rect x="2" y="6" width="20" height="15" rx="3"/><path d="M3 7l15-5v4M22 11h-6v5h6"/>')}${azn(me.azn)} ₼</a>
@@ -585,28 +590,77 @@ const seatsOf = (T) => { const s = T?.seats || {}; return Array.from({ length: T
 
 function games() {
   setWhere('Oyunlar');
-  $app.innerHTML = top('') + strip('Oyunlar') + `<div class="page">
-    <form class="card pad" data-form="tnew" style="display:flex;flex-direction:column;gap:10px">
-      <b style="font-size:15px">Yeni masa aç</b>
-      <div id="topt" style="display:flex;flex-direction:column;gap:10px"></div>
-      <button class="btn gold">+ Masa aç</button>
-    </form>
-    <div class="card" style="overflow:hidden"><div class="ttl">Açıq masalar <span id="tcnt"></span></div><div id="tl"><div class="empty">Yüklənir…</div></div></div>
-  </div>`;
-  drawTOpts();
-  watch(query(ref(db, 'tables'), orderByChild('created'), limitToLast(40)), (s) => {
-    const arr = []; s.forEach((c) => { const v = c.val(); const n = seatsOf(v).filter(Boolean).length; if (n || v.owner === me.uid) arr.push({ id: c.key, ...v, n }); });
-    arr.reverse();
-    const el = document.getElementById('tl'); if (!el) return;
-    document.getElementById('tcnt').textContent = arr.length ? arr.length + ' masa' : '';
-    el.innerHTML = arr.length ? arr.map((t) => {
-      const full = t.n >= t.size, playing = t.st && t.st.phase !== 'over';
-      const names = seatsOf(t).filter(Boolean).map((x) => esc(x.nick)).join(', ');
-      return `<a class="person" href="#table/${t.id}" style="color:var(--text)"><span style="font-size:28px">${GT[t.type]?.ic || '🎲'}</span>
-        <div class="grow"><b>${GT[t.type]?.n || ''}</b> <span class="small muted">${t.type === 'domino' ? t.size + ' nəfər · ' + t.target + '-ə qədər' : t.type === 'bura' ? t.size + ' nəfər · ' + t.target + ' raund' : '2 nəfər'}</span>
-        <div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${names || '—'}</div></div>
-        <span class="small" style="color:${playing ? 'var(--gold-t)' : full ? 'var(--dim)' : 'var(--green)'};font-weight:700">${playing ? 'oynanılır' : full ? 'dolu' : `${t.n}/${t.size} · Otur`}</span></a>`;
-    }).join('') : '<div class="empty">Hələ masa yoxdur. İlk masanı sən aç!</div>';
+  const types = { domino: 'Domino', nard: 'Uzun nərd', bura: 'Bura' };
+  const icons = { domino: ['⚂⚄','⚅⚁'], nard: ['⚄','⚂'], bura: ['A♥','K♠','Q♦'] };
+  let filter = 'all', tables = [];
+  $app.innerHTML = nightHeader(false) + `
+    <section class="lobby">
+      <h1>Oyunlar</h1>
+      <div class="lobby-tabs">
+        <button data-view="open" aria-pressed="true">Açıq masalar</button>
+        <button data-view="new" aria-pressed="false">Yeni masa</button>
+      </div>
+      <div class="lobby-open">
+        <div class="lobby-filters">
+          ${Object.entries({all:'Hamısı', ...types}).map(([key,label]) =>
+            `<button data-filter="${key}" aria-pressed="${key==='all'}">${label}</button>`).join('')}
+        </div>
+        <div id="tl" aria-live="polite"><div class="empty">Yüklənir…</div></div>
+        <button class="lobby-create" data-view="new">+ Masa aç</button>
+      </div>
+      <form data-form="tnew" hidden>
+        <div id="topt"></div>
+        <button class="lobby-create" type="submit">+ Masa aç</button>
+      </form>
+    </section>`;
+  const lobby = $app.querySelector('.lobby');
+  const list = lobby.querySelector('#tl');
+  function renderTables() {
+    const shown = tables.filter(t => filter === 'all' || t.type === filter);
+    list.innerHTML = shown.map(t => {
+      const names = seatsOf(t).filter(Boolean).map(x => esc(x.nick)).join(', ');
+      const status = t.st && t.st.phase !== 'over' ? 'Oynanılır' : t.n >= t.size ? 'Dolu' : '';
+      const extra = t.type === 'domino' ? ' · '+esc(t.target)+'-ə qədər' : t.type === 'bura' ? ' · '+esc(t.target)+' raund' : '';
+      return `<a class="lobby-table" href="#table/${esc(t.id)}">
+        <span aria-hidden="true" class="pieces ${t.type}">${icons[t.type].map(x=>`<i>${x}</i>`).join('')}</span>
+        <span class="lobby-info"><strong>${types[t.type]}</strong>
+          <span>${svg(I.user)}${names || '—'}</span>
+          <small>${svg(I.online)}${t.n}/${t.size}${extra}</small>
+        </span>
+        <b class="${status?'busy':''}">${status || 'Otur'}</b>
+      </a>`;
+    }).join('') || '<div class="empty">Hələ masa yoxdur. İlk masanı sən aç!</div>';
+  }
+  lobby.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.filter) {
+      filter = btn.dataset.filter;
+      lobby.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', b === btn));
+      renderTables();
+    }
+    if (btn.dataset.view) {
+      const creating = btn.dataset.view === 'new';
+      lobby.querySelector('.lobby-open').hidden = creating;
+      lobby.querySelector('form').hidden = !creating;
+      lobby.querySelectorAll('.lobby-tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === btn.dataset.view));
+      if (creating) {
+        if (filter !== 'all' && filter !== tNew.type) tNew = {type:filter, size:2, target:filter==='bura'?5:365};
+        drawTOpts();
+        lobby.querySelector('form').scrollIntoView({block:'nearest'});
+      }
+    }
+  });
+  watch(query(ref(db, 'tables'), orderByChild('created'), limitToLast(40)), s => {
+    tables = [];
+    s.forEach(c => {
+      const v = c.val();
+      if (!Object.hasOwn(types, v.type)) return;
+      const n = seatsOf(v).filter(Boolean).length;
+      if (n || v.owner === me.uid) tables.push({...v, id:c.key, n});
+    });
+    tables.reverse();
+    renderTables();
   });
 }
 function drawTOpts() {
