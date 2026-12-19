@@ -615,3 +615,38 @@ body.rvside .rv-side{visibility:visible;transition:transform .35s cubic-bezier(.
 .pieces.bura i{width:9cqw;height:13cqw;font-size:4cqw;writing-mode:vertical-rl;color:#a11413}
 .pieces.bura i+i{margin-left:-3cqw}
 .pieces.bura i:nth-child(2){transform:translateY(-1cqw);color:#17120b}
+
+/* Musiqi otaqları */
+#app:has(.music-hall){container-type:inline-size;background:#020b20;color:white}
+.music-hall{padding:0 2.5cqw 5cqw;--honey:#ffda78;--brass:linear-gradient(165deg,#fff0a2,#ffcc46 53%,#df900e)}
+.music-cover{margin:1.6cqw -2.5cqw 0;padding:4cqw;height:41cqw;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(25deg,#000b,transparent 54%),url(musiqi.webp) center top/100% 222% no-repeat,#101931;font-weight:600;font-size:3.8cqw;text-shadow:0 2px 7px black}
+.music-cover h1{margin:0 0 1cqw;font-size:6.5cqw;letter-spacing:-.04em}
+.music-hall h2{display:flex;align-items:center;gap:3cqw;color:var(--honey);font-size:5.2cqw;margin:2cqw 0;justify-content:center}
+.music-hall h2:before,.music-hall h2:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,transparent,var(--honey))}
+.music-hall h2:after{transform:scaleX(-1)}
+.music-room,.music-hall form{border:1px solid var(--honey);border-radius:3.8cqw;padding:2cqw;display:flex;gap:2.5cqw;margin-bottom:2.2cqw;align-items:center;background:radial-gradient(ellipse at top left,#07464a,transparent 90%),#021826}
+.music-art{width:21cqw;height:18cqw;flex:none;border-radius:2.6cqw;background:url(musiqi.webp) 100% 99%/410% 408%;border:1px solid #cda753}
+.music-art[data-theme=radio]{background-position:0 60.7%}
+.music-art[data-theme=gece]{background-position:33.4% 60.7%}
+.music-art[data-theme=klassika]{background-position:66.6% 60.7%}
+.music-art[data-theme=toy]{background-position:100% 60.7%}
+.music-art[data-theme=rep]{background-position:0 99%}
+.music-art[data-theme=pop]{background-position:33.4% 99%}
+.music-art[data-theme=sakit]{background-position:66.6% 99%}
+.music-room div{flex:1;min-width:0;border-left:1px solid #beab72;padding-left:2.5cqw;font-weight:600;font-size:3.5cqw}
+.music-room strong{font-size:4.3cqw;letter-spacing:-.035em;overflow-wrap:anywhere}
+.music-room small{display:inline-block;border-radius:10px;padding:.4cqw 1cqw;background:var(--brass);font-size:2.6cqw;color:#160900}
+.music-room div span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1cqw}
+.music-room svg{width:4cqw;vertical-align:middle;margin-right:1.1cqw;fill:none;stroke:var(--honey);stroke-width:2}
+.music-gold,.music-hall .chip.on{background:var(--brass);color:#110b04;font-weight:800;border:1px solid #ffec9f}
+.music-gold{display:grid;place-items:center;font-size:3.9cqw;min-height:42px;border-radius:40px;padding:0 3.3cqw;cursor:pointer}
+.music-hall form{display:grid;grid-template-columns:minmax(0,1fr);background:linear-gradient(145deg,#0c1834,#020b20);padding:2cqw 3cqw 3cqw;gap:3cqw}
+.music-hall form h2{margin:0}
+.music-hall input[name=n],.music-hall .chip{border:1px solid #e1ba65;border-radius:30px;height:max(42px,9cqw);color:white;background:#081129;padding:0 4cqw;font-size:max(16px,4cqw);min-width:0}
+.music-hall #thm{display:grid;grid-template-columns:repeat(3,1fr);gap:2cqw}
+.music-hall .chip{padding:0;font-size:3.6cqw}
+.music-hall .chip.on{color:#140900;background:var(--brass)}
+.music-hall label{display:flex;justify-content:space-between;align-items:center;font-size:3.8cqw;font-weight:700;cursor:pointer}
+.music-hall input[type=checkbox]{appearance:none;width:44px;height:25px;flex:none;border-radius:18px;background:radial-gradient(circle at 12px center,#fff 9px,transparent 10px),#555966;cursor:pointer}
+.music-hall input:checked{background:radial-gradient(circle at 32px center,#151023 9px,transparent 10px),#ffd368}
+.music-hall button.music-gold{font-size:4.8cqw;min-height:max(46px,10cqw)}

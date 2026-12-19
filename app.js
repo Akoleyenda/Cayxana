@@ -2189,28 +2189,37 @@ let newRoomTheme = 'gece';
 function rooms() {
   setWhere('Musiqi otağı');
   if (settings.meyOn === false && !isAdmin) { $app.innerHTML = top('rooms') + '<div class="mey"><div class="empty">Musiqi otağı müvəqqəti bağlıdır</div></div>'; return; }
-  $app.innerHTML = top('rooms') + `
-  <div class="mey"><div class="page">
-    <div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="small" style="color:var(--v-dim);font-weight:600;letter-spacing:.8px">MUSİQİ OTAĞI</div><h1 style="margin:2px 0 0;font:800 26px 'Playfair Display',Georgia,serif;color:#f1eefc">Otaqlar</h1></div><span class="small" style="color:var(--v-dim)" id="rc"></span></div>
-    <form class="vcard pad" data-form="newroom" style="display:flex;flex-direction:column;gap:10px">
-      <label><span class="hide">Otağın adı</span><input class="vinp" name="n" maxlength="30" placeholder="Yeni otağın adı…" required></label>
-      <div class="row" style="gap:6px;flex-wrap:wrap" id="thm">${Object.entries(THEMES).filter(([k]) => k !== 'radio').map(([k, t]) => `<button type="button" class="chip ${newRoomTheme === k ? 'on' : ''}" data-act="rtheme" data-v="${k}">${t.ic} ${t.n}</button>`).join('')}</div>
-      ${me.perks?.room || isAdmin ? '<label class="row small" style="color:var(--v-text)"><input type="checkbox" name="p" style="width:18px;height:18px;accent-color:var(--gold)">Şəxsi otaq (yalnız linklə)</label>' : ''}
-      ${isAdmin ? '<label class="row small" style="color:var(--gold-t)"><input type="checkbox" name="radio" style="width:18px;height:18px;accent-color:var(--gold)">📻 Rəsmi radio otağı (həmişə musiqi çalır)</label>' : ''}
-      <button class="btn gold">+ Otaq yarat</button></form>
-    <div id="rl" style="display:flex;flex-direction:column;gap:10px"><div class="empty">Yüklənir…</div></div>
-  </div></div>`;
+  $app.innerHTML = nightHeader(false) + `
+  <section class="music-hall">
+    <div class="music-cover"><h1>Musiqi otağı</h1><span id="rc"></span></div>
+    <h2>Otaqlar</h2>
+    <div id="rl"><div class="empty">Yüklənir…</div></div>
+    <form data-form="newroom">
+      <h2>Yeni otaq</h2>
+      <input aria-label="Otağın adı" name="n" maxlength="30" placeholder="Otağın adı" required>
+      <div id="thm">${Object.entries(THEMES).filter(([k]) => k !== 'radio').map(([k,t]) =>
+        `<button type="button" class="chip ${newRoomTheme===k?'on':''}" aria-pressed="${newRoomTheme===k}" data-act="rtheme" data-v="${k}">${t.ic} ${t.n}</button>`).join('')}</div>
+      ${me.perks?.room || isAdmin ? '<label>Şəxsi otaq (yalnız linklə)<input type="checkbox" name="p"></label>' : ''}
+      ${isAdmin ? '<label>Rəsmi radio otağı (həmişə musiqi çalır)<input type="checkbox" name="radio"></label>' : ''}
+      <button type="submit" class="music-gold">+ Otaq yarat</button>
+    </form>
+  </section>`;
   watch(ref(db, 'rooms'), (s) => {
     const arr = []; s.forEach((c) => { const v = c.val(); if (!v.private || v.owner === me.uid || isAdmin) arr.push({ id: c.key, ...v }); });
     const cnt = (r) => Object.keys(r.members || {}).length;
     arr.sort((a, b) => (b.radio ? 1 : 0) - (a.radio ? 1 : 0) || cnt(b) - cnt(a) || (b.created || 0) - (a.created || 0));
     document.getElementById('rc').textContent = `${arr.length} otaq · ${arr.reduce((a, r) => a + cnt(r), 0)} nəfər`;
-    document.getElementById('rl').innerHTML = arr.length ? arr.map((r) => `
-      <div class="vcard room" style="${r.radio ? 'border-color:var(--gold-line)' : ''}"><div class="ico" style="background:${theme(r).c};font-size:26px">${theme(r).ic}</div>
-        <div class="grow"><b style="font-size:14px">${esc(r.name)}</b>${r.radio ? ' <span class="tag gold">RƏSMİ</span>' : ''}${r.private ? ' <span class="tag gold">şəxsi</span>' : ''}
-          <div class="small" style="color:var(--v-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.now?.title ? 'İndi: ' + esc(r.now.title) : 'Mahnı yoxdur'}</div>
-          <div class="small" style="color:var(--v-dim)">${esc(r.ownerNick)} · ${cnt(r)} nəfər</div></div>
-        <a class="btn vio sm" href="#room/${r.id}">Qoşul</a></div>`).join('') : '<div class="empty">Hələ otaq yoxdur. İlk otağı sən yarat!</div>';
+    document.getElementById('rl').innerHTML = arr.length ? arr.map(r => `
+      <div class="music-room">
+        <span class="music-art" data-theme="${r.radio?'radio':esc(r.theme)}" aria-hidden="true"></span>
+        <div>
+          <strong>${esc(r.name)}</strong>
+          ${r.radio ? '<small>RƏSMİ</small>' : ''}${r.private ? '<small>Şəxsi</small>' : ''}
+          <span class="track">${svg('<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="18" cy="15" rx="3" ry="2"/>')}${esc(r.now?.title || 'Mahnı yoxdur')}</span>
+          <span>${svg(I.online)}${cnt(r)} nəfər · ${esc(r.ownerNick)}</span>
+        </div>
+        <a class="music-gold" href="#room/${esc(r.id)}">Qoşul</a>
+      </div>`).join('') : '<div class="empty">Hələ otaq yoxdur. İlk otağı sən yarat!</div>';
   });
 }
 async function newRoom(f) {
@@ -2884,7 +2893,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'tmon') tableCtl?.music.toggle();
   else if (a === 'tmstop') tableCtl?.music.stop();
   else if (a === 'yclose') closeSearch();
-  else if (a === 'rtheme') { newRoomTheme = d.v; document.querySelectorAll('#thm .chip').forEach((b) => b.classList.toggle('on', b === el)); }
+  else if (a === 'rtheme') { newRoomTheme = d.v; document.querySelectorAll('#thm .chip').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); }
   else if (a === 'rcfg') roomCtl?.setCfg(d.k, d.v);
   else if (a === 'rkick') roomCtl?.kick(d.uid, d.nick);
   else if (a === 'rmini') roomCtl?.mini();
