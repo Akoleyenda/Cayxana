@@ -380,7 +380,7 @@ function route() {
 window.addEventListener('hashchange', route);
 
 /* ---------- Dəhliz ---------- */
-function nightHeader(onHome = true, onProfile = false, onMessages = false) {
+function nightHeader(onHome = true, onProfile = false, onMessages = false, onOnline = false) {
   return `
     <header class="night-head">
       <a class="night-logo" href="#home"><svg viewBox="0 0 50 62" aria-hidden="true"><g stroke="#ffcf70" stroke-width="2" fill="none"><path d="M22 19C10 12 32 10 24 1Q34 7 25 14M6 50Q-9 58 25 60T44 50"/><path fill="#9f2b0c" d="M9 22Q25 26 41 22C29 42 51 54 25 54S21 42 9 22Z"/><ellipse cx="25" cy="22" rx="16" ry="3"/><path stroke="#ff9661" d="M17 30Q19 36 16 45"/></g></svg>Çayxana</a>
@@ -389,7 +389,7 @@ function nightHeader(onHome = true, onProfile = false, onMessages = false) {
       <a href="#profile/${me.uid}" aria-label="Profil">${avatar(me)}</a>
     </header>
     <nav class="tabbar night-nav">${[['#home','Dəhliz',I.home],['#online','Onlayn',I.online],['#msgs','Mesajlar',I.msg],['#profile/'+me.uid,'Profil',I.user]].map(([href,title,icon]) => `
-      <a href="${href}" class="${(onHome && href==='#home') || (onProfile && href.startsWith('#profile/')) || (onMessages && href==='#msgs') ? 'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
+      <a href="${href}" class="${(onHome && href==='#home') || (onProfile && href.startsWith('#profile/')) || (onMessages && href==='#msgs') || (onOnline && href==='#online') ? 'on':''}">${svg(icon)}<span>${title}</span>${href==='#msgs'?`<span class="badge" id="ub">${unreadTotal||''}</span>`:''}</a>`).join('')}</nav>
 `;
 }
 function home() {
@@ -440,12 +440,16 @@ async function claimBonus() {
 
 /* ---------- Online ---------- */
 let onlineTab = 'K', onlineFilter = '';
+function socialHeading(title, subtitle, onlinePage = false) {
+  return nightHeader(false, false, false, onlinePage) + `
+    <div class="page sahil">
+      <div class="sahil-head"><h1>${esc(title)}</h1><div>${subtitle}</div></div>`;
+}
 function online() {
   setWhere('Online');
-  $app.innerHTML = top('online') + strip('Online istifadəçilər', `<span id="oc">${onlineCount}</span> nəfər`) + `
-  <div class="page">
+  $app.innerHTML = socialHeading('Onlayn', `<span id="oc">${onlineCount}</span> nəfər`, true) + `
     <div class="tabs"><button class="k ${onlineTab === 'K' ? 'on' : ''}" data-act="otab" data-v="K">Kişilər (<span id="nk">0</span>)</button><button class="q ${onlineTab === 'Q' ? 'on' : ''}" data-act="otab" data-v="Q">Qadınlar (<span id="nq">0</span>)</button></div>
-    <label><span class="hide">Nick axtar</span><input class="inp" id="ofilter" placeholder="Nick axtar…" value="${esc(onlineFilter)}"></label>
+    <label class="mail-search">${svg('<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>')}<input type="search" id="ofilter" aria-label="İstifadəçi axtar" placeholder="İstifadəçi axtar" value="${esc(onlineFilter)}"></label>
     <div class="card" style="overflow:hidden" id="olist"></div>
   </div>`;
   let last = null;
@@ -455,16 +459,17 @@ function online() {
     const nk = all.filter((u) => u.sex !== 'Q').length;
     document.getElementById('nk').textContent = nk; document.getElementById('nq').textContent = all.length - nk;
     document.getElementById('oc').textContent = all.length;
-    const f = onlineFilter.toLowerCase();
-    const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || u.nick.toLowerCase().includes(f))).sort((a, b) => (isVip(b) ? 1 : 0) - (isVip(a) ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
+    const fold = text => String(text || '').toLocaleLowerCase('az').replaceAll('ı','i');
+    const f = fold(onlineFilter.trim());
+    const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || fold(u.nick).includes(f))).sort((a, b) => (isVip(b) ? 1 : 0) - (isVip(a) ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
     document.getElementById('olist').innerHTML = list.length ? list.map((u) => `
-      <div class="person">${avatar({ nick: u.nick, photoId:u.photoId, ava:u.ava, perks: { gold: u.gold } }, '', true)}
+      <div class="person"><a class="mail-face present" href="#profile/${u.uid}" aria-label="${esc(u.nick)}">${avatar(u)}</a>
         <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color) ? u.color : (u.sex === 'Q' ? 'var(--q)' : 'var(--k)')}">${esc(u.nick)}</a>${u.xp ? lvTag(u.xp) : ''}${u.gold ? '<span class="tag gold">Gold</span>' : ''}
         <div class="small muted">${esc(u.age)} yaş · ${esc(u.where || '')}</div></div>
         ${u.uid === me.uid ? '<span class="small muted">sən</span>' : `<a class="btn gl sm" href="#chat/${u.uid}">Yaz</a>`}
       </div>`).join('') : '<div class="empty">Hələ heç kim yoxdur</div>';
   };
-  get(ref(db, 'online')).then(draw); live.online = draw;
+  live.online = draw; if (presenceSnapshot) draw(presenceSnapshot);
   const inp = document.getElementById('ofilter');
   inp.addEventListener('input', () => { onlineFilter = inp.value; draw(); });
 }
@@ -1672,10 +1677,10 @@ let meetTab = 'cards', meetSex = null;
 function meet() {
   setWhere('Tanışlıq');
   if (!meetSex) meetSex = me.sex === 'Q' ? 'K' : 'Q';
-  $app.innerHTML = top('') + strip('💞 Tanışlıq') + `<div class="page">
+  $app.innerHTML = socialHeading('Tanışlıq', 'Yeni insanlarla tanış ol') + `
     <div class="tabs"><button data-act="mtab" data-v="cards" class="${meetTab === 'cards' ? 'on' : ''}">Kartlar</button><button data-act="mtab" data-v="match" class="${meetTab === 'match' ? 'on' : ''}">Uyğunluqlar (<span id="mmc">0</span>)</button></div>
     <div id="mbody"><div class="empty">Yüklənir…</div></div></div>`;
-  let users = [], mine = {}, matches = {}, onl = {}, idx = 0;
+  let users = [], mine = {}, matches = {}, onl = presenceSnapshot?.val() || {};
   const queue = () => users.filter((u) => u.uid !== me.uid && !u.banned && !(u.uid in mine) && (meetSex === 'all' || (meetSex === 'Q' ? u.sex === 'Q' : u.sex !== 'Q')))
     .sort((a, b) => (onl[b.uid] ? 1 : 0) - (onl[a.uid] ? 1 : 0) || (b.xp || 0) - (a.xp || 0));
   const draw = () => {
@@ -1688,13 +1693,13 @@ function meet() {
       return;
     }
     const q = queue(), u = q[0];
-    el.innerHTML = `<div class="tabs" style="margin-bottom:10px">${[['Q', 'Qadınlar'], ['K', 'Kişilər'], ['all', 'Hamısı']].map(([k, l]) => `<button data-act="msex" data-v="${k}" class="${meetSex === k ? 'on' : ''}" style="height:38px;font-size:12px">${l}</button>`).join('')}</div>` +
+    el.innerHTML = `<div class="tabs" style="margin-bottom:10px">${[['Q', 'Qadınlar'], ['K', 'Kişilər'], ['all', 'Hamısı']].map(([k, l]) => `<button data-act="msex" data-v="${k}" class="${meetSex === k ? 'on' : ''}" style="height:42px;font-size:13px">${l}</button>`).join('')}</div>` +
       (!u ? '<div class="card empty">Hələlik başqa kart yoxdur. Sonra yenə bax!</div>' : `
       <div class="card meetcard" id="mcard">
-        <div class="mc-top" style="background:${avColor(u.nick)}"><span>${esc([...u.nick][0])}</span>${onl[u.uid] ? '<i class="mc-on">● online</i>' : ''}</div>
+        <div class="mc-top">${avatar(u,'big')}${onl[u.uid] ? '<i class="mc-on">● Onlayn</i>' : ''}</div>
         <div class="pad" style="display:flex;flex-direction:column;gap:6px">
           <div style="font-size:19px">${nickHtml(u, u.uid, false)}</div>
-          <div class="muted">${u.sex === 'Q' ? 'Qadın' : 'Kişi'}, ${esc(u.age)} yaş</div>
+          <div class="muted">${[u.city && esc(u.city), u.age && esc(u.age)+' yaş', u.sex==='Q'?'Qadın':'Kişi'].filter(Boolean).join(' · ')}</div>
           ${u.status ? `<div style="font-size:14px">“${esc(u.status)}”</div>` : ''}
           <div class="row" style="gap:6px;flex-wrap:wrap">${badgesOf(u).map(([ic, n]) => `<span class="tag gold" style="margin:0">${ic} ${n}</span>`).join('')}</div>
         </div></div>
@@ -1702,15 +1707,20 @@ function meet() {
         <button class="mbtn" data-act="mpass" data-uid="${u.uid}" aria-label="Keç">✕</button>
         <a class="mbtn" href="#profile/${u.uid}" aria-label="Profil" style="font-size:19px">👤</a>
         <button class="mbtn like" data-act="mlike" data-uid="${u.uid}" data-nick="${esc(u.nick)}" aria-label="Bəyən">❤</button>
-      </div><div class="note" style="margin-top:8px">Sağa sürüşdür: bəyən · sola: keç. İkiniz də bəyənsəniz, yazışa bilərsiniz.</div>`);
+      </div><div class="note" style="margin-top:8px">Bəyənmək üçün sağa, keçmək üçün sola sürüşdür.</div>`);
     const card = document.getElementById('mcard'); if (!card) return;
     let sx = null, dx = 0;
     card.addEventListener('pointerdown', (e) => { sx = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
     card.addEventListener('pointermove', (e) => { if (sx === null) return; dx = e.clientX - sx; card.style.transform = `translateX(${dx}px) rotate(${dx / 20}deg)`; });
+    card.addEventListener('pointercancel', () => { sx=null; dx=0; card.style.transition=''; card.style.transform=''; });
     card.addEventListener('pointerup', () => { card.style.transition = ''; if (dx > 100) meetCtl.like(u.uid, u.nick); else if (dx < -100) meetCtl.pass(u.uid); else card.style.transform = ''; sx = null; });
   };
   meetCtl = {
-    tab: (v) => { meetTab = v; draw(); }, sex: (v) => { meetSex = v; draw(); },
+    tab: (v) => {
+      meetTab = v;
+      $app.querySelectorAll('[data-act="mtab"]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+      draw();
+    }, sex: (v) => { meetSex = v; draw(); },
     pass: async (uid) => { mine[uid] = false; draw(); set(ref(db, `likes/${me.uid}/${uid}`), false).catch(() => {}); },
     like: async (uid, nick) => {
       mine[uid] = true; draw();
@@ -2071,19 +2081,26 @@ function roomExtras(rid, getNow, getMembers, advance, addSong) {
 /* ---------- Səsli otaqlar (Clubhouse kimi) ---------- */
 function vrooms() {
   setWhere('Səsli otaqlar');
-  $app.innerHTML = top('') + strip('🎙 Səsli otaqlar') + `<div class="page">
-    <form class="card pad" data-form="vrnew" style="display:flex;flex-direction:column;gap:10px">
-      <div class="small muted">Musiqisiz, yalnız söhbət. Səhnədə 6 nəfərə qədər danışır, qalanları dinləyir və ✋ ilə söz istəyir.</div>
-      <label><span class="hide">Otağın mövzusu</span><input class="inp" name="n" maxlength="40" placeholder="Mövzu: məs. Gecə söhbəti…" required></label>
-      <button class="btn gold">+ Otaq aç</button></form>
-    <div id="vrl" style="display:flex;flex-direction:column;gap:10px"><div class="empty">Yüklənir…</div></div></div>`;
+  $app.innerHTML = socialHeading('Səsli otaqlar','<span id="voice-count">Canlı söhbətlər</span>') + `
+    <div id="vrl"><div class="empty">Yüklənir…</div></div>
+    <form class="card pad voice-new" data-form="vrnew">
+      <h2>Yeni otaq</h2>
+      <label><span class="hide">Otağın mövzusu</span><input class="inp" name="n" maxlength="40" placeholder="Otağın mövzusu" required></label>
+      <div class="note">Səhnədə 6 nəfər danışa bilər. Dinləyicilər əl qaldırıb söz istəyə bilər.</div>
+      <button class="btn gold">+ Otaq aç</button>
+    </form></div>`;
   watch(ref(db, 'vrooms'), (s) => {
     const arr = []; s.forEach((c) => { const v = c.val(); const n = Object.keys(v.members || {}).length; if (n || v.owner === me.uid) arr.push({ id: c.key, ...v, n }); });
     arr.sort((a, b) => b.n - a.n || (b.created || 0) - (a.created || 0));
     const el = document.getElementById('vrl'); if (!el) return;
-    el.innerHTML = arr.length ? arr.map((r) => `<a class="card pad row" href="#vroom/${r.id}" style="gap:12px;color:var(--text)"><span style="font-size:30px">🎙</span>
-      <div class="grow" style="min-width:0"><b style="font-size:14px">${esc(r.name)}</b><div class="small muted">${esc(r.ownerNick)} · ${Object.keys(r.stage || {}).length} danışır · ${r.n} nəfər</div></div><span class="btn vio sm">Gir</span></a>`).join('')
-      : '<div class="empty">Hələ səsli otaq yoxdur. İlkini sən aç!</div>';
+    document.getElementById('voice-count').textContent = `${arr.length} otaq · ${arr.reduce((n,r)=>n+r.n,0)} nəfər`;
+    el.innerHTML = arr.length ? arr.map(r => `
+      <a class="voice-row" href="#vroom/${esc(r.id)}">
+        <span class="music-art" data-theme="rep"></span>
+        <div><b>${esc(r.name)}</b><span>${esc(r.ownerNick)}</span>
+        <small>Səhnədə ${Object.keys(r.stage || {}).length}/6 · ${r.n} nəfər</small></div>
+        <span class="btn gold">Qoşul</span>
+      </a>`).join('') : '<div class="card empty">Hazırda açıq otaq yoxdur. İlk otağı sən aç!</div>';
   });
 }
 async function newVRoom(f) {
@@ -2096,7 +2113,7 @@ async function vroom(id) {
   let R = (await get(ref(db, 'vrooms/' + id))).val();
   if (!R) { toast('Otaq tapılmadı'); location.hash = '#vrooms'; return; }
   setWhere('Səsli otaq: ' + R.name);
-  $app.innerHTML = top('') + strip('🎙 ' + esc(R.name)) + `<div class="page">
+  $app.innerHTML = socialHeading(R.name, '<a href="#vrooms">‹ Səsli otaqlar</a>') + `
     <div class="card" style="overflow:hidden"><div class="ttl">🎤 Səhnə <span id="vsn"></span></div><div id="vstage" class="vgrid"></div></div>
     <div class="card pad" id="vme"></div>
     <div class="card" style="overflow:hidden"><div class="ttl">🎧 Dinləyənlər <span id="vln"></span></div><div id="vlis" class="vgrid"></div></div>
@@ -2113,7 +2130,8 @@ async function vroom(id) {
   const voice = voiceRoom('v_' + id, (on) => { joined = on; draw(); }, { canSpeak: () => onStage(me.uid), onPeers: (p) => { peers = p; draw(); }, max: 30 });
   const person = (uid, nick, extra = '') => {
     const p = peers[uid];
-    return `<div class="vp">${avatar({ nick }, p && !p.muted && p.spk ? 'speak' : '')}<div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:72px">${uid === R.owner ? '⭐ ' : ''}${esc(nick)}</div>
+    const face = uid===me.uid ? me : presenceSnapshot?.child(uid).val() || {nick};
+    return `<div class="vp">${avatar(face, p && !p.muted && p.spk ? 'speak' : '')}<div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:72px">${uid === R.owner ? '⭐ ' : ''}${esc(nick)}</div>
       <div class="small muted">${p ? (p.spk ? (p.muted ? '🔇' : '🎙') : '🎧') : '<span style="opacity:.5">gözləyir</span>'}</div>${extra}</div>`;
   };
   function draw() {
