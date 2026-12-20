@@ -52,7 +52,7 @@ module.exports=async(req,res)=>{
     const mine=await val('clubNearby/'+uid);if(!mine)return res.json({enabled:false,people:[]});
     const others=await val('clubNearby')||{};
     const on=await val('online')||{};
-    return res.json({enabled:true,city:mine.city,people:Object.keys(others).filter(id=>id!==uid&&on[id]&&others[id]?.city===mine.city).slice(0,100).map(id=>({uid:id,nick:TEXT(on[id].nick,40)}))});
+    return res.json({enabled:true,city:mine.city,people:Object.keys(others).filter(id=>id!==uid&&on[id]&&others[id]?.city===mine.city&&!['hide','private'].some(k=>{const p=on[id]?.premium?.[k];return p?.value&&(p.until===0||p.until>Date.now());})).slice(0,100).map(id=>({uid:id,nick:TEXT(on[id].nick,40)}))});
   }
   if(action==='redeem'){
     const code=TEXT(body.code,24).toUpperCase();required(codeKey(code));

@@ -1,3 +1,5 @@
+import { CATALOG, active as premiumActive, visibleName, isHidden as premiumHidden, styleClass as premiumClass, validColor as premiumColor } from './premium-catalog.mjs';
+import { mountPremiumShop, mountPremiumAdmin } from './premium-ui.mjs';
 import { GAME_NAMES, mountGame } from './club-games.mjs';
 import { FEATURES, appearanceClass, mountAdmin, mountAppearance, mountNearby, mountPromo, effect, stickerBar, playEntrySound, stickerMarkup } from './club-ui.mjs';
 import { botConfig, activeBots, getBot, roomBots, botReply } from './virtual-bots.mjs';
@@ -38,8 +40,8 @@ const avColor = (s) => PAL[[...String(s || '?')].reduce((a, c) => a + c.charCode
 const nickColor = (u) => (u && isHex(u.perks?.color)) ? u.perks.color : (u?.sex === 'Q' ? 'var(--q)' : 'var(--k)');
 const RANKS = { vip: 'VIP', moder: 'Moder' };
 function nickHtml(u, uid, link = true) {
-  const name = `<span class="nick ${isVip(u) ? 'vipn' : ''} ${appearanceClass(u,'nick')}" style="color:${nickColor(u)}">${esc(u?.nick || '?')}</span>`;
-  const tags = (isVip(u) ? '<span class="tag vip">👑 VIP</span>' : '') + (u?.perks?.gold ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
+  const name = `<span class="nick ${isVip(u) ? 'vipn' : ''} ${appearanceClass(u,'nick')} ${premiumClass(u,'nick',nowMs())} ${premiumClass(u,'font',nowMs())}" style="${premiumNickCss(u)}">${esc(visibleName(u,nowMs()))}</span>`;
+  const tags = (isVip(u) ? '<span class="tag vip">👑 VIP</span>' : '') + (u?.perks?.gold || premiumActive(u,'gold',nowMs()) ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
   return (link && uid ? `<a href="#profile/${uid}">${name}</a>` : name) + tags;
 }
 const photoCache = new Map();
@@ -82,7 +84,7 @@ customElements.define('profile-photo', class extends HTMLElement {
   disconnectedCallback() { photoObserver.unobserve(this); }
 });
 function avatar(u, cls = '', dot = false) {
-  cls += ' '+appearanceClass(u,'frame');
+  cls += ' '+appearanceClass(u,'frame')+(premiumActive(u,'gold',nowMs())?' goldr':'');
   if (!u?.photoId) return basicAvatar(u, cls, dot);
   const ring = isVip(u) ? 'vipr' : u.perks?.gold ? 'goldr' : '';
   return `<div class="av photo-av ${cls} ${ring}" style="background:${avColor(u.nick)}">
@@ -327,13 +329,14 @@ async function startSession(user) {
   const uid = user.uid;
   isAdmin = (await get(ref(db, 'admins/' + uid))).val() === true;
   clubAccess=isAdmin; clubApi('access').then(r=>{if(auth.currentUser?.uid===uid){clubAccess=!!r.permissions?.length;refreshLive();}}).catch(()=>{});
-  let first = true, lastXpSeen = null;
+  let first = true, lastXpSeen = null, premiumSeen=null;
   watch(ref(db, 'users/' + uid), (s) => {
     if (!s.exists()) { if (!registering) { signOut(auth); renderLogin('Profil tapılmadı, yenidən qeydiyyatdan keç.'); } return; }
     me = { ...s.val(), uid };
-    if (me.banned && !isAdmin) { signOut(auth); renderLogin('Hesabın bloklanıb. Adminlə əlaqə saxla.'); return; }
+    if (me.banned && !isAdmin) { remove(ref(db,'online/'+uid)).catch(()=>{}); renderBanned(); return; }
     if (first) { first = false; startPresence(); saveDev(uid); route(); setTimeout(maybeTour, 900); setTimeout(welcomeBot, 2500); } else {
       if (lastXpSeen !== (me.xp || 0)) update(ref(db, 'online/' + uid), { xp: me.xp || 0 }).catch(() => {});
+      const pkey=JSON.stringify([me.premium||{},me.perks?.vip||0]);if(pkey!==premiumSeen){premiumSeen=pkey;update(ref(db,'online/'+uid),{premium:publicPremium(me),vip:isVip(me)?me.perks.vip:null}).catch(()=>{});}
       refreshLive();
     }
     lastXpSeen = me.xp || 0;
@@ -361,7 +364,7 @@ function startPresence() {
   const oRef = ref(db, 'online/' + me.uid);
   watch(ref(db, '.info/connected'), (s) => {
     if (s.val() !== true) return;
-    whereSent = where; onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null, photoId: me.photoId || null, ava: avaOk(me.ava) ? me.ava : null }));
+    whereSent = where; onDisconnect(oRef).remove().then(() => set(oRef, { nick: me.nick, sex: me.sex || 'K', age: me.age || 0, where, ts: serverTimestamp(), color: isHex(me.perks?.color) ? me.perks.color : null, gold: !!me.perks?.gold, vip: isVip(me) ? me.perks.vip : null, photoId: me.photoId || null, ava: avaOk(me.ava) ? me.ava : null, premium:publicPremium(me) }));
   }, sessionSubs);
 }
 // "harada" yazısı hər səhifə keçidində bütün online adamlara getməsin deyə: dəyişəndə və ən çox 20 saniyədə bir yazılır
@@ -380,12 +383,13 @@ let live = {}; // per-page refresh hooks
 function refreshLive(kind, snap) { if (!me) return; if (live.any) live.any(); if (kind && live[kind]) live[kind](snap); }
 function route() {
   if (!me) return;
+  if(me.banned&&!isAdmin){cleanup();live={};return renderBanned();}
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, clubadmin: clubAdminPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
+  const pages = { home, online, msgs, chat, clubadmin: clubAdminPage, premiumadmin: premiumAdminPage, classicshop: classicShopPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
-  if(name==='clubadmin'&&!clubAccess&&!isAdmin)return home();
+  if((name==='clubadmin'||name==='premiumadmin')&&!clubAccess&&!isAdmin)return home();
   const feature=({arcade:'games',table:'games',room:'rooms',vroom:'vrooms',vbot:'virtual',vprofile:'virtual'})[name]||name;
   if(Object.hasOwn(FEATURES,feature)&&settings.clubFeatures?.[feature]===false&&!isAdmin){toast('Bu bölmə müvəqqəti bağlıdır');return home();}
   fn(arg);
@@ -428,6 +432,7 @@ ${nightHeader()}
         ${ready ? '<button data-act="bonus">Götür</button>' : `<b>${left} dəq</b>`}</div>`}
       ${dailyCard()}
       ${seasonBanner()}
+      ${settings.premiumAnnouncement?.until>nowMs()?`<div class="card pad premium-congrats"><b>🎉 ${esc(settings.premiumAnnouncement.nick)}</b><div>${esc(settings.premiumAnnouncement.text)}</div></div>`:''}
       ${settings.clubNotice?.id?`<div class="card pad"><b>${esc(settings.clubNotice.title)}</b><div class="small" style="white-space:pre-wrap">${esc(settings.clubNotice.message)}</div></div>`:''}
       ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
       <div class="card list" style="overflow:hidden">
@@ -536,7 +541,7 @@ function online() {
   const draw = (s) => {
     if(s) last=s;
     if(!document.getElementById('olist')) return;
-    const real=[];last?.forEach(c=>real.push({uid:c.key,...c.val(),virtual:false}));
+    const real=[];last?.forEach(c=>{const u={uid:c.key,...c.val(),virtual:false};if(u.uid===me.uid||!premiumHidden(u,nowMs()))real.push(u);});
     const bots=virtualActive();
     const all=[...real,...bots.map(b=>({...b,uid:b.id,virtual:true}))];
     const nk=all.filter(u=>u.sex!=='Q').length;
@@ -548,11 +553,11 @@ function online() {
     document.getElementById('vc').textContent=bots.length;
     const fold=text=>String(text||'').toLocaleLowerCase('az').replaceAll('ı','i');
     const f=fold(onlineFilter.trim());
-    const list=all.filter(u=>(onlineTab==='all'||(onlineTab==='Q'?u.sex==='Q':u.sex!=='Q'))&&(!f||fold(u.nick).includes(f)))
-      .sort((a,b)=>(!b.virtual&&isVip(b)?1:0)-(!a.virtual&&isVip(a)?1:0)||String(a.nick||'').localeCompare(String(b.nick||''),'az')||a.uid.localeCompare(b.uid));
+    const list=all.filter(u=>(onlineTab==='all'||(onlineTab==='Q'?u.sex==='Q':u.sex!=='Q'))&&(!f||fold(visibleName(u,nowMs())).includes(f)))
+      .sort((a,b)=>(!b.virtual&&isVip(b)?1:0)-(!a.virtual&&isVip(a)?1:0)||visibleName(a,nowMs()).localeCompare(visibleName(b,nowMs()),'az')||a.uid.localeCompare(b.uid));
     document.getElementById('olist').innerHTML=list.length?list.map(u=>u.virtual?virtualRow(u):`
       <div class="person"><a class="mail-face present" href="#profile/${u.uid}" aria-label="${esc(u.nick)}">${avatar(u)}</a>
-        <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color)?u.color:(u.sex==='Q'?'var(--q)':'var(--k)')}">${esc(u.nick)}</a>${u.xp?lvTag(u.xp):''}${u.gold?'<span class="tag gold">Gold</span>':''}
+        <div class="grow"><a href="#profile/${u.uid}" class="nick ${premiumClass(u,'nick',nowMs())} ${premiumClass(u,'font',nowMs())}" style="${premiumNickCss(u)}">${esc(visibleName(u,nowMs()))}</a>${u.xp?lvTag(u.xp):''}${u.gold||premiumActive(u,'gold',nowMs())?'<span class="tag gold">Gold</span>':''}
         <div class="small muted">${esc(u.age)} yaş · ${esc(u.where||'')}</div></div>
         ${u.uid===me.uid?'<span class="small muted">sən</span>':`<a class="btn gl sm" href="#chat/${u.uid}">Yaz</a>`}
       </div>`).join(''):'<div class="empty">Hələ heç kim yoxdur</div>';
@@ -689,7 +694,7 @@ async function profile(uid) {
   recordVisit(uid);
   const draw = () => {
     if (!u) { $app.innerHTML = top('profile') + '<div class="empty">İstifadəçi tapılmadı</div>'; return; }
-    const inRoom = on && on.where && (on.where.startsWith('Musiqi otağı') || on.where.startsWith('Meyxana'));
+    const inRoom = on && (own||isAdmin||!premiumHidden(u,nowMs())) && on.where && (on.where.startsWith('Musiqi otağı') || on.where.startsWith('Meyxana'));
     const cat = giftCat();
     const byType = {}; gifts.forEach((g) => { byType[g.type] = (byType[g.type] || 0) + 1; });
     const cover = COVERS[u.cover] || COVERS.gece;
@@ -697,7 +702,9 @@ async function profile(uid) {
     const stats = [[I.online, frCount ?? '…', 'Dost'], [giftIcon,gifts.length,'Hədiyyə'], [cupIcon,u.wins||0,'Qələbə']];
     const opened = new Set([...$app.querySelectorAll('.profile-night details[open]')].map(d=>d.dataset.panel));
     const panel = (key,icon,label,html) => `<details class="profile-fold" data-panel="${key}" ${opened.has(key)?'open':''}><summary>${svg(icon)}${label}</summary><div>${html}</div></details>`;
-    const meta = [u.city ? esc(u.city) : '', u.age ? esc(u.age) + ' yaş' : '', u.sex === 'Q' ? 'Qadın' : 'Kişi'].filter(Boolean).join(' · ');
+    const privateView=!own&&!isAdmin&&premiumActive(u,'private',nowMs());
+    const meta = [!privateView&&u.city ? esc(u.city) : '', !privateView&&u.age ? esc(u.age) + ' yaş' : '', u.sex === 'Q' ? 'Qadın' : 'Kişi'].filter(Boolean).join(' · ');
+    if(!own&&!isAdmin&&premiumHidden(u,nowMs()))on=null;
     $app.innerHTML = nightHeader(false, own) + `
     <div class="page profile-night" style="padding-top:0">
       <div class="pcard">
@@ -705,12 +712,13 @@ async function profile(uid) {
         </div>
         <div class="pav">${avatar(u, 'big')}
           ${own && !edit ? `<button class="profile-camera" data-act="photochoose" aria-label="Profil şəkli seç">${svg('<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>')}</button>` : ''}</div>
-        <div class="pbody">
-          <h1 class="pnick">${nickHtml(u, uid, false)}</h1>
-          ${u.status ? `<div class="pstatus">“${esc(u.status)}”</div>` : ''}
+        <div class="pbody ${premiumClass(u,'profileBg',nowMs())}" style="${premiumColor(premiumActive(u,'infoColor',nowMs()))?'--premium-info:'+premiumActive(u,'infoColor',nowMs()):''}">
+          <h1 class="pnick">${nickHtml(u, uid, false)} ${esc(premiumActive(u,'sign',nowMs())||'')}</h1>
+          ${u.premiumPartner?`<a class="premium-partner" href="#profile/${esc(u.premiumPartner.uid)}">💍 ${esc(u.premiumPartner.nick)}</a>`:''}
+          ${premiumActive(u,'status',nowMs())||u.status ? `<div class="pstatus">“${esc(premiumActive(u,'status',nowMs())||u.status)}”</div>` : ''}
           <div class="small muted">${meta}</div>${zodTag(u) ? `<div>${zodTag(u)}</div>` : ''}
           <div class="pon ${on ? 'on' : ''}">${on ? 'Onlayn' + (on.where ? ' · ' + esc(on.where) : '') : 'Oflayn'}</div>
-          ${own ? `<button class="profile-edit" data-act="pedit">${svg(pencilIcon)}${edit?'Bağla':'Profili redaktə et'}</button>${settings.clubFeatures?.appearance!==false?'<a href="#appearance" class="profile-edit">✨ Profil effektləri və stikerlər</a>':''}` : ''}
+          ${own ? `<a class="profile-edit" href="#shop">💎 Premium xidmətlər</a><button class="profile-edit" data-act="pedit">${svg(pencilIcon)}${edit?'Bağla':'Profili redaktə et'}</button>${settings.clubFeatures?.appearance!==false?'<a href="#appearance" class="profile-edit">✨ Profil effektləri və stikerlər</a>':''}` : ''}
           <div class="pstats">${stats.map(([ic,v,l])=>`<div>${svg(ic)}<b>${v}</b><span>${l}</span></div>`).join('')}</div>
         </div>
       </div>
@@ -1897,7 +1905,7 @@ async function chat(other) {
       return `<div class="bwrap ${mine ? 'me' : 'them'}" data-mid="${m.id}"><div class="bub ${mine ? 'me' : 'them'} ${m.once ? 'oncemine' : ''}" data-act="msgtap" data-id="${m.id}">`
         + (m.re ? `<div class="quote">${esc(m.re.text)}</div>` : '')
         + (m.once ? '<div class="small" style="opacity:.75">🔒 Gizli mesaj · hələ açılmayıb</div>' : '')
-        + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx">${stickerMarkup(m.text)}</span>`)
+        + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx" style="${premiumMessageCss(m.from===me.uid?me:o)}">${stickerMarkup(m.text)}</span>`)
         + (FX[m.fx] ? `<button class="fxre" data-act="fxplay" data-v="${m.fx}" aria-label="Effekti yenidən göstər">${FX[m.fx][0]}</button>` : '')
         + `<div class="t">${tm(m.ts)}${mine && m === lastMine ? (seenOther >= (m.ts || 0) ? ' <b style="color:#3b6ea5">✓✓</b>' : ' ✓') : ''}</div></div>`
         + (Object.keys(rc).length ? `<div class="rx">${Object.entries(rc).map(([e, n]) => `${e}${n > 1 ? n : ''}`).join(' ')}</div>` : '')
@@ -2452,7 +2460,7 @@ const ITEMS = {
 const isVip = (u) => (u?.perks?.vip || u?.vip || 0) > nowMs();
 const COLORS = ['#ff8fb1', '#7fb2ff', '#e3c27a', '#4fd1a1', '#c4b2ff', '#ff9f6b', '#5fd0e0', '#f06b9a'];
 let shopCur = 'bal';
-function shopPage() {
+function classicShopPage() {
   setWhere('Mağaza');
   const draw = () => {
     const keys = Object.keys(ITEMS).filter((k) => shop[k]);
@@ -2899,6 +2907,7 @@ function admin(arg) {
   setWhere('Dəhliz');
   $app.innerHTML = top('admin') + strip('Admin panel', esc(me.nick)) + `
   <div class="page">
+    <a class="card pad row" href="#premiumadmin"><b class="grow">💎 Premium mağaza — qiymətlər və müraciətlər</b><span>›</span></a>
     <a class="card pad row" href="#clubadmin"><b class="grow">⚙️ Admin PRO — yeni idarəetmə mərkəzi</b><span>›</span></a>
     <div class="grid2" id="ast"></div>
     <a class="card pad row" href="#admin/users" style="color:var(--text);gap:12px"><span style="font-size:26px">👥</span><div class="grow"><b style="font-size:16px">İstifadəçilər</b><div class="small muted" id="aulc">Yüklənir…</div></div><span style="color:var(--gold-t);font-size:22px">›</span></a>
@@ -3188,7 +3197,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'clubvip') { if(confirm('VIP paket alınsın?'))clubApi('buyVip').then(()=>toast('VIP aktivləşdirildi')).catch(e=>toast(e.message)); }
   else if (a === 'otab') { onlineTab = d.v; route(); }
   else if (a === 'report') report(d.uid, d.nick);
-  else if (a === 'cur') { shopCur = d.v; shopPage(); }
+  else if (a === 'cur') { shopCur = d.v; classicShopPage(); }
   else if (a === 'buy') buy(d.item, d.color);
   else if (a === 'rplay') roomCtl?.play();
   else if (a === 'rnext') roomCtl?.next();
@@ -3845,10 +3854,29 @@ function clubShell(title,back='#home'){
   $app.innerHTML=nightHeader(false)+`<div class="page club-page"><a class="btn ghost sm" href="${back}">‹ Geri</a><h2>${esc(title)}</h2><div id="club-root" class="club-stack"></div></div>`;
   return document.getElementById('club-root');
 }
-function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAdmin?'#admin':'#home');root.textContent='Yüklənir…';let off=null,dead=false;mountAdmin(root,clubApi,toast).then(f=>{if(dead)f();else off=f;});pageSubs.push(()=>{dead=true;off?.();});}
+function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAdmin?'#admin':'#home');root.insertAdjacentHTML('beforebegin','<a class="btn gold" href="#premiumadmin">💎 Premium mağaza ayarları</a>');root.textContent='Yüklənir…';let off=null,dead=false;mountAdmin(root,clubApi,toast).then(f=>{if(dead)f();else off=f;});pageSubs.push(()=>{dead=true;off?.();});}
 function appearancePage(){setWhere('Profil');mountAppearance(clubShell('Profil effektləri','#profile/'+me.uid),me,clubApi,toast);}
 function nearbyPage(){setWhere('Tanışlıq');mountNearby(clubShell('Yaxınlıqdakı istifadəçilər'),clubApi,toast);}
 function promoPage(){mountPromo(clubShell('Promokod','#shop'),clubApi,toast);}
 function arcadePage(id){if(!Object.hasOwn(GAME_NAMES,id||''))return games();setWhere('Oyunlar');const root=clubShell(GAME_NAMES[id]+' · solo','#games');pageSubs.push(mountGame(root,id));}
 function applyClubDesign(){const d=settings.clubDesign||{};for(const [k,n] of [['bg','--bg'],['card','--card'],['accent','--gold']]){if(isHex(d[k]))document.documentElement.style.setProperty(n,d[k]);else document.documentElement.style.removeProperty(n);}}
 function showClubNotice(){const n=settings.clubNotice;if(!me||!n?.id||n.id===lastClubNotice)return;lastClubNotice=n.id;const key='cx_notice_'+me.uid;try{if(localStorage.getItem(key)===n.id)return;localStorage.setItem(key,n.id);}catch{}toast(String(n.title||'Bildiriş')+': '+String(n.message||''));}
+
+/* ---------- Premium shop ---------- */
+async function premiumApi(action,body={}){
+ const user=auth.currentUser;if(!user)throw new Error('Giriş tələb olunur');
+ const r=await fetch('/api/premium',{method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({...body,action}),cache:'no-store'});
+ let d;try{d=await r.json();}catch{throw new Error('Server əlçatan deyil');}if(!r.ok)throw new Error(d.error||'Əməliyyat alınmadı');return d;
+}
+function publicPremium(u){const p=u?.premium||{};return Object.fromEntries(['display','nick','font','nickColor','gradient','gold','hide','private'].filter(k=>p[k]).map(k=>[k,p[k]]));}
+function premiumNickCss(u){const g=premiumActive(u,'gradient',nowMs());if(Array.isArray(g)&&g.length===2&&g.every(premiumColor))return 'background:linear-gradient(110deg,'+g.join(',')+');background-clip:text;-webkit-background-clip:text;color:transparent';const c=premiumActive(u,'nickColor',nowMs());return 'color:'+(premiumColor(c)?c:isHex(u?.color)?u.color:nickColor(u));}
+function premiumMessageCss(u){const c=premiumActive(u,'messageColor',nowMs());return premiumColor(c)?'color:'+c:'';}
+function shopPage(){setWhere('Mağaza');const root=clubShell('Premium mağaza','#home');root.textContent='Yüklənir…';let ctl=null;mountPremiumShop(root,premiumApi,toast,()=>me,()=>settings).then(x=>{ctl=x;});live.any=()=>ctl?.refresh();}
+function premiumAdminPage(){setWhere('Admin');const root=clubShell('Premium mağaza ayarları',isAdmin?'#admin':'#clubadmin');root.textContent='Yüklənir…';mountPremiumAdmin(root,premiumApi,toast);}
+
+function renderBanned(){
+ if(document.getElementById('premium-appeal'))return;
+ $app.innerHTML='<div class="top"><span class="logo">Çayxana</span></div><div class="page"><div class="card pad club-form"><h3>Hesab bloklanıb</h3><p>Banı avtomatik açmaq mümkün deyil. Adminə pulsuz müraciət göndərə bilərsən.</p><form class="club-form" id="premium-appeal"><label class="f">Müraciət<textarea class="inp" name="reason" required minlength="5" maxlength="300"></textarea></label><button class="btn gold">Göndər</button></form><button class="btn ghost" id="appeal-exit">Çıxış</button></div></div>';
+ document.getElementById('premium-appeal').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;try{await premiumApi('appeal',{message:f.elements.reason.value});toast('Müraciət adminə göndərildi');f.reset();}catch(x){toast(x.message);}finally{b.disabled=false;}});
+ document.getElementById('appeal-exit').onclick=()=>signOut(auth);
+}
