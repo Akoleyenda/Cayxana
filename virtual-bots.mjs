@@ -3,10 +3,13 @@ const MEN = ['Tural','Murad','Elvin','Orxan','Rəşad','Elnur','Səbuhi','Nicat'
 const WOMEN = ['Aysu','Nərmin','Leyla','Aylin','Günel','Sevinc','Nigar','Lalə','Aydan','Fidan','Zəhra','Dəniz','Nəzrin','Aytac','Səbinə','Xədicə','Səma','Nuranə','Fatimə','Nuray','Aysel','Gülay','Mələk','İlahə','İnci'];
 const suffix = ['',' ☕',' 🎧',' ✨',' 🌙',' 🍃'];
 export const MAX_BOTS = 150;
-export function botConfig(raw) {
+export function botConfig(raw,timestamp=Date.now()) {
   const x = raw && typeof raw === 'object' ? raw : {};
   const cap = Number.isInteger(x.cap) ? Math.max(0, Math.min(MAX_BOTS,x.cap)) : MAX_BOTS;
-  return {enabled:x.enabled !== false,cap,rotate:x.rotate !== false,chat:x.chat !== false,rooms:x.rooms !== false};
+  const s=x.schedule, hour=new Date(timestamp+4*3600000).getUTCHours();
+  const valid=s?.enabled===true&&Number.isInteger(s.start)&&Number.isInteger(s.end)&&s.start>=0&&s.start<24&&s.end>=0&&s.end<=24&&s.start!==s.end;
+  const allowed=!valid||(s.start<s.end?hour>=s.start&&hour<s.end:hour>=s.start||hour<s.end);
+  return {enabled:x.enabled !== false&&allowed,configuredEnabled:x.enabled!==false,cap,rotate:x.rotate !== false,chat:x.chat !== false,rooms:x.rooms !== false};
 }
 function hash(x) {
   let h = 2166136261;
@@ -25,7 +28,7 @@ function customize(p,raw){
 }
 export function getBot(id,raw) { return customize(PROFILES.find(p=>p.id===id),raw); }
 export function activeBots(raw, timestamp=Date.now()) {
-  const cfg=botConfig(raw);
+  const cfg=botConfig(raw,timestamp);
   if(!cfg.enabled || !cfg.cap) return [];
   const step=cfg.rotate?Math.floor(timestamp/300000):0;
   const floor=Math.min(100,cfg.cap);

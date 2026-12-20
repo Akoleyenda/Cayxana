@@ -1,4 +1,5 @@
 const admin = require('firebase-admin');
+const {handleCommunity}=require('../community-service.cjs');
 const {randomUUID,createHash}=require('node:crypto');
 const ROLES={designer:['design','features'],finance:['finance','promo','bulk','vip'],moderator:['notify','geo'],operator:['bots','health','geo']};
 const CITIES=['Bakı','Sumqayıt','Gəncə','Mingəçevir','Şirvan','Naxçıvan','Lənkəran','Şəki','Quba','Qusar','Xırdalan','Şamaxı','Digər'];
@@ -21,11 +22,12 @@ module.exports=async(req,res)=>{
  const started=Date.now();
  try{
   const app=admin.apps.length?admin.app():admin.initializeApp({credential:admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),databaseURL:'https://cayxana-50e94-default-rtdb.europe-west1.firebasedatabase.app'});
-  const who=await app.auth().verifyIdToken(token).catch(()=>null);if(!who)throw err(401,'Giriş tələb olunur');
+  const who=await app.auth().verifyIdToken(token,true).catch(()=>null);if(!who)throw err(401,'Giriş tələb olunur');
   const db=app.database(),uid=who.uid,body=req.body||{},action=body.action;
   const val=async p=>(await db.ref(p).get()).val();
   const [user,root,role]=await Promise.all([val('users/'+uid),val('admins/'+uid),val('clubRoles/'+uid)]);
   if(!user||user.banned)throw err(403,'Hesab aktiv deyil');
+  if(typeof action==='string'&&action.startsWith('aur:')){const out=await handleCommunity({action,body,db,uid,user,root,role,val});return res.json(out);}
   const ps=perms(root===true,role);
   const need=p=>{if(!can(ps,p))throw err(403,'Səlahiyyət yoxdur');};
   const audit=(kind,detail={})=>({uid,kind,detail,ts:admin.database.ServerValue.TIMESTAMP});
@@ -80,7 +82,8 @@ module.exports=async(req,res)=>{
   }
   if(action==='design'){
     need('design');required(color(body.bg)&&color(body.card)&&color(body.accent));
-    await change('design',{}, {'settings/clubDesign':{bg:body.bg,card:body.card,accent:body.accent}});return res.json({ok:true});
+    const prev=await val('settings/clubDesign');const hist=db.ref('auroraAdmin/designHistory').push().key;
+    await change('design',{}, {'settings/clubDesign':{bg:body.bg,card:body.card,accent:body.accent},['auroraAdmin/designHistory/'+hist]:{previous:prev||false,at:Date.now(),by:uid}});return res.json({ok:true});
   }
   if(action==='features'){
     need('features');const f={};for(const k of FEATURES){required(typeof body[k]==='boolean');f[k]=body[k];}
