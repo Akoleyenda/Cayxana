@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const src=fs.readFileSync(fs.existsSync('app.mjs')?'app.mjs':'app.js','utf8'),p=src.slice(src.indexOf('async function profile(uid)'),src.indexOf('let profileCtl = null;')+'let profileCtl = null;'.length);
+const helper=src.slice(src.lastIndexOf('function musicProfileVid('));const listeners=new Map(),roomListeners=new Map();const app={innerHTML:'',querySelectorAll:()=>[]};
+const ctx={me:{uid:'viewer'},isAdmin:false,$app:app,live:{},pageSubs:[],recordVisit(){},setWhere(){},ref:(_,x)=>x,db:{},query:x=>x,limitToLast:n=>n,orderByChild:x=>x,watch:(path,cb)=>listeners.set(path,cb),onValue:(path,cb)=>{roomListeners.set(path,cb);return()=>roomListeners.delete(path)},top:()=>'',nightHeader:()=>'',giftCat:()=>({}),COVERS:{gece:['','black']},I:{online:''},giftIcon:'',cupIcon:'',eyeIcon:'',settingsIcon:'',pencilIcon:'',svg:()=>'',esc:x=>String(x??''),nowMs:()=>Date.now(),premiumActive:()=>null,premiumHidden:u=>!!u.hidden,premiumClass:()=>'',premiumColor:()=>false,appearanceClass:()=>'',nickHtml:u=>u.nick,avatar:()=>'<div>avatar</div>',zodTag:()=>'',settings:{},avaDraft:null,fmtBal:n=>String(n),azn:n=>String(n),visitsCard:()=>'',tm:()=>'',avaOk:()=>false,MOODS:[],ZOD:[],zodOk:()=>false,document:{getElementById:()=>null}};
+vm.createContext(ctx);vm.runInContext(helper+'\n'+p+"\nprofile('person');",ctx);
+const emit=(path,v)=>listeners.get(path)({val:()=>v,exists:()=>!!v,forEach:()=>{}});
+const user={nick:'Leyla',sex:'Q',song:{vid:'abcdefghijk',title:'Sevimli mahnı'},bio:'Music'};
+emit('users/person',user);assert.match(app.innerHTML,/music-soul/);assert.match(app.innerHTML,/Sevimli mahnı/);assert.match(app.innerHTML,/abcdefghijk/);
+emit('online/person',{room:'room1',where:'Musiqi otağı'});roomListeners.get('rooms/room1')({val:()=>({name:'Açıq otaq',now:{vid:'abcdefghijk',title:'Real track'}})});assert.match(app.innerHTML,/İndi dinləyir/);assert.match(app.innerHTML,/Real track/);assert.match(app.innerHTML,/#room\/room1/);
+roomListeners.get('rooms/room1')({val:()=>({private:true,name:'SECRET',now:{title:'Secret track'}})});assert.doesNotMatch(app.innerHTML,/Secret track|SECRET/);
+emit('users/person',{...user,hidden:true});assert(!roomListeners.has('rooms/room1'));assert.doesNotMatch(app.innerHTML,/İndi dinləyir/);
+ctx.pageSubs.forEach(f=>f());console.log('Music Soul profile, song and privacy tests passed');

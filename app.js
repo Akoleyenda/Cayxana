@@ -481,7 +481,7 @@ function virtualProfile(id) {
     if(!botConfig(effectiveBots()).enabled){location.hash='#online';return;}
     const active=virtualActive().some(p=>p.id===id);
     $app.innerHTML=nightHeader(false,false)+`
-    <div class="page profile-night" style="padding-top:0">
+    <div class="page profile-night music-soul" style="padding-top:0">
       <a class="virtual-back" href="#online">‹ Onlayn</a>
       <div class="pcard">
         <div class="pcover" style="background:${COVERS.gece[1]}"><div class="pcover-pat profile-baku"></div></div>
@@ -690,11 +690,18 @@ async function profile(uid) {
   uid = uid || me.uid;
   const own = uid === me.uid;
   setWhere('Profil');
-  let u = null, on = null, fr = null, ign = false, gifts = [], showGifts = false, visits = [], edit = false, favs = [], frCount = null;
+  let u = null, on = null, fr = null, ign = false, gifts = [], showGifts = false, visits = [], edit = false, favs = [], frCount = null, listeningRoom=null, listeningKey='', listeningOff=null;
+  const syncListening=()=>{
+    const id=u&&on?.room&&(own||isAdmin||!premiumHidden(u,nowMs()))&&/^[A-Za-z0-9_-]{1,128}$/.test(on.room)?on.room:'';
+    if(id===listeningKey)return;listeningOff?.();listeningOff=null;listeningKey=id;listeningRoom=null;
+    if(!id)return;listeningOff=onValue(ref(db,'rooms/'+id),s=>{if(listeningKey!==id)return;const v=s.val();listeningRoom=v&&(!v.private||own||isAdmin||v.owner===me.uid)?v:null;if(u&&!edit)draw();},()=>{listeningRoom=null;if(u&&!edit)draw();});
+  };
   recordVisit(uid);
   const draw = () => {
     if (!u) { $app.innerHTML = top('profile') + '<div class="empty">İstifadəçi tapılmadı</div>'; return; }
-    const inRoom = on && (own||isAdmin||!premiumHidden(u,nowMs())) && on.where && (on.where.startsWith('Musiqi otağı') || on.where.startsWith('Meyxana'));
+    const visibleOn=own||isAdmin||!premiumHidden(u,nowMs())?on:null;
+    const playing=visibleOn&&listeningRoom&&listeningRoom.now&&!listeningRoom.now.paused?listeningRoom.now:null;
+    const songVid=musicProfileVid(u.song?.vid);
     const cat = giftCat();
     const byType = {}; gifts.forEach((g) => { byType[g.type] = (byType[g.type] || 0) + 1; });
     const cover = COVERS[u.cover] || COVERS.gece;
@@ -704,11 +711,10 @@ async function profile(uid) {
     const panel = (key,icon,label,html) => `<details class="profile-fold" data-panel="${key}" ${opened.has(key)?'open':''}><summary>${svg(icon)}${label}</summary><div>${html}</div></details>`;
     const privateView=!own&&!isAdmin&&premiumActive(u,'private',nowMs());
     const meta = [!privateView&&u.city ? esc(u.city) : '', !privateView&&u.age ? esc(u.age) + ' yaş' : '', u.sex === 'Q' ? 'Qadın' : 'Kişi'].filter(Boolean).join(' · ');
-    if(!own&&!isAdmin&&premiumHidden(u,nowMs()))on=null;
     $app.innerHTML = nightHeader(false, own) + `
-    <div class="page profile-night" style="padding-top:0">
+    <div class="page profile-night music-soul" style="padding-top:0">
       <div class="pcard">
-        <div class="pcover ${appearanceClass(u,'cover')}" style="background:${cover[1]}"><div class="pcover-pat ${!u.cover || u.cover === 'gece' ? 'profile-baku' : ''}"></div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
+        <div class="pcover ${appearanceClass(u,'cover')}" style="background:${cover[1]}"><div class="pcover-pat ${!u.cover || u.cover === 'gece' ? 'profile-baku' : ''}">${songVid?`<img class="soul-cover-art" src="https://i.ytimg.com/vi/${songVid}/hqdefault.jpg" alt="" loading="lazy">`:""}</div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
         </div>
         <div class="pav">${avatar(u, 'big')}
           ${own && !edit ? `<button class="profile-camera" data-act="photochoose" aria-label="Profil şəkli seç">${svg('<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>')}</button>` : ''}</div>
@@ -717,12 +723,12 @@ async function profile(uid) {
           ${u.premiumPartner?`<a class="premium-partner" href="#profile/${esc(u.premiumPartner.uid)}">💍 ${esc(u.premiumPartner.nick)}</a>`:''}
           ${premiumActive(u,'status',nowMs())||u.status ? `<div class="pstatus">“${esc(premiumActive(u,'status',nowMs())||u.status)}”</div>` : ''}
           <div class="small muted">${meta}</div>${zodTag(u) ? `<div>${zodTag(u)}</div>` : ''}
-          <div class="pon ${on ? 'on' : ''}">${on ? 'Onlayn' + (on.where ? ' · ' + esc(on.where) : '') : 'Oflayn'}</div>
-          ${own ? `<a class="profile-edit" href="#shop">💎 Premium xidmətlər</a><button class="profile-edit" data-act="pedit">${svg(pencilIcon)}${edit?'Bağla':'Profili redaktə et'}</button>${settings.clubFeatures?.appearance!==false?'<a href="#appearance" class="profile-edit">✨ Profil effektləri və stikerlər</a>':''}` : ''}
+          <div class="pon ${visibleOn ? 'on' : ''}">${visibleOn ? 'Onlayn' + (visibleOn.where ? ' · ' + esc(visibleOn.where) : '') : 'Oflayn'}</div>
+          ${own ? `<div class="soul-own-actions"><button class="profile-edit" data-act="pedit">${svg(pencilIcon)}${edit?'Bağla':'Profili redaktə et'}</button><a class="profile-edit soul-secondary" href="#shop">Premium</a>${settings.clubFeatures?.appearance!==false?'<a href="#appearance" class="profile-edit soul-secondary">Effektlər</a>':''}</div>` : ''}
           <div class="pstats">${stats.map(([ic,v,l])=>`<div>${svg(ic)}<b>${v}</b><span>${l}</span></div>`).join('')}</div>
         </div>
       </div>
-      ${inRoom && on.room ? `<a href="#room/${esc(on.room)}" class="row" style="background:var(--v-card);border:1px solid #33285a;border-radius:16px;padding:11px 14px;color:#fff;gap:12px">🎧<span class="grow small" style="color:var(--v-text)">İndi Musiqi otağında dinləyir</span><b style="color:#c4b2ff;font-size:12px">Qoşul ›</b></a>` : ''}
+      ${visibleOn&&listeningRoom&&listeningKey ? `<a href="#room/${esc(listeningKey)}" class="soul-listening">${playing&&musicProfileVid(playing.vid)?`<img src="https://i.ytimg.com/vi/${musicProfileVid(playing.vid)}/mqdefault.jpg" alt="" loading="lazy">`:`<span class="soul-listening-icon">${svg('<path d="M3 14v-3a9 9 0 0 1 18 0v3M3 13h4v7H3zM17 13h4v7h-4z"/>')}</span>`}<div class="grow"><small>${playing?'İndi dinləyir':'Musiqi otağında'}</small><b>${esc(playing?.title||listeningRoom.name||'Musiqi otağı')}</b></div><span class="soul-join">Qoşul ›</span></a>` : ''}
       ${!own ? `
       ${ign ? '<div class="card pad small" style="color:#f0c46a">Bu istifadəçini iqnor etmisən: sənə yaza bilmir.</div>' : ''}
       <div class="pacts">
@@ -747,13 +753,13 @@ async function profile(uid) {
           <div class="row" style="gap:8px;flex-wrap:wrap" id="pcovers">${Object.entries(COVERS).map(([k, [n, g]]) => `<button type="button" class="pcv ${(u.cover || 'gece') === k ? 'on' : ''}" data-act="pcover" data-v="${k}" style="background:${g}" aria-label="${n}"></button>`).join('')}</div></div>
         <button class="btn gold">Yadda saxla</button>
       </form>` : ''}
-      ${u.bio ? `<div class="card pad"><div class="small muted" style="margin-bottom:4px">Haqqında</div><div style="line-height:1.5;white-space:pre-wrap">${esc(u.bio)}</div></div>` : ''}
-      ${u.song?.vid ? `<div class="psong">
-        <div class="record"><img src="https://i.ytimg.com/vi/${esc(u.song.vid)}/mqdefault.jpg" alt="" loading="lazy"></div>
-        <div class="grow" style="min-width:0"><span>${own?'Sevdiyim':'Sevdiyi'} mahnı</span><b>${esc(u.song.title || '')}</b>${soundBars()}</div>
-        <a class="song-play" href="https://youtu.be/${esc(u.song.vid)}" target="_blank" rel="noopener" aria-label="YouTube-da dinlə">▶</a>
+      ${songVid ? `<div class="soul-section-title">Sevimli mahnı</div><div class="psong">
+        <div class="record"><img src="https://i.ytimg.com/vi/${songVid}/mqdefault.jpg" alt="" loading="lazy"></div>
+        <div class="grow" style="min-width:0"><b>${esc(u.song.title || 'Mahnı')}</b><span>YouTube · Sevimli</span></div>
+        <a class="song-play" href="https://youtu.be/${songVid}" target="_blank" rel="noopener" aria-label="YouTube-da dinlə">▶</a>
         ${own ? '<button class="chip" data-act="psongx" aria-label="Sevdiyim mahnını sil">✕</button>' : ''}</div>`
         : own ? `<div class="card" style="overflow:hidden"><div class="ttl">🎵 Sevdiyin mahnı <span>sevimlilərindən seç</span></div>${favs.length ? favs.slice(0, 8).map((f) => `<button class="person" data-act="psong" data-vid="${esc(f.vid)}" data-title="${esc(f.title)}" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text)"><span>🎵</span><span class="grow small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.title)}</span><span class="small" style="color:var(--gold-t)">Seç</span></button>`).join('') : '<div class="empty small">Musiqi otağında mahnıya ❤️ bas, burada görünəcək</div>'}</div>` : ''}
+      ${u.bio ? `<div class="card pad"><div class="small muted" style="margin-bottom:4px">Haqqında</div><div style="line-height:1.5;white-space:pre-wrap">${esc(u.bio)}</div></div>` : ''}
       ${panel('gifts',giftIcon,own?'Hədiyyələrim':'Hədiyyələr',(gifts.length ? `<div class="card" style="overflow:hidden"><div class="ttl">🎁 Hədiyyə rəfi <span>${gifts.length}</span></div>
         <div class="gshelf">${Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<div class="gs"><span>${esc(cat[t]?.icon || '🎁')}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}</div>
         ${gifts.slice(0, 4).map((g) => `<div class="person small"><span style="font-size:18px">${esc(cat[g.type]?.icon || '🎁')}</span><span class="grow"><a href="#profile/${g.from}">${esc(g.fromNick)}</a> göndərib</span><span class="muted">${tm(g.ts)}</span></div>`).join('')}</div>` : '') || '<div class="empty">Hələ hədiyyə yoxdur.</div>')}
@@ -795,10 +801,10 @@ async function profile(uid) {
     song: (vid, title) => set(ref(db, `users/${me.uid}/song`), { vid, title: String(title).slice(0, 120) }).then(() => toast('🎵 Sevdiyin mahnı seçildi')).catch((e) => toast(errText(e))),
     songx: () => remove(ref(db, `users/${me.uid}/song`)).catch(() => {}),
   };
-  pageSubs.push(() => { profileCtl = null; avaDraft = null; });
+  pageSubs.push(() => { listeningOff?.();listeningOff=null;listeningKey='';profileCtl = null; avaDraft = null; });
   live.any = () => { if (u && !edit) draw(); };
-  watch(ref(db, 'users/' + uid), (s) => { u = s.val(); if (!edit) draw(); });
-  watch(ref(db, 'online/' + uid), (s) => { on = s.val(); if (u && !edit) draw(); });
+  watch(ref(db, 'users/' + uid), (s) => { u = s.val(); syncListening(); if (!edit) draw(); });
+  watch(ref(db, 'online/' + uid), (s) => { on = s.val(); syncListening(); if (u && !edit) draw(); });
   watch(query(ref(db, 'gifts/' + uid), limitToLast(200)), (s) => { gifts = []; s.forEach((c) => { gifts.push(c.val()); }); gifts.reverse(); if (u && !edit) draw(); });
   if (own) {
     watch(query(ref(db, 'visits/' + uid), orderByChild('ts'), limitToLast(20)), (s) => { visits = []; s.forEach((c) => { visits.push({ uid: c.key, ...c.val() }); }); visits.reverse(); if (u && !edit) draw(); });
@@ -3880,3 +3886,5 @@ function renderBanned(){
  document.getElementById('premium-appeal').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;try{await premiumApi('appeal',{message:f.elements.reason.value});toast('Müraciət adminə göndərildi');f.reset();}catch(x){toast(x.message);}finally{b.disabled=false;}});
  document.getElementById('appeal-exit').onclick=()=>signOut(auth);
 }
+
+function musicProfileVid(v){return typeof v==='string'&&/^[A-Za-z0-9_-]{11}$/.test(v)?v:'';}

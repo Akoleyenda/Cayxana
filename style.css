@@ -824,3 +824,67 @@ profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
 
 /* Premium store */
 .premium-wallet{display:flex;gap:14px;align-items:center;padding:16px;border:1px solid #58482a;border-radius:18px;background:linear-gradient(135deg,#292218,#151825);color:var(--text)}.premium-wallet>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.premium-wallet small{font-size:12px;color:var(--muted)}.premium-wallet strong{font-size:20px;color:var(--gold-t);overflow-wrap:anywhere}.premium-service-list{display:flex;flex-direction:column;gap:8px}.premium-service{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.premium-icon{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:12px;background:#282335;font-size:22px}.premium-service .grow{min-width:0}.premium-service .grow b{font-size:14px;overflow-wrap:anywhere}.premium-service .small{font-size:11px;line-height:1.4;margin-top:4px}.premium-service-price{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:72px}.premium-service-price strong{color:var(--gold-t);font-size:13px;white-space:nowrap}.premium-owned{display:inline-block;color:var(--green);font-size:11px;margin-top:4px}.premium-review{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}.premium-congrats{background:linear-gradient(135deg,#492638,#242040);border-color:#a48050;color:#ffe1a2}.premium-nick-mega{text-shadow:0 0 8px #61d8ff;animation:premiumglow 2s infinite alternate}.premium-nick-super{text-shadow:0 0 8px #ceb4ff;animation:premiumglow 1.4s infinite alternate}.premium-nick-exclusive{color:#ffdd80!important;text-shadow:0 0 8px #f7b739;animation:premiumglow 2s infinite alternate}.premium-font-serif{font-family:Georgia,serif}.premium-font-italic{font-style:italic}.premium-font-bold{font-weight:900}.premium-partner{display:inline-block;font-size:12px;color:#ffb4d6;margin-bottom:5px}.pbody[style*="--premium-info"] .muted,.pbody[style*="--premium-info"] .pstatus{color:var(--premium-info)}.premium-profileBg-aurora{background:linear-gradient(135deg,#182d43,#452650)!important}.premium-profileBg-ocean{background:linear-gradient(135deg,#08344d,#164b59)!important}.premium-profileBg-rose{background:linear-gradient(135deg,#582d40,#382340)!important}.premium-profileBg-night{background:linear-gradient(135deg,#0d1026,#1e2144)!important}@keyframes premiumglow{to{filter:drop-shadow(0 0 5px currentColor)}}@media(prefers-reduced-motion:reduce){[class*="premium-nick-"]{animation:none!important}}
+
+/* Music Soul · scoped profile design */
+#app:has(.music-soul){background:#101114;--sea:#1a1c21;--sun:#e8e4dd;--sand:#a8a4a0}
+#app:has(.music-soul) .night-head{background:#101114;border-color:#2a2b30}
+#app:has(.music-soul) .night-nav{background:#141519;border-color:#2a2b30}
+.music-soul{--card:#1b1d22;--card2:#24262c;--line:#303238;--line2:#36383e;--muted:#a4a6ad;--gold:#e1c39b;--gold-t:#e8cda7;--sea:#1b1d22;--sand:#b8b9bf;--sun:#e8e4dd;gap:14px;padding:0 16px calc(var(--navh) + 20px);color:#f2f0ed}
+.music-soul .pcard{margin:0 -16px 0;background:#101114;border:0;overflow:visible;border-radius:0}
+.music-soul .pcover{height:clamp(158px,46cqw,235px);border:none;border-radius:0;background:#26232c;overflow:hidden}
+.music-soul .pcover-pat{opacity:.65}
+.music-soul .profile-baku{opacity:1;background:linear-gradient(90deg,#17181c33,#17181c00),url(musiqi.webp) center top/100% 222% no-repeat}
+.music-soul .soul-cover-art{display:none}
+.music-soul .profile-baku .soul-cover-art{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;filter:saturate(.75);opacity:.95}
+.music-soul .pcover:after{height:72%;background:linear-gradient(transparent,#101114)}
+.music-soul .pav{margin:-64px 0 0 18px}
+.music-soul .pav .av.big{width:clamp(108px,30cqw,148px);height:clamp(108px,30cqw,148px);border-radius:50%;box-shadow:0 0 0 4px #101114,0 8px 24px #0006;background-size:cover}
+.music-soul .pav .av.big.vipr,.music-soul .pav .av.big.goldr{box-shadow:0 0 0 3px #d9bb83,0 0 0 6px #101114}
+.music-soul .profile-camera{width:35px;height:35px;right:0;bottom:0;background:#e8e4dd;border:0;box-shadow:0 0 0 3px #101114;color:#16171b}
+.music-soul .profile-camera svg{width:19px}
+.music-soul .pbody{padding:16px 18px 4px;align-items:flex-start;text-align:left;gap:7px;border-radius:0 0 20px 20px}
+.music-soul .pnick{font-size:clamp(25px,6.8cqw,33px);line-height:1.15;margin:0;max-width:100%;overflow-wrap:anywhere;letter-spacing:-.6px}
+.music-soul .pnick .nick:not([style*="background-clip"]):not([class*="premium-nick-"]):not([class*="club-nick-"]){font-weight:750}
+.music-soul .pbody>.small,.music-soul .pon{font-size:13px;font-weight:500;color:#aeb0b7}
+.music-soul .pstatus{color:#e0dee0;font-size:14px;line-height:1.45;margin:0;text-align:left}
+.music-soul .pon{padding:0;background:none;line-height:1.3}
+.music-soul .pon.on:before{width:7px;height:7px;background:#7ec59b}
+.music-soul .soul-own-actions{display:flex;flex-wrap:wrap;gap:8px;width:100%;margin-top:8px}
+.music-soul .profile-edit{height:42px;min-width:0;flex:1;padding:0 12px;border:1px solid #e0ddd7;border-radius:10px;background:#e8e4dd;color:#15161a;font-size:12px;font-weight:750;white-space:nowrap}
+.music-soul .profile-edit svg{width:16px;height:16px}
+.music-soul .profile-edit.soul-secondary{background:#222429;color:#e9e6e2;border:1px solid #36383e;flex:0 1 auto}
+.music-soul .pstats{display:flex;gap:0;background:transparent;border:0;border-top:1px solid #292b30;border-bottom:1px solid #292b30;border-radius:0;padding:13px 0;margin-top:10px;color:#eae8e5}
+.music-soul .pstats>div{align-items:flex-start;padding-left:12px;gap:3px;position:relative}
+.music-soul .pstats>div:first-child{padding-left:0}
+.music-soul .pstats>div+div{border-color:#303238}
+.music-soul .pstats svg{display:none}
+.music-soul .pstats b{font-size:21px;font-weight:750;color:#f4f2ee}
+.music-soul .pstats span{font-size:12px;color:#a4a6ad}
+.music-soul .pacts{grid-template-columns:1.35fr repeat(3,1fr);gap:7px}
+.music-soul .pact{border-radius:12px;min-height:56px;border:1px solid #303238;background:#1e2025;font-size:11px;font-weight:600;gap:4px;color:#dddde0;justify-content:center}
+.music-soul .pact span{font-size:17px}
+.music-soul .pact.gold{background:#e8e4dd;color:#15161a;border-color:#e8e4dd}
+.music-soul .virtual-profile-actions{display:flex}
+.music-soul .virtual-profile-actions .pact{flex-direction:row;min-height:46px}
+.music-soul .virtual-profile-note{font-size:11px;color:#aeb1b8}
+.music-soul .card,.music-soul .profile-fold,.music-soul .psong{background:#1b1d22;border:1px solid #303238;border-radius:14px;color:#f1efeb}
+.music-soul .profile-fold summary{font-size:14px;min-height:50px;padding:10px 13px;gap:9px}
+.music-soul .profile-fold summary svg{width:19px;height:19px;color:#a8a9af}
+.music-soul .profile-fold summary:after{color:#a8a9af;font-size:22px}
+.music-soul .soul-section-title{font-size:16px;font-weight:750;margin:2px 2px -5px;color:#f1efeb}
+.music-soul .psong{padding:12px;gap:11px;min-height:82px}
+.music-soul .record{width:65px;height:65px;background:none;flex:none}
+.music-soul .record img{width:65px;height:65px;border:0;border-radius:8px;object-fit:cover}
+.music-soul .psong b{font-size:14px;white-space:normal;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 3px}
+.music-soul .psong .grow span{font-size:11px;color:#a8aab2}
+.music-soul .song-play{width:38px;height:38px;border:0;background:#e8e4dd;color:#15161a;font-size:14px}
+.music-soul .psong .chip{min-width:28px;background:#26282e;border:1px solid #383b43;color:#d7d7d9;border-radius:8px}
+.music-soul .soul-listening{display:flex;align-items:center;gap:10px;padding:12px;border-radius:13px;border:1px solid #3b443e;background:#1b2420;color:#ecf2eb}
+.music-soul .soul-listening img,.music-soul .soul-listening-icon{height:48px;width:48px;object-fit:cover;border-radius:8px;flex:none}
+.music-soul .soul-listening-icon{display:grid;place-items:center;background:#2d3c32}
+.music-soul .soul-listening-icon svg{width:23px;height:23px;stroke:#aed1b4;stroke-width:1.6;fill:none}
+.music-soul .soul-listening .grow{min-width:0;display:flex;flex-direction:column;gap:3px}
+.music-soul .soul-listening small{font-size:11px;color:#9cc8a9}
+.music-soul .soul-listening b{font-size:13px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.music-soul .soul-join{font-size:12px;color:#cbdcca;white-space:nowrap}
+@media(max-width:360px){.music-soul .soul-own-actions .profile-edit{padding:0 8px;font-size:11px}.music-soul .pacts{gap:5px}.music-soul .pact{font-size:10px}}
