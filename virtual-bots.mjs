@@ -19,7 +19,11 @@ export const PROFILES = Object.freeze(Array.from({length:MAX_BOTS},(_,i)=>{
     ava:[i%8,(i*3)%6,(i*7)%8,(i*5)%8,(i*3)%5,i%4,(i*7)%8].join('.'),
     interest:['Musiqi','Oyunlar','Söhbət','Çay və istirahət'][i%4]});
 }));
-export function getBot(id) { return PROFILES.find(p=>p.id===id); }
+function customize(p,raw){
+  if(!p)return undefined;const o=raw?.profiles?.[p.id];if(!o||typeof o!=='object')return p;
+  return {...p,nick:typeof o.nick==='string'&&o.nick.trim()?o.nick.slice(0,30):p.nick,interest:typeof o.interest==='string'&&o.interest.trim()?o.interest.slice(0,50):p.interest,ava:typeof o.ava==='string'&&/^\d{1,2}(\.\d{1,2}){6}$/.test(o.ava)?o.ava:p.ava,reply:typeof o.reply==='string'?o.reply.slice(0,160):''};
+}
+export function getBot(id,raw) { return customize(PROFILES.find(p=>p.id===id),raw); }
 export function activeBots(raw, timestamp=Date.now()) {
   const cfg=botConfig(raw);
   if(!cfg.enabled || !cfg.cap) return [];
@@ -27,7 +31,7 @@ export function activeBots(raw, timestamp=Date.now()) {
   const floor=Math.min(100,cfg.cap);
   const count=cfg.rotate?floor+(hash('count:'+step)%(cfg.cap-floor+1)):cfg.cap;
   const start=cfg.rotate?(step*7%MAX_BOTS+MAX_BOTS)%MAX_BOTS:0;
-  return Array.from({length:count},(_,i)=>PROFILES[(start+i)%MAX_BOTS]);
+  return Array.from({length:count},(_,i)=>customize(PROFILES[(start+i)%MAX_BOTS],raw));
 }
 export function roomBots(raw, timestamp, roomId, publicIds) {
   if(!botConfig(raw).rooms) return [];

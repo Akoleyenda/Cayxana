@@ -1,3 +1,5 @@
+import { GAME_NAMES, mountGame } from './club-games.mjs';
+import { FEATURES, appearanceClass, mountAdmin, mountAppearance, mountNearby, mountPromo, effect, stickerBar, playEntrySound, stickerMarkup } from './club-ui.mjs';
 import { botConfig, activeBots, getBot, roomBots, botReply } from './virtual-bots.mjs';
 import { firebaseConfig, YOUTUBE_API_KEY, BAD_WORDS } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -12,6 +14,8 @@ const $app = document.getElementById('app');
 /* ---------- state ---------- */
 let me = null;            // own user record + uid
 let isAdmin = false;
+let clubAccess = false;
+let lastClubNotice = '';
 let settings = {};
 let shop = {};
 let serverOffset = 0;
@@ -34,7 +38,7 @@ const avColor = (s) => PAL[[...String(s || '?')].reduce((a, c) => a + c.charCode
 const nickColor = (u) => (u && isHex(u.perks?.color)) ? u.perks.color : (u?.sex === 'Q' ? 'var(--q)' : 'var(--k)');
 const RANKS = { vip: 'VIP', moder: 'Moder' };
 function nickHtml(u, uid, link = true) {
-  const name = `<span class="nick ${isVip(u) ? 'vipn' : ''}" style="color:${nickColor(u)}">${esc(u?.nick || '?')}</span>`;
+  const name = `<span class="nick ${isVip(u) ? 'vipn' : ''} ${appearanceClass(u,'nick')}" style="color:${nickColor(u)}">${esc(u?.nick || '?')}</span>`;
   const tags = (isVip(u) ? '<span class="tag vip">👑 VIP</span>' : '') + (u?.perks?.gold ? '<span class="tag gold">Gold</span>' : '') + (RANKS[u?.rank] ? `<span class="tag rank">${RANKS[u.rank]}</span>` : '');
   return (link && uid ? `<a href="#profile/${uid}">${name}</a>` : name) + tags;
 }
@@ -78,6 +82,7 @@ customElements.define('profile-photo', class extends HTMLElement {
   disconnectedCallback() { photoObserver.unobserve(this); }
 });
 function avatar(u, cls = '', dot = false) {
+  cls += ' '+appearanceClass(u,'frame');
   if (!u?.photoId) return basicAvatar(u, cls, dot);
   const ring = isVip(u) ? 'vipr' : u.perks?.gold ? 'goldr' : '';
   return `<div class="av photo-av ${cls} ${ring}" style="background:${avColor(u.nick)}">
@@ -301,7 +306,7 @@ onAuthStateChanged(auth, (user) => {
   photoCache.clear();
   inboxSnapshot = presenceSnapshot = null;
   sessionSubs.forEach((f) => { try { f(); } catch (e) {} }); sessionSubs = []; cleanup();
-  me = null; isAdmin = false;
+  me = null; isAdmin = false; clubAccess=false;lastClubNotice='';
   if (!user) { renderLogin(); return; }
   if (!registering) startSession(user);
 });
@@ -321,6 +326,7 @@ async function saveDev(uid) {
 async function startSession(user) {
   const uid = user.uid;
   isAdmin = (await get(ref(db, 'admins/' + uid))).val() === true;
+  clubAccess=isAdmin; clubApi('access').then(r=>{if(auth.currentUser?.uid===uid){clubAccess=!!r.permissions?.length;refreshLive();}}).catch(()=>{});
   let first = true, lastXpSeen = null;
   watch(ref(db, 'users/' + uid), (s) => {
     if (!s.exists()) { if (!registering) { signOut(auth); renderLogin('Profil tapılmadı, yenidən qeydiyyatdan keç.'); } return; }
@@ -332,9 +338,13 @@ async function startSession(user) {
     }
     lastXpSeen = me.xp || 0;
   }, sessionSubs);
-  watch(ref(db, 'settings'), (s) => { settings = s.val() || {}; applySeason(); refreshLive(); }, sessionSubs);
+  watch(ref(db, 'settings'), (s) => { settings = s.val() || {}; applySeason(); applyClubDesign(); showClubNotice(); refreshLive(); }, sessionSubs);
   watch(ref(db, 'shop'), (s) => { shop = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'giftcat'), (s) => { giftcat = s.val() || {}; refreshLive(); }, sessionSubs);
+  let giftSeen=null;
+  watch(query(ref(db,'gifts/'+uid),limitToLast(10)),s=>{
+    const keys=new Set();s.forEach(c=>{keys.add(c.key);const v=c.val();if(giftSeen&&!giftSeen.has(c.key)&&nowMs()-(v.ts||0)<30000){const g=giftcat[v.type];effect((g?.icon||'🎁')+' '+v.fromNick+' hədiyyə göndərdi','gift');}});giftSeen=keys;
+  },sessionSubs);
   watch(ref(db, 'friends/' + uid), (s) => { frReq = 0; s.forEach((c) => { if (c.val() === 'got') frReq++; }); refreshLive(); }, sessionSubs);
   watch(ref(db, 'inbox/' + uid), (s) => {
     inboxSnapshot = s;
@@ -372,9 +382,12 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
+  const pages = { home, online, msgs, chat, clubadmin: clubAdminPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
+  if(name==='clubadmin'&&!clubAccess&&!isAdmin)return home();
+  const feature=({arcade:'games',table:'games',room:'rooms',vroom:'vrooms',vbot:'virtual',vprofile:'virtual'})[name]||name;
+  if(Object.hasOwn(FEATURES,feature)&&settings.clubFeatures?.[feature]===false&&!isAdmin){toast('Bu bölmə müvəqqəti bağlıdır');return home();}
   fn(arg);
   window.scrollTo(0, 0);
 }
@@ -385,7 +398,7 @@ function nightHeader(onHome = true, onProfile = false, onMessages = false, onOnl
   return `
     <header class="night-head">
       <a class="night-logo" href="#home"><svg viewBox="0 0 50 62" aria-hidden="true"><g stroke="#ffcf70" stroke-width="2" fill="none"><path d="M22 19C10 12 32 10 24 1Q34 7 25 14M6 50Q-9 58 25 60T44 50"/><path fill="#9f2b0c" d="M9 22Q25 26 41 22C29 42 51 54 25 54S21 42 9 22Z"/><ellipse cx="25" cy="22" rx="16" ry="3"/><path stroke="#ff9661" d="M17 30Q19 36 16 45"/></g></svg>Çayxana</a>
-      ${isAdmin ? '<a href="#admin" aria-label="Admin panel">'+svg(I.admin)+'</a>' : ''}
+      ${isAdmin ? '<a href="#admin" aria-label="Admin panel">'+svg(I.admin)+'</a>' : clubAccess?'<a href="#clubadmin" aria-label="Admin PRO">'+svg(I.admin)+'</a>':''}
       <a href="#msgs" aria-label="Mesajlar">${svg('<path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0"/>')}${unreadTotal ? '<i></i>' : ''}</a>
       <a href="#profile/${me.uid}" aria-label="Profil">${avatar(me)}</a>
     </header>
@@ -415,6 +428,7 @@ ${nightHeader()}
         ${ready ? '<button data-act="bonus">Götür</button>' : `<b>${left} dəq</b>`}</div>`}
       ${dailyCard()}
       ${seasonBanner()}
+      ${settings.clubNotice?.id?`<div class="card pad"><b>${esc(settings.clubNotice.title)}</b><div class="small" style="white-space:pre-wrap">${esc(settings.clubNotice.message)}</div></div>`:''}
       ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
       <div class="card list" style="overflow:hidden">
         ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:14px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
@@ -426,7 +440,10 @@ ${nightHeader()}
         <a href="#top">Top 10 <span class="r">›</span></a>
         <a href="#search">Nick axtar <span class="r">›</span></a>
         <a href="#profile/${me.uid}">Profilim <span class="r">›</span></a>
+        ${settings.clubFeatures?.nearby!==false?'<a href="#nearby">📍 Eyni şəhərdə tanışlıq <span class="r">›</span></a>':''}
+        <a href="#promo">🎟 Promokod <span class="r">›</span></a>
         ${isAdmin ? '<a href="#admin" style="color:var(--red);font-weight:700">Admin panel <span class="r">yalnız admin</span></a>' : ''}
+        ${clubAccess||isAdmin?'<a href="#clubadmin">⚙️ Admin PRO <span class="r">›</span></a>':''}
         <button data-act="logout" style="background:none;border:0;cursor:pointer;color:var(--muted);font-size:14px;text-align:left">Çıxış</button>
       </div>
     </div>`;
@@ -441,21 +458,22 @@ async function claimBonus() {
 
 /* ---------- Online ---------- */
 let onlineTab = 'all', onlineFilter = '';
-const virtualActive = () => activeBots(settings.virtualBots, nowMs());
+const effectiveBots=()=>settings.clubFeatures?.virtual===false?{...settings.virtualBots,enabled:false}:settings.virtualBots;
+const virtualActive = () => activeBots(effectiveBots(), nowMs());
 const virtualBadge = '<span class="tag botag">Virtual bot</span>';
 function virtualRow(b) {
   const href='#vprofile/'+b.id;
   return `<div class="person virtual-person"><a class="mail-face present" href="${href}" aria-label="${esc(b.nick)} virtual profil">${avatar(b)}</a>
       <div class="grow"><a class="nick" href="${href}" style="color:${b.sex==='Q'?'var(--q)':'var(--k)'}">${esc(b.nick)}</a>
       <span class="virtual-inline-label">Virtual</span><div class="small muted">${esc(b.interest)} · Onlayn</div></div>
-      ${botConfig(settings.virtualBots).chat ? `<a class="btn gl sm" href="#vbot/${b.id}">Yaz</a>` : ''}</div>`;
+      ${botConfig(effectiveBots()).chat ? `<a class="btn gl sm" href="#vbot/${b.id}">Yaz</a>` : ''}</div>`;
 }
 function virtualProfile(id) {
-  const b=getBot(id);
-  if(!b || !botConfig(settings.virtualBots).enabled){toast('Virtual profil mövcud deyil');location.hash='#online';return;}
+  const b=getBot(id,effectiveBots());
+  if(!b || !botConfig(effectiveBots()).enabled){toast('Virtual profil mövcud deyil');location.hash='#online';return;}
   setWhere('Profil');
   const draw=()=>{
-    if(!botConfig(settings.virtualBots).enabled){location.hash='#online';return;}
+    if(!botConfig(effectiveBots()).enabled){location.hash='#online';return;}
     const active=virtualActive().some(p=>p.id===id);
     $app.innerHTML=nightHeader(false,false)+`
     <div class="page profile-night" style="padding-top:0">
@@ -470,14 +488,14 @@ function virtualProfile(id) {
           <div class="virtual-profile-note">Virtual iştirakçı · avtomatik idarə olunur</div>
         </div>
       </div>
-      ${botConfig(settings.virtualBots).chat?`<div class="pacts virtual-profile-actions"><a href="#vbot/${b.id}" class="pact gold"><span>💬</span>Yaz</a></div>`:''}
+      ${botConfig(effectiveBots()).chat?`<div class="pacts virtual-profile-actions"><a href="#vbot/${b.id}" class="pact gold"><span>💬</span>Yaz</a></div>`:''}
       <div class="card pad"><div class="small muted">Haqqında</div><div style="margin-top:6px">${esc(b.interest)} mövzusunda hazır cavablarla söhbət edən virtual iştirakçı.</div></div>
     </div>`;
   };
   draw(); live.any=draw;const t=setInterval(draw,15000);pageSubs.push(()=>clearInterval(t));
 }
 function virtualChat(id) {
-  const b = getBot(id), cfg = botConfig(settings.virtualBots);
+  const b = getBot(id,effectiveBots()), cfg = botConfig(effectiveBots());
   if (!b || !cfg.enabled || !cfg.chat) { toast('Virtual söhbət aktiv deyil'); location.hash='#online'; return; }
   setWhere('Mesajlar');
   $app.innerHTML = top('msgs') + `<div class="thread"><div class="head"><a class="btn ghost sm" href="#online">‹</a>${avatar(b)}<div class="grow"><b>${esc(b.nick)}</b> ${virtualBadge}<div class="small muted">Hazır cavablar · yalnız bu cihazda</div></div></div>
@@ -491,14 +509,14 @@ function virtualChat(id) {
   };
   append('Salam! Mən virtual botam. Musiqi, oyun və Çayxana haqqında hazır cavablarım var.');
   form.addEventListener('submit', e=>{
-    e.preventDefault(); const c=botConfig(settings.virtualBots);
+    e.preventDefault(); const c=botConfig(effectiveBots());
     if(!c.enabled || !c.chat) return toast('Virtual söhbət söndürülüb');
     const input=form.elements.message, txt=clean(input.value); if(!txt || timer) return;
     append(txt,true); input.value=''; form.querySelector('button').disabled=true;
-    timer=setTimeout(()=>{timer=null;if(!box.isConnected || !botConfig(settings.virtualBots).enabled || !botConfig(settings.virtualBots).chat)return;
-      append(botReply(txt,b.id,turn++));form.querySelector('button').disabled=false;}, 700);
+    timer=setTimeout(()=>{timer=null;if(!box.isConnected || !botConfig(effectiveBots()).enabled || !botConfig(effectiveBots()).chat)return;
+      append(b.reply || botReply(txt,b.id,turn++));form.querySelector('button').disabled=false;}, 700);
   });
-  live.any=()=>{const c=botConfig(settings.virtualBots); if(!c.enabled || !c.chat) location.hash='#online';};
+  live.any=()=>{const c=botConfig(effectiveBots()); if(!c.enabled || !c.chat) location.hash='#online';};
   pageSubs.push(()=>clearTimeout(timer));
 }
 
@@ -683,7 +701,7 @@ async function profile(uid) {
     $app.innerHTML = nightHeader(false, own) + `
     <div class="page profile-night" style="padding-top:0">
       <div class="pcard">
-        <div class="pcover" style="background:${cover[1]}"><div class="pcover-pat ${!u.cover || u.cover === 'gece' ? 'profile-baku' : ''}"></div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
+        <div class="pcover ${appearanceClass(u,'cover')}" style="background:${cover[1]}"><div class="pcover-pat ${!u.cover || u.cover === 'gece' ? 'profile-baku' : ''}"></div>${u.mood ? `<span class="pmood" title="Əhval">${esc(u.mood)}</span>` : ''}
         </div>
         <div class="pav">${avatar(u, 'big')}
           ${own && !edit ? `<button class="profile-camera" data-act="photochoose" aria-label="Profil şəkli seç">${svg('<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>')}</button>` : ''}</div>
@@ -692,7 +710,7 @@ async function profile(uid) {
           ${u.status ? `<div class="pstatus">“${esc(u.status)}”</div>` : ''}
           <div class="small muted">${meta}</div>${zodTag(u) ? `<div>${zodTag(u)}</div>` : ''}
           <div class="pon ${on ? 'on' : ''}">${on ? 'Onlayn' + (on.where ? ' · ' + esc(on.where) : '') : 'Oflayn'}</div>
-          ${own ? `<button class="profile-edit" data-act="pedit">${svg(pencilIcon)}${edit?'Bağla':'Profili redaktə et'}</button>` : ''}
+          ${own ? `<button class="profile-edit" data-act="pedit">${svg(pencilIcon)}${edit?'Bağla':'Profili redaktə et'}</button>${settings.clubFeatures?.appearance!==false?'<a href="#appearance" class="profile-edit">✨ Profil effektləri və stikerlər</a>':''}` : ''}
           <div class="pstats">${stats.map(([ic,v,l])=>`<div>${svg(ic)}<b>${v}</b><span>${l}</span></div>`).join('')}</div>
         </div>
       </div>
@@ -799,7 +817,7 @@ async function sendGift(type, to, toNick) {
   const id = push(ref(db, 'gifts/' + to)).key;
   try {
     await update(ref(db), { [`users/${me.uid}/bal`]: me.bal - g.bal, [`gifts/${to}/${id}`]: { type, from: me.uid, fromNick: me.nick, ts: serverTimestamp() } });
-    toast(`${g.icon} Hədiyyə göndərildi!`); addXp(5); bumpStat('gift'); progress('gift');
+    effect(g.icon+' Hədiyyə göndərildi!', 'gift'); toast(`${g.icon} Hədiyyə göndərildi!`); addXp(5); bumpStat('gift'); progress('gift');
     const cid = [me.uid, to].sort().join('_');
     push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `${g.icon} Sənə hədiyyə göndərdim: ${g.name}`, ts: serverTimestamp() }).catch(() => {});
     update(ref(db), { [`inbox/${to}/${me.uid}/nick`]: me.nick, [`inbox/${to}/${me.uid}/last`]: `${g.icon} Hədiyyə: ${g.name}`, [`inbox/${to}/${me.uid}/ts`]: serverTimestamp(), [`inbox/${to}/${me.uid}/unread`]: increment(1) }).catch(() => {});
@@ -873,6 +891,7 @@ function games() {
   $app.innerHTML = nightHeader(false) + `
     <section class="lobby">
       <h1>Oyunlar</h1>
+      <div class="club-game-grid">${Object.entries(GAME_NAMES).map(([id,n])=>`<a class="card pad" href="#arcade/${id}"><b>${({xo:'✕ ○',dama:'♛',word:'🔤',quiz:'🧠',mafia:'🕵️',pool:'🎱'})[id]}</b><span>${esc(n)}</span><small>Solo</small></a>`).join('')}</div>
       <div class="lobby-tabs">
         <button data-view="open" aria-pressed="true">Açıq masalar</button>
         <button data-view="new" aria-pressed="false">Yeni masa</button>
@@ -1843,6 +1862,7 @@ async function chat(other) {
       <label class="grow"><span class="hide">Mesaj</span><input class="inp" name="t" placeholder="Mesaj yaz…" maxlength="500" autocomplete="off" id="dmi"></label>
       <button class="btn gold" data-keep>Göndər</button></form>`}
   </div>`;
+  stickerBar($app.querySelector('form[data-form=dm]'),me.appearance?.sticker);
   const status = () => {
     const el = document.getElementById('ost'); if (!el) return;
     const typing = nowMs() - typingOther < 4000;
@@ -1877,7 +1897,7 @@ async function chat(other) {
       return `<div class="bwrap ${mine ? 'me' : 'them'}" data-mid="${m.id}"><div class="bub ${mine ? 'me' : 'them'} ${m.once ? 'oncemine' : ''}" data-act="msgtap" data-id="${m.id}">`
         + (m.re ? `<div class="quote">${esc(m.re.text)}</div>` : '')
         + (m.once ? '<div class="small" style="opacity:.75">🔒 Gizli mesaj · hələ açılmayıb</div>' : '')
-        + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx">${esc(m.text)}</span>`)
+        + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx">${stickerMarkup(m.text)}</span>`)
         + (FX[m.fx] ? `<button class="fxre" data-act="fxplay" data-v="${m.fx}" aria-label="Effekti yenidən göstər">${FX[m.fx][0]}</button>` : '')
         + `<div class="t">${tm(m.ts)}${mine && m === lastMine ? (seenOther >= (m.ts || 0) ? ' <b style="color:#3b6ea5">✓✓</b>' : ' ✓') : ''}</div></div>`
         + (Object.keys(rc).length ? `<div class="rx">${Object.entries(rc).map(([e, n]) => `${e}${n > 1 ? n : ''}`).join(' ')}</div>` : '')
@@ -2451,7 +2471,8 @@ function shopPage() {
           ${k === 'color' && price != null ? `<div class="swatches">${COLORS.map((c) => `<button aria-label="Bu rəngi al" data-act="buy" data-item="color" data-color="${c}" style="background:${c}" ${canBuy ? '' : 'disabled'}></button>`).join('')}</div>` : ''}
         </div>`;
       }).join('') : '<div class="empty">Mağaza hələ hazırlanmayıb</div>'}</div>
-      <a class="btn gold" href="#topup">💳 AZN artır (m10)</a>
+      ${settings.clubVip?.active?`<div class="card pad"><b>VIP · ${esc(settings.clubVip.days)} gün</b><p>${fmtBal(settings.clubVip.bal)} bal</p><button class="btn gold" data-act="clubvip">Al</button></div>`:''}
+      <a class="btn ghost" href="#promo">Promokod istifadə et</a><a class="btn gold" href="#topup">💳 AZN artır (m10)</a>
       <div class="note">AZN-i m10 ilə artırmaq olar. Mağazada yalnız görünüş satılır.</div>
     </div>`;
   };
@@ -2500,7 +2521,7 @@ function rooms() {
     if(!roomSnapshot || !document.getElementById('rl'))return;
     const arr = []; roomSnapshot.forEach((c) => { const v = c.val(); if (!v.private || v.owner === me.uid || isAdmin) arr.push({ id: c.key, ...v }); });
     const publicIds=arr.filter(r=>!r.private).map(r=>r.id);
-    const vcount=r=>roomBots(settings.virtualBots,nowMs(),r.id,publicIds).length;
+    const vcount=r=>roomBots(effectiveBots(),nowMs(),r.id,publicIds).length;
     const cnt = (r) => Object.keys(r.members || {}).length;
     arr.sort((a, b) => (b.radio ? 1 : 0) - (a.radio ? 1 : 0) || cnt(b) - cnt(a) || (b.created || 0) - (a.created || 0));
     document.getElementById('rc').textContent = `${arr.length} otaq · ${arr.reduce((a, r) => a + cnt(r), 0)} real · ${arr.reduce((a,r)=>a+vcount(r),0)} virtual`;
@@ -2542,6 +2563,7 @@ async function room(rid) {
   if (!rs.exists()) { toast('Otaq tapılmadı'); location.hash = '#rooms'; return; }
   let R = rs.val();
   where = 'Musiqi otağı: ' + R.name;
+  const entry=settings.clubFeatures?.appearance===false?'none':me.appearance?.entry;if(entry && entry!=='none'&&(entry!=='vip'||isVip(me))){effect(me.nick+' otağa qoşuldu',entry);playEntrySound(me.appearance?.sound);}
   update(ref(db, 'online/' + me.uid), { where, room: rid }).catch(() => {});
   pageSubs.push(() => update(ref(db, 'online/' + me.uid), { room: null }).catch(() => {}));
   $app.innerHTML = top('rooms') + `
@@ -2634,7 +2656,7 @@ async function room(rid) {
 
   watch(ref(db, `rooms/${rid}/owner`), (s) => { if (!s.exists()) { toast('Otaq bağlandı'); location.hash = '#rooms'; } else R = { ...R, owner: s.val() }; });
   let publicIds=[];
-  const assigned=()=>R.private?[]:roomBots(settings.virtualBots,nowMs(),rid,publicIds);
+  const assigned=()=>R.private?[]:roomBots(effectiveBots(),nowMs(),rid,publicIds);
   const virtualRoomRefresh=()=>{
     const el=document.getElementById('virtual-room-list');if(!el)return;
     const bots=assigned();
@@ -2670,7 +2692,7 @@ async function room(rid) {
   watch(query(ref(db, `roomchat/${rid}`), limitToLast(60)), (s) => {
     const el = document.getElementById('rch'); if (!el) return;
     const arr = []; s.forEach((c) => { arr.push(c.val()); });
-    el.innerHTML = arr.length ? arr.map((m) => `<div><b style="color:${m.color && isHex(m.color) ? m.color : '#c4b2ff'}">${esc(m.nick)}:</b> ${esc(m.text)}</div>`).join('') : '<div style="color:var(--v-dim)">Hələ mesaj yoxdur</div>';
+    el.innerHTML = arr.length ? arr.map((m) => `<div><b style="color:${m.color && isHex(m.color) ? m.color : '#c4b2ff'}">${esc(m.nick)}:</b> ${stickerMarkup(m.text)}</div>`).join('') : '<div style="color:var(--v-dim)">Hələ mesaj yoxdur</div>';
     el.scrollTop = el.scrollHeight;
   });
 
@@ -2793,6 +2815,7 @@ async function room(rid) {
     },
   });
   roomCtl.micTap = () => { if (voiceOn) roomCtl.voice.leave(); else roomCtl.voice.join(); };
+  stickerBar($app.querySelector('form[data-form=rchat]'),me.appearance?.sticker);
   pageSubs.push(() => { roomCtl = null; });
 
   // player
@@ -2876,15 +2899,16 @@ function admin(arg) {
   setWhere('Dəhliz');
   $app.innerHTML = top('admin') + strip('Admin panel', esc(me.nick)) + `
   <div class="page">
+    <a class="card pad row" href="#clubadmin"><b class="grow">⚙️ Admin PRO — yeni idarəetmə mərkəzi</b><span>›</span></a>
     <div class="grid2" id="ast"></div>
     <a class="card pad row" href="#admin/users" style="color:var(--text);gap:12px"><span style="font-size:26px">👥</span><div class="grow"><b style="font-size:16px">İstifadəçilər</b><div class="small muted" id="aulc">Yüklənir…</div></div><span style="color:var(--gold-t);font-size:22px">›</span></a>
     <form class="card pad virtual-admin" data-form="virtualset"><b>Virtual iştirakçılar</b>
       <div class="small muted">Simulyasiya · real istifadəçi sayına, oyun nəticələrinə və balanslara daxil edilmir.</div>
-      <label><input type="checkbox" name="enabled" ${botConfig(settings.virtualBots).enabled?'checked':''}> Aktiv</label>
-      <label>Maksimum say (0–150)<input class="inp" type="number" min="0" max="150" required name="cap" value="${botConfig(settings.virtualBots).cap}"></label>
-      <label><input type="checkbox" name="rotate" ${botConfig(settings.virtualBots).rotate?'checked':''}> Hər 5 dəqiqədə say və iştirakçı dəyişsin</label>
-      <label><input type="checkbox" name="chat" ${botConfig(settings.virtualBots).chat?'checked':''}> Hazır cavablı şəxsi söhbət</label>
-      <label><input type="checkbox" name="rooms" ${botConfig(settings.virtualBots).rooms?'checked':''}> Musiqi otaqlarında virtual iştirakçılar</label>
+      <label><input type="checkbox" name="enabled" ${botConfig(effectiveBots()).enabled?'checked':''}> Aktiv</label>
+      <label>Maksimum say (0–150)<input class="inp" type="number" min="0" max="150" required name="cap" value="${botConfig(effectiveBots()).cap}"></label>
+      <label><input type="checkbox" name="rotate" ${botConfig(effectiveBots()).rotate?'checked':''}> Hər 5 dəqiqədə say və iştirakçı dəyişsin</label>
+      <label><input type="checkbox" name="chat" ${botConfig(effectiveBots()).chat?'checked':''}> Hazır cavablı şəxsi söhbət</label>
+      <label><input type="checkbox" name="rooms" ${botConfig(effectiveBots()).rooms?'checked':''}> Musiqi otaqlarında virtual iştirakçılar</label>
       <div class="small muted" id="virtual-summary"></div><button class="btn gold">Yadda saxla</button>
     </form>
     <div class="card" style="overflow:hidden"><div class="ttl">🔑 Şifrə istəkləri <span id="arqc"></span></div><div id="arq"><div class="empty">Yüklənir…</div></div></div>
@@ -3161,6 +3185,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'giftsend') sendGift(d.type, d.uid, d.nick);
   else if (a === 'gseed') set(ref(db, 'giftcat'), DEFAULT_GIFTS).then(() => toast('Standart hədiyyələr yazıldı'));
   else if (a === 'bonus') claimBonus();
+  else if (a === 'clubvip') { if(confirm('VIP paket alınsın?'))clubApi('buyVip').then(()=>toast('VIP aktivləşdirildi')).catch(e=>toast(e.message)); }
   else if (a === 'otab') { onlineTab = d.v; route(); }
   else if (a === 'report') report(d.uid, d.nick);
   else if (a === 'cur') { shopCur = d.v; shopPage(); }
@@ -3293,7 +3318,7 @@ document.addEventListener('submit', async (e) => {
     const cap=Number(f.elements.cap.value);
     if(!Number.isInteger(cap)||cap<0||cap>150) return toast('0–150 arası tam ədəd daxil et');
     const v={enabled:f.elements.enabled.checked,cap,rotate:f.elements.rotate.checked,chat:f.elements.chat.checked,rooms:f.elements.rooms.checked};
-    try {await set(ref(db,'settings/virtualBots'),v);toast('Virtual bot ayarları saxlandı');}
+    try {await update(ref(db,'settings/virtualBots'),v);toast('Virtual bot ayarları saxlandı');}
     catch(e){toast(errText(e));}
   }
   else if (k === 'm10set') { await update(ref(db, 'settings'), { m10: f.n.value.trim() || null, m10name: f.nm.value.trim() || null }); toast('m10 yadda saxlandı'); }
@@ -3736,7 +3761,7 @@ function botChat() {
   watch(query(ref(db, `dm/${cid}/msgs`), limitToLast(50)), (s) => {
     const tb = document.getElementById('tb'); if (!tb) return;
     const list = []; s.forEach((c) => { list.push(c.val()); });
-    tb.innerHTML = list.length ? list.map((m) => `<div class="bwrap them"><div class="bub them"><span class="tx">${esc(m.text)}</span><div class="t">${tm(m.ts)}</div></div></div>`).join('') : '<div class="empty">Mesaj yoxdur</div>';
+    tb.innerHTML = list.length ? list.map((m) => `<div class="bwrap them"><div class="bub them"><span class="tx">${stickerMarkup(m.text)}</span><div class="t">${tm(m.ts)}</div></div></div>`).join('') : '<div class="empty">Mesaj yoxdur</div>';
     tb.scrollTop = tb.scrollHeight;
     update(ref(db, `inbox/${me.uid}/${CXBOT}`), { unread: 0 }).catch(() => {});
   });
@@ -3809,3 +3834,21 @@ const CXDECOR = `<div class="ddecor" aria-hidden="true"><div class="dband"></div
   <div class="dmed"><span class="dmline"></span><b>Çayxana</b><span class="dmline"></span></div>
   ${['tl', 'tr', 'bl', 'br'].map((c) => `<svg class="dbuta ${c}" viewBox="0 0 100 100"><path d="M46 8c26 2 40 30 30 54-9 22-38 32-56 20C6 73 6 52 20 46c11-5 23 3 20 14-2 7-11 9-15 4" fill="none" stroke="#e3c27a" stroke-width="3" stroke-linecap="round"/><path d="M44 20c16 3 25 22 18 38-6 14-24 20-35 12" fill="none" stroke="#c9384a" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="40" r="4" fill="#e3c27a"/><circle cx="36" cy="54" r="2.6" fill="#e3c27a"/><circle cx="56" cy="30" r="2.6" fill="#e3c27a"/></svg>`).join('')}
 </div>`;
+
+/* ---------- Club expansion ---------- */
+async function clubApi(action,body={}){
+  const user=auth.currentUser;if(!user)throw new Error('Giriş tələb olunur');
+  const r=await fetch('/api/club',{method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({...body,action}),cache:'no-store'});
+  let data;try{data=await r.json();}catch{throw new Error('Server əlçatan deyil');}if(!r.ok)throw new Error(data.error||'Əməliyyat alınmadı');return data;
+}
+function clubShell(title,back='#home'){
+  $app.innerHTML=nightHeader(false)+`<div class="page club-page"><a class="btn ghost sm" href="${back}">‹ Geri</a><h2>${esc(title)}</h2><div id="club-root" class="club-stack"></div></div>`;
+  return document.getElementById('club-root');
+}
+function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAdmin?'#admin':'#home');root.textContent='Yüklənir…';let off=null,dead=false;mountAdmin(root,clubApi,toast).then(f=>{if(dead)f();else off=f;});pageSubs.push(()=>{dead=true;off?.();});}
+function appearancePage(){setWhere('Profil');mountAppearance(clubShell('Profil effektləri','#profile/'+me.uid),me,clubApi,toast);}
+function nearbyPage(){setWhere('Tanışlıq');mountNearby(clubShell('Yaxınlıqdakı istifadəçilər'),clubApi,toast);}
+function promoPage(){mountPromo(clubShell('Promokod','#shop'),clubApi,toast);}
+function arcadePage(id){if(!Object.hasOwn(GAME_NAMES,id||''))return games();setWhere('Oyunlar');const root=clubShell(GAME_NAMES[id]+' · solo','#games');pageSubs.push(mountGame(root,id));}
+function applyClubDesign(){const d=settings.clubDesign||{};for(const [k,n] of [['bg','--bg'],['card','--card'],['accent','--gold']]){if(isHex(d[k]))document.documentElement.style.setProperty(n,d[k]);else document.documentElement.style.removeProperty(n);}}
+function showClubNotice(){const n=settings.clubNotice;if(!me||!n?.id||n.id===lastClubNotice)return;lastClubNotice=n.id;const key='cx_notice_'+me.uid;try{if(localStorage.getItem(key)===n.id)return;localStorage.setItem(key,n.id);}catch{}toast(String(n.title||'Bildiriş')+': '+String(n.message||''));}
