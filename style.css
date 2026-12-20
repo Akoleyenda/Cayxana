@@ -814,3 +814,6 @@ profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
 
 /* Labelled virtual participants */
 .virtual-admin{display:flex;flex-direction:column;gap:12px}.virtual-admin label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.virtual-admin input[type=number]{max-width:124px}.virtual-admin input[type=checkbox]{accent-color:var(--gold);width:18px;height:18px}.virtual-person .botag{white-space:nowrap}.sahil .tabs button[data-v=V]{font-size:clamp(11px,3cqw,14px)}#virtual-room-list .person{padding:8px}#virtual-room-list .av{flex-shrink:0}#virtual-room-list .btn{min-width:0}#virtual-send .inp{min-width:0}
+
+/* Unified virtual and real participant lists */
+.virtual-inline-label{font-size:10px;color:var(--muted);margin-left:5px;white-space:nowrap}.virtual-count-detail{font-size:12px;color:var(--muted)}.sahil .virtual-count-detail{color:#d4c9b4}.virtual-profile-note{font-size:11px;color:var(--muted);margin-top:8px}.virtual-back{display:inline-block;padding:10px 2px;color:var(--gold-t);font-size:13px}.virtual-profile-actions{display:flex;justify-content:center}.virtual-profile-actions .pact{width:100%}

@@ -372,7 +372,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, vbot: virtualChat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
+  const pages = { home, online, msgs, chat, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
   fn(arg);
@@ -440,11 +440,41 @@ async function claimBonus() {
 }
 
 /* ---------- Online ---------- */
-let onlineTab = 'K', onlineFilter = '';
+let onlineTab = 'all', onlineFilter = '';
 const virtualActive = () => activeBots(settings.virtualBots, nowMs());
 const virtualBadge = '<span class="tag botag">Virtual bot</span>';
 function virtualRow(b) {
-  return `<div class="person virtual-person">${avatar(b)}<div class="grow"><b>${esc(b.nick)}</b> ${virtualBadge}<div class="small muted">${esc(b.interest)} · Avtomatik iştirakçı</div></div>${botConfig(settings.virtualBots).chat ? `<a class="btn gl sm" href="#vbot/${b.id}">Yaz</a>` : ''}</div>`;
+  const href='#vprofile/'+b.id;
+  return `<div class="person virtual-person"><a class="mail-face present" href="${href}" aria-label="${esc(b.nick)} virtual profil">${avatar(b)}</a>
+      <div class="grow"><a class="nick" href="${href}" style="color:${b.sex==='Q'?'var(--q)':'var(--k)'}">${esc(b.nick)}</a>
+      <span class="virtual-inline-label">Virtual</span><div class="small muted">${esc(b.interest)} · Onlayn</div></div>
+      ${botConfig(settings.virtualBots).chat ? `<a class="btn gl sm" href="#vbot/${b.id}">Yaz</a>` : ''}</div>`;
+}
+function virtualProfile(id) {
+  const b=getBot(id);
+  if(!b || !botConfig(settings.virtualBots).enabled){toast('Virtual profil mövcud deyil');location.hash='#online';return;}
+  setWhere('Profil');
+  const draw=()=>{
+    if(!botConfig(settings.virtualBots).enabled){location.hash='#online';return;}
+    const active=virtualActive().some(p=>p.id===id);
+    $app.innerHTML=nightHeader(false,false)+`
+    <div class="page profile-night" style="padding-top:0">
+      <a class="virtual-back" href="#online">‹ Onlayn</a>
+      <div class="pcard">
+        <div class="pcover" style="background:${COVERS.gece[1]}"><div class="pcover-pat profile-baku"></div></div>
+        <div class="pav">${avatar(b,'big')}</div>
+        <div class="pbody">
+          <h1 class="pnick">${nickHtml(b,null,false)}</h1>
+          <div class="small muted">${b.sex==='Q'?'Qadın':'Kişi'} · ${esc(b.interest)}</div>
+          <div class="pon ${active?'on':''}">${active?'Onlayn':'Oflayn'}</div>
+          <div class="virtual-profile-note">Virtual iştirakçı · avtomatik idarə olunur</div>
+        </div>
+      </div>
+      ${botConfig(settings.virtualBots).chat?`<div class="pacts virtual-profile-actions"><a href="#vbot/${b.id}" class="pact gold"><span>💬</span>Yaz</a></div>`:''}
+      <div class="card pad"><div class="small muted">Haqqında</div><div style="margin-top:6px">${esc(b.interest)} mövzusunda hazır cavablarla söhbət edən virtual iştirakçı.</div></div>
+    </div>`;
+  };
+  draw(); live.any=draw;const t=setInterval(draw,15000);pageSubs.push(()=>clearInterval(t));
 }
 function virtualChat(id) {
   const b = getBot(id), cfg = botConfig(settings.virtualBots);
@@ -479,40 +509,39 @@ function socialHeading(title, subtitle, onlinePage = false) {
 }
 function online() {
   setWhere('Online');
-  $app.innerHTML = socialHeading('Onlayn', `<span id="oc">${onlineCount}</span> real · <span id="vc">0</span> virtual bot`, true) + `
-    <div class="tabs"><button class="k ${onlineTab === 'K' ? 'on' : ''}" data-act="otab" data-v="K">Kişilər (<span id="nk">0</span>)</button><button class="q ${onlineTab === 'Q' ? 'on' : ''}" data-act="otab" data-v="Q">Qadınlar (<span id="nq">0</span>)</button><button class="${onlineTab === 'V' ? 'on' : ''}" data-act="otab" data-v="V">Botlar (<span id="nv">0</span>)</button></div>
+  $app.innerHTML = socialHeading('Onlayn', `<span id="oc">${onlineCount}</span> iştirakçı <span class="virtual-count-detail">· <span id="realcount">${onlineCount}</span> real · <span id="vc">0</span> virtual</span>`, true) + `
+    <div class="tabs"><button class="${onlineTab === 'all' ? 'on' : ''}" data-act="otab" data-v="all">Hamısı (<span id="na">0</span>)</button><button class="k ${onlineTab === 'K' ? 'on' : ''}" data-act="otab" data-v="K">Kişilər (<span id="nk">0</span>)</button><button class="q ${onlineTab === 'Q' ? 'on' : ''}" data-act="otab" data-v="Q">Qadınlar (<span id="nq">0</span>)</button></div>
     <label class="mail-search">${svg('<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>')}<input type="search" id="ofilter" aria-label="İstifadəçi axtar" placeholder="İstifadəçi axtar" value="${esc(onlineFilter)}"></label>
     <div class="card" style="overflow:hidden" id="olist"></div>
   </div>`;
-  let last = null;
+  let last = presenceSnapshot;
   const draw = (s) => {
-    if (s) last = s; if (!last) return;
-    const all = []; last.forEach((c) => { all.push({ uid: c.key, ...c.val() }); });
-    const nk = all.filter((u) => u.sex !== 'Q').length;
-    document.getElementById('nk').textContent = nk; document.getElementById('nq').textContent = all.length - nk;
-    document.getElementById('oc').textContent = all.length;
-    const fold = text => String(text || '').toLocaleLowerCase('az').replaceAll('ı','i');
-    const f = fold(onlineFilter.trim());
+    if(s) last=s;
+    if(!document.getElementById('olist')) return;
+    const real=[];last?.forEach(c=>real.push({uid:c.key,...c.val(),virtual:false}));
     const bots=virtualActive();
-    document.getElementById('nv').textContent=bots.length;
+    const all=[...real,...bots.map(b=>({...b,uid:b.id,virtual:true}))];
+    const nk=all.filter(u=>u.sex!=='Q').length;
+    document.getElementById('na').textContent=all.length;
+    document.getElementById('nk').textContent=nk;
+    document.getElementById('nq').textContent=all.length-nk;
+    document.getElementById('oc').textContent=all.length;
+    document.getElementById('realcount').textContent=real.length;
     document.getElementById('vc').textContent=bots.length;
-    if(onlineTab==='V'){
-      const shown=bots.filter(b=>!f || fold(b.nick).includes(f));
-      document.getElementById('olist').innerHTML=shown.length?shown.map(virtualRow).join(''):'<div class="empty">Virtual iştirakçı yoxdur</div>';
-      return;
-    }
-    const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || fold(u.nick).includes(f))).sort((a, b) => (isVip(b) ? 1 : 0) - (isVip(a) ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
-    document.getElementById('olist').innerHTML = list.length ? list.map((u) => `
+    const fold=text=>String(text||'').toLocaleLowerCase('az').replaceAll('ı','i');
+    const f=fold(onlineFilter.trim());
+    const list=all.filter(u=>(onlineTab==='all'||(onlineTab==='Q'?u.sex==='Q':u.sex!=='Q'))&&(!f||fold(u.nick).includes(f)))
+      .sort((a,b)=>(!b.virtual&&isVip(b)?1:0)-(!a.virtual&&isVip(a)?1:0)||String(a.nick||'').localeCompare(String(b.nick||''),'az')||a.uid.localeCompare(b.uid));
+    document.getElementById('olist').innerHTML=list.length?list.map(u=>u.virtual?virtualRow(u):`
       <div class="person"><a class="mail-face present" href="#profile/${u.uid}" aria-label="${esc(u.nick)}">${avatar(u)}</a>
-        <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color) ? u.color : (u.sex === 'Q' ? 'var(--q)' : 'var(--k)')}">${esc(u.nick)}</a>${u.xp ? lvTag(u.xp) : ''}${u.gold ? '<span class="tag gold">Gold</span>' : ''}
-        <div class="small muted">${esc(u.age)} yaş · ${esc(u.where || '')}</div></div>
-        ${u.uid === me.uid ? '<span class="small muted">sən</span>' : `<a class="btn gl sm" href="#chat/${u.uid}">Yaz</a>`}
-      </div>`).join('') : '<div class="empty">Hələ heç kim yoxdur</div>';
+        <div class="grow"><a href="#profile/${u.uid}" class="nick" style="color:${isHex(u.color)?u.color:(u.sex==='Q'?'var(--q)':'var(--k)')}">${esc(u.nick)}</a>${u.xp?lvTag(u.xp):''}${u.gold?'<span class="tag gold">Gold</span>':''}
+        <div class="small muted">${esc(u.age)} yaş · ${esc(u.where||'')}</div></div>
+        ${u.uid===me.uid?'<span class="small muted">sən</span>':`<a class="btn gl sm" href="#chat/${u.uid}">Yaz</a>`}
+      </div>`).join(''):'<div class="empty">Hələ heç kim yoxdur</div>';
   };
-  live.online = draw; live.any=()=>draw(); if (presenceSnapshot) draw(presenceSnapshot);
+  live.online=draw;live.any=()=>draw();draw();
   const vt=setInterval(()=>draw(),15000);pageSubs.push(()=>clearInterval(vt));
-  const inp = document.getElementById('ofilter');
-  inp.addEventListener('input', () => { onlineFilter = inp.value; draw(); });
+  const inp=document.getElementById('ofilter');inp.addEventListener('input',()=>{onlineFilter=inp.value;draw();});
 }
 
 /* ---------- Mesajlarım ---------- */
