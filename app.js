@@ -1,5 +1,7 @@
 import { CATALOG, active as premiumActive, visibleName, isHidden as premiumHidden, styleClass as premiumClass, validColor as premiumColor } from './premium-catalog.mjs';
 import { mountPremiumShop, mountPremiumAdmin } from './premium-ui.mjs';
+import { AURORA_GAMES, GAME_ICONS, mountAuroraGame } from './aurora-games.mjs';
+import { readLocal, writeLocal, saveMessage, alias, themeFor, mountTools } from './aurora-tools.mjs';
 import { GAME_NAMES, mountGame } from './club-games.mjs';
 import { FEATURES, appearanceClass, mountAdmin, mountAppearance, mountNearby, mountPromo, effect, stickerBar, playEntrySound, stickerMarkup } from './club-ui.mjs';
 import { botConfig, activeBots, getBot, roomBots, botReply } from './virtual-bots.mjs';
@@ -386,7 +388,8 @@ function route() {
   if(me.banned&&!isAdmin){cleanup();live={};return renderBanned();}
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, clubadmin: clubAdminPage, premiumadmin: premiumAdminPage, classicshop: classicShopPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
+  document.body.dataset.aurora=themeFor(me.uid);
+  const pages = { extras:auroraExtras, saved:auroraSaved, home, online, msgs, chat, clubadmin: clubAdminPage, premiumadmin: premiumAdminPage, classicshop: classicShopPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
   if((name==='clubadmin'||name==='premiumadmin')&&!clubAccess&&!isAdmin)return home();
@@ -437,6 +440,7 @@ ${nightHeader()}
       ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
       <div class="card list" style="overflow:hidden">
         ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:14px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
+        <a href="#extras">✨ Şəxsi mərkəz <span class="r">›</span></a>
         <a href="#bank">🪙 Bank və bal köçürmə ${me.bank ? '<span class="r">🏦</span>' : '<span class="r">›</span>'}</a>
         <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
         <a href="#wheel">🎡 Bəxt çarxı ${me.lastSpin === dayKey() ? '<span class="r">sabah</span>' : '<span class="unread">1</span>'}</a>
@@ -604,7 +608,7 @@ function msgs() {
       <label class="mail-search">${svg('<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>')}
         <input type="search" placeholder="Söhbət axtar" aria-label="Söhbət axtar">
       </label>
-      <div id="clist"><div class="empty">Yüklənir…</div></div>
+      <a class="btn ghost sm" href="#saved">★ Saxlanılan mesajlar</a><div id="clist"><div class="empty">Yüklənir…</div></div>
       <a class="compose" href="#online" aria-label="Yeni mesaj üçün istifadəçi seç">${svg(pencilIcon)}</a>
     </section>`;
   const list = document.getElementById('clist'), search = $app.querySelector('.mail-search input');
@@ -614,7 +618,7 @@ function msgs() {
   function render() {
     if (!list.isConnected || !rows) return;
     const q = fold(search.value.trim());
-    const filtered = rows.filter(c => fold(c.nick).includes(q) || fold(c.last).includes(q));
+    const filtered = rows.filter(c => fold(alias(me.uid,c.uid,c.nick)).includes(q) || fold(c.nick).includes(q) || fold(c.last).includes(q));
     document.getElementById('un').textContent = unreadTotal;
     edit.hidden = !rows.length;
     edit.innerHTML = msgEdit ? 'Hazır' : trash;
@@ -627,7 +631,7 @@ function msgs() {
         <a class="convo" href="#chat/${esc(c.uid)}">
           <span class="mail-face ${online?'present':''}" data-contact="${esc(c.uid)}">${face}</span>
           <span class="mail-copy">
-            <span><b>${esc(c.nick)}${bot?' <em>✓</em>':''}</b><time>${tm(c.ts)}</time></span>
+            <span><b>${esc(alias(me.uid,c.uid,c.nick))}${bot?' <em>✓</em>':''}</b><time>${tm(c.ts)}</time></span>
             <span><span class="snippet">${inboxPreview(c.last)}</span>${c.unread ? `<span class="unread">${esc(c.unread)}</span>` : ''}</span>
           </span>
         </a>${msgEdit ? `<button class="convo-del" data-act="cdel" data-uid="${esc(c.uid)}" data-nick="${esc(c.nick)}" aria-label="${esc(c.nick)} söhbətini sil">${trash}</button>` : ''}
@@ -905,7 +909,7 @@ function games() {
   $app.innerHTML = nightHeader(false) + `
     <section class="lobby">
       <h1>Oyunlar</h1>
-      <div class="club-game-grid">${Object.entries(GAME_NAMES).map(([id,n])=>`<a class="card pad" href="#arcade/${id}"><b>${({xo:'✕ ○',dama:'♛',word:'🔤',quiz:'🧠',mafia:'🕵️',pool:'🎱'})[id]}</b><span>${esc(n)}</span><small>Solo</small></a>`).join('')}</div>
+      <div class="club-game-grid">${Object.entries({...GAME_NAMES,...AURORA_GAMES}).map(([id,n])=>`<a class="card pad" href="#arcade/${id}"><b>${({xo:'✕ ○',dama:'♛',word:'🔤',quiz:'🧠',mafia:'🕵️',pool:'🎱',...GAME_ICONS})[id]}</b><span>${esc(n)}</span><small>Solo</small></a>`).join('')}</div>
       <div class="lobby-tabs">
         <button data-view="open" aria-pressed="true">Açıq masalar</button>
         <button data-view="new" aria-pressed="false">Yeni masa</button>
@@ -1863,8 +1867,8 @@ async function chat(other) {
   $app.innerHTML = top('msgs') + `
   <div class="thread">
     <div class="head"><a href="#msgs" class="btn ghost sm" aria-label="Geri" style="width:40px;padding:0">‹</a>${avatar(o)}
-      <div class="grow">${nickHtml(o, other)}<div class="small" id="ost" style="color:var(--dim)">…</div></div>
-      <button class="btn ghost sm" data-act="report" data-uid="${other}" data-nick="${esc(o.nick)}">Şikayət</button></div>
+      <div class="grow"><span id="aur-chatnick">${nickHtml(o, other)}</span><div class="small" id="ost" style="color:var(--dim)">…</div></div>
+      <button type="button" class="btn ghost sm" id="aur-alias" aria-label="Söhbət adı">✎</button><button class="btn ghost sm" data-act="report" data-uid="${other}" data-nick="${esc(o.nick)}">Şikayət</button></div>
     <div id="pinbar"></div>
     <div class="body" id="tb"><div class="empty">Yüklənir…</div></div>
     <div id="typb"></div>
@@ -1877,6 +1881,11 @@ async function chat(other) {
       <button class="btn gold" data-keep>Göndər</button></form>`}
   </div>`;
   stickerBar($app.querySelector('form[data-form=dm]'),me.appearance?.sticker);
+  const input=$app.querySelector('#dmi'), uid=me.uid, nickEl=$app.querySelector('#aur-chatnick');
+  if(readLocal(uid,'alias:'+other,''))nickEl.textContent=alias(uid,other,o.nick);
+  $app.querySelector('#aur-alias').onclick=()=>{const n=prompt('Yalnız sənə görünən söhbət adı',readLocal(uid,'alias:'+other,''));if(n===null)return;if(writeLocal(uid,'alias:'+other,n.trim().slice(0,40))){if(n.trim())nickEl.textContent=n.trim().slice(0,40);else nickEl.innerHTML=nickHtml(o,other);}else toast('Yadda saxlamaq olmadı');};
+  if(input){input.value=readLocal(uid,'draft:'+cid,'');input.addEventListener('input',()=>writeLocal(uid,'draft:'+cid,input.value));}
+
   const status = () => {
     const el = document.getElementById('ost'); if (!el) return;
     const typing = nowMs() - typingOther < 4000;
@@ -1894,7 +1903,7 @@ async function chat(other) {
     const xb = document.getElementById('xb'); if (xb) xb.textContent = nextOnce ? '🔒' : nextFx ? FX[nextFx][0] : '✨';
     el.innerHTML = xOpen ? `<div class="xbar">${Object.entries(FX).map(([k, [ic, n]]) => `<button type="button" class="chip ${nextFx === k ? 'on' : ''}" data-act="xfx" data-v="${k}">${ic} ${n}</button>`).join('')}
         <button type="button" class="chip ${nextOnce ? 'on' : ''}" data-act="xonce">🔒 Bir dəfəlik</button></div>
-        <div class="small muted" style="padding:0 14px 6px">${nextOnce ? '🔒 Növbəti mesaj bir dəfə oxunub silinəcək.' : nextFx ? `${FX[nextFx][0]} Növbəti mesaj effektlə gedəcək.` : 'Effekt seç və ya mesajı bir dəfəlik et.'}</div>` : '';
+        <div class="small muted" style="padding:0 14px 6px">${nextOnce ? '🔒 Növbəti mesaj bir dəfə oxunub silinəcək.' : nextFx ? `${FX[nextFx][0]} Növbəti mesaj effektlə gedəcək.` : 'Effekt seç və ya mesajı bir dəfəlik et. ||mətn|| yazaraq gizli spoiler yarat.'}</div>` : '';
   };
   const drawPin = () => {
     const el = document.getElementById('pinbar'); if (!el) return;
@@ -1911,12 +1920,15 @@ async function chat(other) {
       return `<div class="bwrap ${mine ? 'me' : 'them'}" data-mid="${m.id}"><div class="bub ${mine ? 'me' : 'them'} ${m.once ? 'oncemine' : ''}" data-act="msgtap" data-id="${m.id}">`
         + (m.re ? `<div class="quote">${esc(m.re.text)}</div>` : '')
         + (m.once ? '<div class="small" style="opacity:.75">🔒 Gizli mesaj · hələ açılmayıb</div>' : '')
-        + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio>` : `<span class="tx" style="${premiumMessageCss(m.from===me.uid?me:o)}">${stickerMarkup(m.text)}</span>`)
+        + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio><select class="aur-speed" aria-label="Səs sürəti" data-speed><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>` : `<span class="tx" style="${premiumMessageCss(m.from===me.uid?me:o)}">${/^\|\|[\s\S]+\|\|$/.test(m.text)?`<button type="button" class="aur-spoiler" data-spoiler>${esc(m.text.slice(2,-2))}</button>`:stickerMarkup(m.text)}</span>`)
         + (FX[m.fx] ? `<button class="fxre" data-act="fxplay" data-v="${m.fx}" aria-label="Effekti yenidən göstər">${FX[m.fx][0]}</button>` : '')
         + `<div class="t">${tm(m.ts)}${mine && m === lastMine ? (seenOther >= (m.ts || 0) ? ' <b style="color:#3b6ea5">✓✓</b>' : ' ✓') : ''}</div></div>`
         + (Object.keys(rc).length ? `<div class="rx">${Object.entries(rc).map(([e, n]) => `${e}${n > 1 ? n : ''}`).join(' ')}</div>` : '')
-        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}<button data-act="mreply" data-id="${m.id}" style="font-size:12px;font-weight:700">↩ Cavab</button><button data-act="mpin" data-id="${m.id}" style="font-size:12px;font-weight:700">📌 ${pin?.id === m.id ? 'Götür' : 'Sancaq'}</button>${mine ? `<button data-act="mdel" data-id="${m.id}" style="font-size:12px;font-weight:700;color:var(--red)">🗑 Sil</button>` : ''}</div>` : '')
+        + (sel === m.id ? `<div class="mbar">${REACTS.map((e) => `<button data-act="mreact" data-id="${m.id}" data-e="${e}">${e}</button>`).join('')}${!m.once&&!m.voice?`<button type="button" data-aur-save="${esc(m.id)}" style="font-size:12px">★ Saxla</button>`:""}<button data-act="mreply" data-id="${m.id}" style="font-size:12px;font-weight:700">↩ Cavab</button><button data-act="mpin" data-id="${m.id}" style="font-size:12px;font-weight:700">📌 ${pin?.id === m.id ? 'Götür' : 'Sancaq'}</button>${mine ? `<button data-act="mdel" data-id="${m.id}" style="font-size:12px;font-weight:700;color:var(--red)">🗑 Sil</button>` : ''}</div>` : '')
         + '</div>'; }).join('') : '<div class="empty">İlk mesajı sən yaz</div>';
+    tb.querySelectorAll('[data-aur-save]').forEach(b=>b.onclick=e=>{e.stopPropagation();const m=list.find(x=>x.id===b.dataset.aurSave);if(m)toast(saveMessage(uid,cid,m,m.from===uid?'Sən':o.nick)?'Mesaj saxlanıldı':'Saxlamaq olmadı');});
+    tb.querySelectorAll('[data-speed]').forEach(b=>{b.onclick=e=>e.stopPropagation();b.onchange=()=>{b.previousElementSibling.playbackRate=Number(b.value);};});
+    tb.querySelectorAll('[data-spoiler]').forEach(b=>b.onclick=e=>{e.stopPropagation();b.classList.toggle('shown');});
     if (atBottom || !draw.done) tb.scrollTop = tb.scrollHeight;
     draw.done = true;
   };
@@ -2011,8 +2023,9 @@ async function sendDm(f) {
   try {
     await push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text, ts: serverTimestamp(), ...(re ? { re } : {}), ...(opt.fx ? { fx: opt.fx } : {}), ...(opt.once ? { once: true } : {}) });
     if (opt.fx) playFx(opt.fx);
-  } catch (e) { f.t.value = raw; delete f.dataset.busy; toast(/permission|İcazə/i.test(errText(e)) ? 'Mesaj getmədi (bu istifadəçi səni iqnor edib ola bilər)' : 'Mesaj getmədi: ' + errText(e)); return; }
+  } catch (e) { f.t.value = raw; writeLocal(me.uid,'draft:'+cid,raw); delete f.dataset.busy; toast(/permission|İcazə/i.test(errText(e)) ? 'Mesaj getmədi (bu istifadəçi səni iqnor edib ola bilər)' : 'Mesaj getmədi: ' + errText(e)); return; }
   delete f.dataset.busy;
+  writeLocal(me.uid,'draft:'+cid,f.t.value);
   set(ref(db, `dm/${cid}/typing/${me.uid}`), null).catch(() => {});
   dmInbox(other, f.dataset.onick, opt.once ? '🔒 Gizli mesaj' : (opt.fx ? FX[opt.fx][0] + ' ' : '') + text);
   addXp(2); bumpStat('msg'); progress('msg');
@@ -3864,7 +3877,9 @@ function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAd
 function appearancePage(){setWhere('Profil');mountAppearance(clubShell('Profil effektləri','#profile/'+me.uid),me,clubApi,toast);}
 function nearbyPage(){setWhere('Tanışlıq');mountNearby(clubShell('Yaxınlıqdakı istifadəçilər'),clubApi,toast);}
 function promoPage(){mountPromo(clubShell('Promokod','#shop'),clubApi,toast);}
-function arcadePage(id){if(!Object.hasOwn(GAME_NAMES,id||''))return games();setWhere('Oyunlar');const root=clubShell(GAME_NAMES[id]+' · solo','#games');pageSubs.push(mountGame(root,id));}
+function auroraExtras(){setWhere('Şəxsi mərkəz');mountTools(clubShell('Şəxsi mərkəz'),me.uid,toast);}
+function auroraSaved(){setWhere('Mesajlar');mountTools(clubShell('Saxlanılan mesajlar','#msgs'),me.uid,toast,'saved');}
+function arcadePage(id){if(Object.hasOwn(AURORA_GAMES,id||'')){setWhere('Oyunlar');pageSubs.push(mountAuroraGame(clubShell(AURORA_GAMES[id]+' · solo','#games'),id,me.uid));return;}if(!Object.hasOwn(GAME_NAMES,id||''))return games();setWhere('Oyunlar');const root=clubShell(GAME_NAMES[id]+' · solo','#games');pageSubs.push(mountGame(root,id));}
 function applyClubDesign(){const d=settings.clubDesign||{};for(const [k,n] of [['bg','--bg'],['card','--card'],['accent','--gold']]){if(isHex(d[k]))document.documentElement.style.setProperty(n,d[k]);else document.documentElement.style.removeProperty(n);}}
 function showClubNotice(){const n=settings.clubNotice;if(!me||!n?.id||n.id===lastClubNotice)return;lastClubNotice=n.id;const key='cx_notice_'+me.uid;try{if(localStorage.getItem(key)===n.id)return;localStorage.setItem(key,n.id);}catch{}toast(String(n.title||'Bildiriş')+': '+String(n.message||''));}
 

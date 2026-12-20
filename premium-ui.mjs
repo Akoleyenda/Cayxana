@@ -1,3 +1,4 @@
+import {readLocal,writeLocal} from './aurora-tools.mjs';
 import {CATALOG,configFor,active,validColor} from './premium-catalog.mjs';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const price=(v,c)=>v===null?'—':c==='azn'?(v/100).toFixed(2)+' ₼':v.toLocaleString('az')+' bal';
@@ -14,10 +15,11 @@ function buyForm(id,c,currency){
   if(c.field==='marriage'||c.field==='transfer')f=input('target','Qarşı tərəfin giriş nicki','text','required maxlength="15"');
   if(c.field==='transfer')f+=input('amount','Daxili AZN kredit məbləği','number','min="0.01" max="500" step="0.01" required');
  }
- return `<form data-premium-buy="${id}" class="club-form"><h3>${esc(c.name)}</h3><p class="small muted">${esc(c.desc)}</p>${f}<div class="small">Qiymət: ${price(c[currency],currency)}${c.days?' · '+c.days+' gün':''}</div><button class="btn gold">${c.kind==='request'?'Müraciət göndər':'Təsdiqlə və al'}</button><button type="button" class="btn ghost" data-close-premium>Bağla</button></form>`;
+ return `<form data-premium-buy="${id}" class="club-form"><h3>${esc(c.name)}</h3><p class="small muted">${esc(c.desc)}</p>${f}${['color','colors','text','select'].includes(c.kind)?'<div class="aur-preview" aria-label="İlkin baxış">Nümunə</div>':''}<div class="small">Qiymət: ${price(c[currency],currency)}${c.days?' · '+c.days+' gün':''}</div><button class="btn gold">${c.kind==='request'?'Müraciət göndər':'Təsdiqlə və al'}</button><button type="button" class="btn ghost" data-close-premium>Bağla</button></form>`;
 }
 export async function mountPremiumShop(root,api,toast,getUser,getSettings){
- let currency='bal',filter='',selected=null,config={},requests={},busy=false;
+ let currency='bal',filter='',selected=null,config={},requests={},busy=false,onlyFavorites=false;
+ const uid=getUser().uid;let favorites=readLocal(uid,'shop-favorites',[]);
  const load=async()=>{try{const [r,q]=await Promise.all([api('catalog'),api('listRequests')]);config=r.overrides||{};requests=q;draw();}catch(e){if(root.isConnected)root.innerHTML='<div class="card pad">'+esc(e.message)+'</div>';}};
  function draw(){
  if(!root.isConnected)return;
@@ -25,10 +27,10 @@ export async function mountPremiumShop(root,api,toast,getUser,getSettings){
  root.innerHTML=`<div class="premium-wallet"><div><small>Bal</small><strong>${Number(u.bal||0).toLocaleString('az')}</strong></div><div><small>AZN hesabı</small><strong>${price(u.azn||0,'azn')}</strong></div><a href="#topup" class="btn gold sm">Artır</a></div>
  <div class="tabs premium-currencies"><button class="${currency==='bal'?'on':''}" data-currency="bal">Bal ilə</button><button class="${currency==='azn'?'on':''}" data-currency="azn">AZN ilə</button></div>
  <input class="inp" id="premium-search" placeholder="Xidmət axtar" value="${esc(filter)}" aria-label="Xidmət axtar">
- <div class="premium-service-list">${all.filter(([id,c])=>!filter||c.name.toLocaleLowerCase('az').includes(filter.toLocaleLowerCase('az'))).map(([id])=>{
+ <button type="button" class="btn ghost sm" data-favorites>${onlyFavorites?'Hamısı':'★ Sevimlilər'}</button><div class="premium-service-list">${all.filter(([id,c])=>(!onlyFavorites||favorites.includes(id))&&(!filter||c.name.toLocaleLowerCase('az').includes(filter.toLocaleLowerCase('az')))).map(([id])=>{
  const c=configFor(id,config),v=c[currency],owned=c.field&&active(u,c.field);
  const special=['safe','request'].includes(c.kind),label=c.kind==='safe'?'Aç':c.kind==='request'?'Müraciət':'Al';
- return `<div class="premium-service"><span class="premium-icon">${esc(c.icon)}</span><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.desc)}</div>${owned?'<span class="premium-owned">Aktiv</span>':''}</div><div class="premium-service-price"><strong>${special&&c.field!=='announcement'?'Pulsuz':price(v,currency)}</strong><button class="btn gl sm" data-item="${id}" ${v===null&&(!special||c.field==='announcement')?'disabled':''}>${label}</button></div></div>`;
+ return `<div class="premium-service"><span class="premium-icon">${esc(c.icon)}</span><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.desc)}</div>${owned?'<span class="premium-owned">Aktiv</span>':''}</div><button type="button" class="aur-favorite" data-favorite="${id}" aria-label="Sevimli xidmət" aria-pressed="${favorites.includes(id)}">${favorites.includes(id)?'★':'☆'}</button><div class="premium-service-price"><strong>${special&&c.field!=='announcement'?'Pulsuz':price(v,currency)}</strong><button class="btn gl sm" data-item="${id}" ${v===null&&(!special||c.field==='announcement')?'disabled':''}>${label}</button></div></div>`;
  }).join('')||'<div class="empty">Xidmət tapılmadı</div>'}</div>
  <div id="premium-detail" class="card pad" ${selected?'':'hidden'}>${selected?buyForm(selected,configFor(selected,config),currency):''}</div>
  ${requests.partner?`<div class="card pad"><b>💍 Cütlük: ${esc(requests.partner.nick)}</b><button class="btn ghost" data-premium="leave">Ayrıl</button></div>`:''}
@@ -36,8 +38,9 @@ export async function mountPremiumShop(root,api,toast,getUser,getSettings){
  ${Object.keys(requests.own||{}).length?`<div class="card pad"><b>Müraciətlərim</b>${Object.entries(requests.own).map(([id,r])=>`<div class="person"><span class="grow">${esc(id)}</span><span class="small">${({pending:'Gözləyir',accepted:'Qəbul edildi',rejected:'Rədd edildi'})[r.status]||esc(r.status)}</span></div>`).join('')}</div>`:''}
  <button class="btn ghost" data-premium="clearPrivacy">Məxfi görünüşü söndür</button><a class="btn ghost" href="#classicshop">Əvvəlki mağaza</a><a class="btn ghost" href="#promo">Promokod</a>`;
  }
- root.addEventListener('input',e=>{if(e.target.id!=='premium-search')return;filter=e.target.value;draw();const i=root.querySelector('#premium-search');i.focus();i.setSelectionRange(filter.length,filter.length);});
+ root.addEventListener('input',e=>{if(e.target.id!=='premium-search'){const form=e.target.closest('[data-premium-buy]'),preview=form?.querySelector('.aur-preview');if(preview){const value=form.elements.value?.value,second=form.elements.second?.value;if(/^#[a-f0-9]{6}$/i.test(value||'')){preview.style.color=value;if(/^#[a-f0-9]{6}$/i.test(second||'')){preview.style.background='linear-gradient(90deg,'+value+','+second+')';preview.style.color='#111';}}else preview.textContent=value||'Nümunə';}return;}filter=e.target.value;draw();const i=root.querySelector('#premium-search');i.focus();i.setSelectionRange(filter.length,filter.length);});
  root.addEventListener('click',async e=>{
+ const fav=e.target.closest('[data-favorite]');if(fav){const id=fav.dataset.favorite;const next=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];if(writeLocal(uid,'shop-favorites',next)){favorites=next;draw()}else toast('Yadda saxlamaq olmadı');return;}if(e.target.closest('[data-favorites]')){onlyFavorites=!onlyFavorites;draw();return;}
  const c=e.target.closest('[data-currency]');if(c){currency=c.dataset.currency;selected=null;draw();return;}
  const item=e.target.closest('[data-item]');if(item){const id=item.dataset.item,s=configFor(id,config);if(!s?.enabled)return;if(s.kind==='safe'){
   if(s.field==='controls'){location.hash='#friends';return;}if(s.field==='room'){location.hash='#rooms';return;}
