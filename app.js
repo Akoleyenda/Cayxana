@@ -1,3 +1,4 @@
+import { botConfig, activeBots, getBot, roomBots, botReply } from './virtual-bots.mjs';
 import { firebaseConfig, YOUTUBE_API_KEY, BAD_WORDS } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -371,7 +372,7 @@ function route() {
   if (!me) return;
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
-  const pages = { home, online, msgs, chat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
+  const pages = { home, online, msgs, chat, vbot: virtualChat, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
   fn(arg);
@@ -440,6 +441,37 @@ async function claimBonus() {
 
 /* ---------- Online ---------- */
 let onlineTab = 'K', onlineFilter = '';
+const virtualActive = () => activeBots(settings.virtualBots, nowMs());
+const virtualBadge = '<span class="tag botag">Virtual bot</span>';
+function virtualRow(b) {
+  return `<div class="person virtual-person">${avatar(b)}<div class="grow"><b>${esc(b.nick)}</b> ${virtualBadge}<div class="small muted">${esc(b.interest)} · Avtomatik iştirakçı</div></div>${botConfig(settings.virtualBots).chat ? `<a class="btn gl sm" href="#vbot/${b.id}">Yaz</a>` : ''}</div>`;
+}
+function virtualChat(id) {
+  const b = getBot(id), cfg = botConfig(settings.virtualBots);
+  if (!b || !cfg.enabled || !cfg.chat) { toast('Virtual söhbət aktiv deyil'); location.hash='#online'; return; }
+  setWhere('Mesajlar');
+  $app.innerHTML = top('msgs') + `<div class="thread"><div class="head"><a class="btn ghost sm" href="#online">‹</a>${avatar(b)}<div class="grow"><b>${esc(b.nick)}</b> ${virtualBadge}<div class="small muted">Hazır cavablar · yalnız bu cihazda</div></div></div>
+    <div class="body" id="virtual-thread"></div><form class="row pad" id="virtual-send"><input class="inp grow" name="message" required maxlength="300" autocomplete="off" placeholder="Mesaj yaz" aria-label="Virtual bota mesaj"><button class="btn gold">Göndər</button></form></div>`;
+  const box = document.getElementById('virtual-thread'), form = document.getElementById('virtual-send');
+  let turn = 0, timer = null;
+  const append = (text, own = false) => {
+    const line = document.createElement('div'); line.className = 'bwrap ' + (own?'me':'them');
+    const bubble=document.createElement('div'); bubble.className='bub '+(own?'me':'them');
+    bubble.textContent=text; line.append(bubble); box.append(line); box.scrollTop=box.scrollHeight;
+  };
+  append('Salam! Mən virtual botam. Musiqi, oyun və Çayxana haqqında hazır cavablarım var.');
+  form.addEventListener('submit', e=>{
+    e.preventDefault(); const c=botConfig(settings.virtualBots);
+    if(!c.enabled || !c.chat) return toast('Virtual söhbət söndürülüb');
+    const input=form.elements.message, txt=clean(input.value); if(!txt || timer) return;
+    append(txt,true); input.value=''; form.querySelector('button').disabled=true;
+    timer=setTimeout(()=>{timer=null;if(!box.isConnected || !botConfig(settings.virtualBots).enabled || !botConfig(settings.virtualBots).chat)return;
+      append(botReply(txt,b.id,turn++));form.querySelector('button').disabled=false;}, 700);
+  });
+  live.any=()=>{const c=botConfig(settings.virtualBots); if(!c.enabled || !c.chat) location.hash='#online';};
+  pageSubs.push(()=>clearTimeout(timer));
+}
+
 function socialHeading(title, subtitle, onlinePage = false) {
   return nightHeader(false, false, false, onlinePage) + `
     <div class="page sahil">
@@ -447,8 +479,8 @@ function socialHeading(title, subtitle, onlinePage = false) {
 }
 function online() {
   setWhere('Online');
-  $app.innerHTML = socialHeading('Onlayn', `<span id="oc">${onlineCount}</span> nəfər`, true) + `
-    <div class="tabs"><button class="k ${onlineTab === 'K' ? 'on' : ''}" data-act="otab" data-v="K">Kişilər (<span id="nk">0</span>)</button><button class="q ${onlineTab === 'Q' ? 'on' : ''}" data-act="otab" data-v="Q">Qadınlar (<span id="nq">0</span>)</button></div>
+  $app.innerHTML = socialHeading('Onlayn', `<span id="oc">${onlineCount}</span> real · <span id="vc">0</span> virtual bot`, true) + `
+    <div class="tabs"><button class="k ${onlineTab === 'K' ? 'on' : ''}" data-act="otab" data-v="K">Kişilər (<span id="nk">0</span>)</button><button class="q ${onlineTab === 'Q' ? 'on' : ''}" data-act="otab" data-v="Q">Qadınlar (<span id="nq">0</span>)</button><button class="${onlineTab === 'V' ? 'on' : ''}" data-act="otab" data-v="V">Botlar (<span id="nv">0</span>)</button></div>
     <label class="mail-search">${svg('<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>')}<input type="search" id="ofilter" aria-label="İstifadəçi axtar" placeholder="İstifadəçi axtar" value="${esc(onlineFilter)}"></label>
     <div class="card" style="overflow:hidden" id="olist"></div>
   </div>`;
@@ -461,6 +493,14 @@ function online() {
     document.getElementById('oc').textContent = all.length;
     const fold = text => String(text || '').toLocaleLowerCase('az').replaceAll('ı','i');
     const f = fold(onlineFilter.trim());
+    const bots=virtualActive();
+    document.getElementById('nv').textContent=bots.length;
+    document.getElementById('vc').textContent=bots.length;
+    if(onlineTab==='V'){
+      const shown=bots.filter(b=>!f || fold(b.nick).includes(f));
+      document.getElementById('olist').innerHTML=shown.length?shown.map(virtualRow).join(''):'<div class="empty">Virtual iştirakçı yoxdur</div>';
+      return;
+    }
     const list = all.filter((u) => (onlineTab === 'Q' ? u.sex === 'Q' : u.sex !== 'Q') && (!f || fold(u.nick).includes(f))).sort((a, b) => (isVip(b) ? 1 : 0) - (isVip(a) ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
     document.getElementById('olist').innerHTML = list.length ? list.map((u) => `
       <div class="person"><a class="mail-face present" href="#profile/${u.uid}" aria-label="${esc(u.nick)}">${avatar(u)}</a>
@@ -469,7 +509,8 @@ function online() {
         ${u.uid === me.uid ? '<span class="small muted">sən</span>' : `<a class="btn gl sm" href="#chat/${u.uid}">Yaz</a>`}
       </div>`).join('') : '<div class="empty">Hələ heç kim yoxdur</div>';
   };
-  live.online = draw; if (presenceSnapshot) draw(presenceSnapshot);
+  live.online = draw; live.any=()=>draw(); if (presenceSnapshot) draw(presenceSnapshot);
+  const vt=setInterval(()=>draw(),15000);pageSubs.push(()=>clearInterval(vt));
   const inp = document.getElementById('ofilter');
   inp.addEventListener('input', () => { onlineFilter = inp.value; draw(); });
 }
@@ -2424,11 +2465,16 @@ function rooms() {
       <button type="submit" class="music-gold">+ Otaq yarat</button>
     </form>
   </section>`;
-  watch(ref(db, 'rooms'), (s) => {
-    const arr = []; s.forEach((c) => { const v = c.val(); if (!v.private || v.owner === me.uid || isAdmin) arr.push({ id: c.key, ...v }); });
+  let roomSnapshot=null;
+  const drawRooms=(s)=>{
+    if(s)roomSnapshot=s;
+    if(!roomSnapshot || !document.getElementById('rl'))return;
+    const arr = []; roomSnapshot.forEach((c) => { const v = c.val(); if (!v.private || v.owner === me.uid || isAdmin) arr.push({ id: c.key, ...v }); });
+    const publicIds=arr.filter(r=>!r.private).map(r=>r.id);
+    const vcount=r=>roomBots(settings.virtualBots,nowMs(),r.id,publicIds).length;
     const cnt = (r) => Object.keys(r.members || {}).length;
     arr.sort((a, b) => (b.radio ? 1 : 0) - (a.radio ? 1 : 0) || cnt(b) - cnt(a) || (b.created || 0) - (a.created || 0));
-    document.getElementById('rc').textContent = `${arr.length} otaq · ${arr.reduce((a, r) => a + cnt(r), 0)} nəfər`;
+    document.getElementById('rc').textContent = `${arr.length} otaq · ${arr.reduce((a, r) => a + cnt(r), 0)} real · ${arr.reduce((a,r)=>a+vcount(r),0)} virtual`;
     document.getElementById('rl').innerHTML = arr.length ? arr.map(r => `
       <div class="music-room">
         <span class="music-art" data-theme="${r.radio?'radio':esc(r.theme)}" aria-hidden="true"></span>
@@ -2436,11 +2482,13 @@ function rooms() {
           <strong>${esc(r.name)}</strong>
           ${r.radio ? '<small>RƏSMİ</small>' : ''}${r.private ? '<small>Şəxsi</small>' : ''}
           <span class="track">${svg('<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="18" cy="15" rx="3" ry="2"/>')}${esc(r.now?.title || 'Mahnı yoxdur')}</span>
-          <span>${svg(I.online)}${cnt(r)} nəfər · ${esc(r.ownerNick)}</span>
+          <span>${svg(I.online)}${cnt(r)} real${vcount(r)?' · '+vcount(r)+' virtual':''} · ${esc(r.ownerNick)}</span>
         </div>
         <a class="music-gold" href="#room/${esc(r.id)}">Qoşul</a>
       </div>`).join('') : '<div class="empty">Hələ otaq yoxdur. İlk otağı sən yarat!</div>';
-  });
+  };
+  watch(ref(db,'rooms'),drawRooms);live.any=()=>drawRooms();
+  const vt=setInterval(()=>drawRooms(),15000);pageSubs.push(()=>clearInterval(vt));
 }
 async function newRoom(f) {
   const name = clean(f.n.value).slice(0, 30); if (!name) return;
@@ -2518,7 +2566,7 @@ async function room(rid) {
     </div>
   </div>
   <div class="rv-shade" data-act="rside" aria-hidden="true"></div>
-  <aside class="rv-side" id="rside" aria-label="Otaqdakılar"><div class="rvs-h"><b>Otaqdakılar</b><span id="pc2"></span></div><div id="rsl"></div></aside>`;
+  <aside class="rv-side" id="rside" aria-label="Otaqdakılar"><div class="rvs-h"><b>Otaqdakılar</b><span id="pc2"></span></div><div id="rsl"></div><div id="virtual-room-list"></div></aside>`;
 
   // membership
   const mRef = ref(db, `rooms/${rid}/members/${me.uid}`);
@@ -2556,6 +2604,15 @@ async function room(rid) {
   const pos = () => !now ? 0 : now.paused ? (now.pos || 0) : Math.max(0, (nowMs() - now.startAt) / 1000);
 
   watch(ref(db, `rooms/${rid}/owner`), (s) => { if (!s.exists()) { toast('Otaq bağlandı'); location.hash = '#rooms'; } else R = { ...R, owner: s.val() }; });
+  let publicIds=[];
+  const assigned=()=>R.private?[]:roomBots(settings.virtualBots,nowMs(),rid,publicIds);
+  const virtualRoomRefresh=()=>{
+    const el=document.getElementById('virtual-room-list');if(!el)return;
+    const bots=assigned();
+    el.innerHTML=bots.length?'<div class="small pad">Virtual iştirakçılar · simulyasiya</div>'+bots.map(virtualRow).join(''):'';
+    const n=Object.keys(members).length, suffix=bots.length?' · '+bots.length+' virtual':'';
+    for(const id of ['mc','mc2','pc2']){const el=document.getElementById(id);if(el)el.textContent=n+' real'+suffix;}
+  };
   let joinKnown = null;
   const joinNote = async (uid, nick, txt = 'qoşuldu', base = null) => {
     let u = base || { nick };
@@ -2572,7 +2629,7 @@ async function room(rid) {
     joinKnown = new Set(Object.keys(members));
     const pc = document.getElementById('pcount'); if (pc) pc.textContent = n;
     try { drawSide(); } catch (e) {}
-    document.getElementById('mc').textContent = n + ' nəfər'; document.getElementById('mc2').textContent = n + ' nəfər';
+    virtualRoomRefresh();
     drawNow();
   });
   watch(ref(db, `rooms/${rid}/now`), (s) => { now = s.val(); drawNow(); sync(); });
@@ -2681,8 +2738,12 @@ async function room(rid) {
       return `<div class="rsi">${id === me.uid ? '' : `<a href="#profile/${id}" class="rsa" aria-label="${esc(nick)} profili"></a>`}<div class="rsav ${v && !v.muted ? 'talk' : ''}">${avatar({ nick, ava: info.ava || v?.ava, perks: info.vip ? { vip: info.vip } : null })}</div>
         <div class="grow" style="min-width:0"><b class="rsn" style="color:${info.sex === 'Q' ? 'var(--q)' : '#fff'}">${isVip(info) ? '💎 ' : ''}${esc(nick)}</b><div class="rss">${mic}<span>${info.age ? info.age + ' yaş' : ''}${info.city ? ' · ' + esc(info.city) : ''}</span></div></div>${fr}</div>`;
     }).join('') || '<div class="empty" style="color:#e9c9a6">Heç kim yoxdur</div>';
+    virtualRoomRefresh();
     ids.forEach((id) => { if (!(id in pInfo)) { pInfo[id] = null; get(ref(db, 'online/' + id)).then((s) => { pInfo[id] = s.val() || {}; drawSide(); }).catch(() => {}); } });
   }
+  watch(ref(db,'rooms'),s=>{publicIds=[];s.forEach(c=>{if(!c.val()?.private)publicIds.push(c.key);});virtualRoomRefresh();});
+  live.any=virtualRoomRefresh;
+  const vbTimer=setInterval(virtualRoomRefresh,15000);pageSubs.push(()=>clearInterval(vbTimer));
   document.body.classList.add('inroom');
   pageSubs.push(() => document.body.classList.remove('rvside', 'inroom', 'rvsheet'));
   const drawVTop = () => {
@@ -2788,6 +2849,15 @@ function admin(arg) {
   <div class="page">
     <div class="grid2" id="ast"></div>
     <a class="card pad row" href="#admin/users" style="color:var(--text);gap:12px"><span style="font-size:26px">👥</span><div class="grow"><b style="font-size:16px">İstifadəçilər</b><div class="small muted" id="aulc">Yüklənir…</div></div><span style="color:var(--gold-t);font-size:22px">›</span></a>
+    <form class="card pad virtual-admin" data-form="virtualset"><b>Virtual iştirakçılar</b>
+      <div class="small muted">Simulyasiya · real istifadəçi sayına, oyun nəticələrinə və balanslara daxil edilmir.</div>
+      <label><input type="checkbox" name="enabled" ${botConfig(settings.virtualBots).enabled?'checked':''}> Aktiv</label>
+      <label>Maksimum say (0–150)<input class="inp" type="number" min="0" max="150" required name="cap" value="${botConfig(settings.virtualBots).cap}"></label>
+      <label><input type="checkbox" name="rotate" ${botConfig(settings.virtualBots).rotate?'checked':''}> Hər 5 dəqiqədə say və iştirakçı dəyişsin</label>
+      <label><input type="checkbox" name="chat" ${botConfig(settings.virtualBots).chat?'checked':''}> Hazır cavablı şəxsi söhbət</label>
+      <label><input type="checkbox" name="rooms" ${botConfig(settings.virtualBots).rooms?'checked':''}> Musiqi otaqlarında virtual iştirakçılar</label>
+      <div class="small muted" id="virtual-summary"></div><button class="btn gold">Yadda saxla</button>
+    </form>
     <div class="card" style="overflow:hidden"><div class="ttl">🔑 Şifrə istəkləri <span id="arqc"></span></div><div id="arq"><div class="empty">Yüklənir…</div></div></div>
     <div class="card" style="overflow:hidden"><div class="ttl">💳 Ödəniş istəkləri <span id="apc"></span></div><div id="apl"><div class="empty">Yüklənir…</div></div></div>
     <form class="card pad" data-form="m10set" style="display:flex;flex-direction:column;gap:8px"><b>m10 hesabın</b>
@@ -2821,7 +2891,9 @@ function admin(arg) {
     const keys = Object.keys(giftcat);
     el.innerHTML = keys.length ? keys.map((k) => `<div class="person"><span style="font-size:21px">${esc(giftcat[k].icon)}</span><span class="grow">${esc(giftcat[k].name)}</span><label><span class="hide">${esc(giftcat[k].name)} qiyməti</span><input class="inp" name="g_${k}" type="number" min="1" value="${giftcat[k].bal}" style="width:100px;height:36px"></label></div>`).join('') + '<div class="pad"><button class="btn gold" style="width:100%">Qiymətləri yadda saxla</button></div>'
       : '<div class="pad"><button type="button" class="btn gold" style="width:100%" data-act="gseed">Standart hədiyyələri yarat (gül, ürək, maşın…)</button></div>'; };
-  live.any = () => { drawSet(); drawGifts(); }; drawSet(); drawGifts();
+  const drawVirtualAdmin=()=>{const el=document.getElementById('virtual-summary');if(el)el.textContent='Aktiv virtual bot: '+virtualActive().length;};
+  live.any = () => { drawSet(); drawGifts(); drawVirtualAdmin(); }; drawSet(); drawGifts(); drawVirtualAdmin();
+  const va=setInterval(drawVirtualAdmin,15000);pageSubs.push(()=>clearInterval(va));
   const stats = { online: 0, users: '…', today: '…', rooms: 0, reports: 0, yt: 0 };
   const drawStats = () => { const el = document.getElementById('ast'); if (el) el.innerHTML = [['Online indi', stats.online], ['Qeydiyyatlı', stats.users], ['Bu gün qeydiyyat', stats.today], ['Musiqi otağı', stats.rooms], ['Yeni şikayət', stats.reports], ['Ödəniş gözləyir', stats.pay || 0], ['Bu gün YouTube', stats.yt + ' / 100']].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join(''); };
   get(ref(db, 'users')).then((us) => {
@@ -3060,7 +3132,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'giftsend') sendGift(d.type, d.uid, d.nick);
   else if (a === 'gseed') set(ref(db, 'giftcat'), DEFAULT_GIFTS).then(() => toast('Standart hədiyyələr yazıldı'));
   else if (a === 'bonus') claimBonus();
-  else if (a === 'otab') { onlineTab = d.v; online(); }
+  else if (a === 'otab') { onlineTab = d.v; route(); }
   else if (a === 'report') report(d.uid, d.nick);
   else if (a === 'cur') { shopCur = d.v; shopPage(); }
   else if (a === 'buy') buy(d.item, d.color);
@@ -3187,6 +3259,14 @@ document.addEventListener('submit', async (e) => {
     await update(ref(db), upd); toast('Hədiyyə qiymətləri yadda saxlandı');
   }
   else if (k === 'payreq') sendPayReq(f);
+  else if (k === 'virtualset') {
+    if (!isAdmin) return;
+    const cap=Number(f.elements.cap.value);
+    if(!Number.isInteger(cap)||cap<0||cap>150) return toast('0–150 arası tam ədəd daxil et');
+    const v={enabled:f.elements.enabled.checked,cap,rotate:f.elements.rotate.checked,chat:f.elements.chat.checked,rooms:f.elements.rooms.checked};
+    try {await set(ref(db,'settings/virtualBots'),v);toast('Virtual bot ayarları saxlandı');}
+    catch(e){toast(errText(e));}
+  }
   else if (k === 'm10set') { await update(ref(db, 'settings'), { m10: f.n.value.trim() || null, m10name: f.nm.value.trim() || null }); toast('m10 yadda saxlandı'); }
   else if (k === 'ytkey') { await set(ref(db, 'settings/ytKey'), f.k.value.trim() || null); toast('Açar yadda saxlandı'); }
   else if (k === 'announce') { await set(ref(db, 'settings/announce'), f.a.value.trim() || null); toast('Elan yeniləndi'); }

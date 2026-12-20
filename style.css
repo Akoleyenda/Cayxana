@@ -811,3 +811,6 @@ profile-photo img{width:100%;height:100%;object-fit:cover;display:block}
 .sahil .vgrid .empty{grid-column:1/-1;padding:10px 0}
 .sahil #vhands:empty{display:none}
 .sahil :is(button,a):active{filter:brightness(1.16)}
+
+/* Labelled virtual participants */
+.virtual-admin{display:flex;flex-direction:column;gap:12px}.virtual-admin label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.virtual-admin input[type=number]{max-width:124px}.virtual-admin input[type=checkbox]{accent-color:var(--gold);width:18px;height:18px}.virtual-person .botag{white-space:nowrap}.sahil .tabs button[data-v=V]{font-size:clamp(11px,3cqw,14px)}#virtual-room-list .person{padding:8px}#virtual-room-list .av{flex-shrink:0}#virtual-room-list .btn{min-width:0}#virtual-send .inp{min-width:0}
