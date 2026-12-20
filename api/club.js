@@ -42,8 +42,8 @@ module.exports=async(req,res)=>{
   }
   if(action==='buySticker'){
     const pack=body.pack,price=pack==='party'?100:pack==='neon'?200:0;required(price>0);
-    const tx=await db.ref('users/'+uid).transaction(u=>{if(!u||u.banned||u.clubStickerPacks?.[pack]||(Number(u.bal)||0)<price)return;return {...u,bal:u.bal-price,clubStickerPacks:{...(u.clubStickerPacks||{}),[pack]:true}};});
-    if(!tx.committed)throw err(409,'Paket artıq var və ya bal çatmır');return res.json({ok:true});
+    const tx=await db.ref('users/'+uid).transaction(u=>{if(u==null)return null;if(u.banned||u.clubStickerPacks?.[pack]||(Number(u.bal)||0)<price)return;return {...u,bal:u.bal-price,clubStickerPacks:{...(u.clubStickerPacks||{}),[pack]:true}};});
+    if(!tx.committed||!tx.snapshot.val()?.clubStickerPacks?.[pack])throw err(409,'Paket artıq var və ya bal çatmır');return res.json({ok:true});
   }
   if(action==='nearby'){
     required(await val('settings/clubFeatures/nearby')!==false,'Funksiya bağlıdır');
@@ -57,13 +57,13 @@ module.exports=async(req,res)=>{
   if(action==='redeem'){
     const code=TEXT(body.code,24).toUpperCase();required(codeKey(code));
     const promo=await val('clubPromos/'+code);required(promo&&promo.active===true&&promo.expires>Date.now()&&integer(promo.amount,1,10000),'Kod etibarsızdır və ya vaxtı bitib');
-    const marker=createHash('sha256').update(code).digest('hex'); const ref=db.ref('users/'+uid);const tx=await ref.transaction(u=>{if(!u||u.banned||u.clubRedeemed?.[marker])return;const next=grant(u,promo.amount);next.clubRedeemed={...(u.clubRedeemed||{}),[marker]:true};return next;});
-    if(!tx.committed)throw err(409,'Kod artıq istifadə olunub');return res.json({ok:true,amount:promo.amount});
+    const marker=createHash('sha256').update(code).digest('hex'); const ref=db.ref('users/'+uid);const tx=await ref.transaction(u=>{if(u==null)return null;if(u.banned||u.clubRedeemed?.[marker])return;const next=grant(u,promo.amount);next.clubRedeemed={...(u.clubRedeemed||{}),[marker]:true};return next;});
+    if(!tx.committed||!tx.snapshot.val()?.clubRedeemed?.[marker])throw err(409,'Kod artıq istifadə olunub və ya hesab tapılmadı');return res.json({ok:true,amount:promo.amount});
   }
   if(action==='buyVip'){
     const pkg=await val('settings/clubVip');required(pkg&&pkg.active&&integer(pkg.days,1,365)&&integer(pkg.bal,1,1000000),'Paket aktiv deyil');
-    const tx=await db.ref('users/'+uid).transaction(u=>{if(!u||u.banned||!Number.isFinite(u.bal)||u.bal<pkg.bal)return;return {...u,bal:u.bal-pkg.bal,perks:{...(u.perks||{}),vip:Math.max(Date.now(),u.perks?.vip||0)+pkg.days*864e5}};});
-    if(!tx.committed)throw err(409,'Balans çatmır');return res.json({ok:true});
+    const tx=await db.ref('users/'+uid).transaction(u=>{if(u==null)return null;if(u.banned||!Number.isFinite(u.bal)||u.bal<pkg.bal)return;return {...u,bal:u.bal-pkg.bal,perks:{...(u.perks||{}),vip:Math.max(Date.now(),u.perks?.vip||0)+pkg.days*864e5}};});
+    if(!tx.committed||!tx.snapshot.val()?.perks?.vip)throw err(409,'Balans çatmır və ya hesab tapılmadı');return res.json({ok:true});
   }
   if(action==='overview'){
     if(!ps.length)throw err(403,'Səlahiyyət yoxdur');
@@ -112,7 +112,7 @@ module.exports=async(req,res)=>{
   }
   if(action==='bulk'){
     need('bulk');required(integer(body.amount,1,1000)&&Array.isArray(body.uids)&&body.uids.length>=1&&body.uids.length<=100&&body.uids.every(key)&&key(body.operation));
-    const ids=[...new Set(body.uids)];let count=0;for(const id of ids){const tx=await db.ref('users/'+id).transaction(u=>{if(!u||u.banned||u.clubGrants?.[body.operation])return;const next=grant(u,body.amount);next.clubGrants={...(u.clubGrants||{}),[body.operation]:true};return next;});if(tx.committed)count++;}
+    const ids=[...new Set(body.uids)];let count=0;for(const id of ids){const tx=await db.ref('users/'+id).transaction(u=>{if(u==null)return null;if(u.banned||u.clubGrants?.[body.operation])return;const next=grant(u,body.amount);next.clubGrants={...(u.clubGrants||{}),[body.operation]:true};return next;});if(tx.committed&&tx.snapshot.val()?.clubGrants?.[body.operation])count++;}
     await change('bulk',{count,amount:body.amount,operation:body.operation},{});return res.json({ok:true,count});
   }
   if(action==='vip'){

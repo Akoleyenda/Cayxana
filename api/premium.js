@@ -6,6 +6,8 @@ const fail=(status,message)=>Object.assign(new Error(message),{status});
 const reqd=(ok,msg='Məlumat düzgün deyil')=>{if(!ok)throw fail(400,msg);};
 const num=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const DAY=86400000;
+// Existing balances are integer credits (AZN is in qəpik). Accept legacy digit-only strings, never round or create money.
+const balance=v=>{if(v==null)return 0;if(typeof v==='string'&&/^\d+$/.test(v))v=Number(v);return Number.isSafeInteger(v)&&v>=0?v:null;};
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','private, no-store');
  if(req.method!=='POST')return res.status(405).end();
@@ -74,22 +76,22 @@ module.exports=async(req,res)=>{
  }
  if(action==='marriageLeave'){
   const other=await read('premiumCouples/'+uid);if(!validKey(other))throw fail(409,'Cütlük yoxdur');
-  await db.ref('premiumCouples').transaction(x=>{if(x?.[uid]!==other)return;delete x[uid];if(x[other]===uid)delete x[other];return x;});
+  await db.ref('premiumCouples').transaction(x=>{if(x==null)return null;if(x?.[uid]!==other)return;delete x[uid];if(x[other]===uid)delete x[other];return x;});
   await db.ref().update({['users/'+uid+'/premiumPartner']:null,['users/'+other+'/premiumPartner']:null});return res.json({ok:true});
  }
  if(action==='review'){
   assertAdmin();const owner=b.owner,kind=b.kind;reqd(validKey(owner)&&['announcement','moder','transfer','appeal'].includes(kind)&&['accept','reject'].includes(b.decision));
-  const path='premiumRequests/'+owner+'/'+kind;const claimed=await db.ref(path).transaction(v=>v?.status==='pending'&&v.id===b.id?{...v,status:'reviewing'}:undefined);if(!claimed.committed)throw fail(409,'Müraciət artıq işlənir');const r=await read(path);try{
+  const path='premiumRequests/'+owner+'/'+kind;const claimed=await db.ref(path).transaction(v=>v==null?null:v.status==='pending'&&v.id===b.id?{...v,status:'reviewing'}:undefined);if(!claimed.committed||claimed.snapshot.val()?.status!=='reviewing')throw fail(409,'Müraciət artıq işlənir');const r=await read(path);try{
   if(b.decision==='accept'&&kind==='announcement'){
    // Charge exactly once for the submitted quote, only after review. A retry is idempotent.
    const cur=r.currency,price=r.price;reqd(['bal','azn'].includes(cur)&&num(price,0,100000000));
-   const tx=await db.ref('users/'+owner).transaction(v=>{if(!v||v.banned)return;if(v.premiumReceipts?.[r.id])return v;if(!Number.isSafeInteger(v[cur]||0)||(v[cur]||0)<price)return;return {...v,[cur]:(v[cur]||0)-price,premiumReceipts:{...(v.premiumReceipts||{}),[r.id]:{id:'announce',at:now}}};});
-   if(!tx.committed)throw fail(409,'İstifadəçinin balansı çatmır');
+   const tx=await db.ref('users/'+owner).transaction(v=>{if(v==null)return null;if(v.banned)return;if(v.premiumReceipts?.[r.id])return v;const available=balance(v[cur]);if(available===null||available<price)return;return {...v,[cur]:available-price,premiumReceipts:{...(v.premiumReceipts||{}),[r.id]:{id:'announce',at:now}}};});
+   if(!tx.committed||tx.snapshot.val()?.premiumReceipts?.[r.id]?.id!=='announce')throw fail(409,'İstifadəçinin balansı çatmır və ya hesab aktiv deyil');
    await db.ref('settings/premiumAnnouncement').set({text:r.message,nick:r.nick,until:now+Math.min(365,r.days||1)*DAY});
   }
   // Other requests are routed to an administrator, not automatic privilege changes or AZN movement.
   await db.ref(path+'/status').set(b.decision==='accept'?'accepted':'rejected');await audit('premium-review',{owner,kind,decision:b.decision});return res.json({ok:true});
-  }catch(e){await db.ref(path).transaction(v=>v?.status==='reviewing'&&v.id===b.id?{...v,status:'pending'}:undefined).catch(()=>{});throw e;}
+  }catch(e){await db.ref(path).transaction(v=>v==null?null:v.status==='reviewing'&&v.id===b.id?{...v,status:'pending'}:undefined).catch(()=>{});throw e;}
  }
  if(action==='buy'){
   const id=b.id,c=config(id),curr=b.currency,op=b.operation;reqd(c?.enabled&&!['safe','request'].includes(c.kind)&&['bal','azn'].includes(curr)&&validKey(op));
@@ -102,19 +104,25 @@ module.exports=async(req,res)=>{
   if(c.kind==='colors'){reqd(Array.isArray(raw)&&raw.length===2&&raw.every(validColor));value=raw;}
   if(c.kind==='lock')value=true;
   const changing=['display','decorated','nickColor','gradient','nick'].includes(field)||c.kind==='lock';if(changing&&active(u,'lock',now)&&!fresh())throw fail(403,'Nick qorunur. Yenidən giriş et');
+  let rejection='Əməliyyat mümkün deyil. Yenidən cəhd et.';
   const result=await db.ref('users/'+uid).transaction(v=>{
-   if(!v||v.banned)return;
-   if(v.premiumReceipts?.[op])return v.premiumReceipts[op].id===id?v:undefined;
-   if(!Number.isSafeInteger(v[curr]||0)||(v[curr]||0)<price)return;
-   if(changing&&active(v,'lock',now)&&!fresh())return;
+   // An uncached RTDB transaction may first receive null although the account exists on the server.
+   // Returning null lets the server reconcile the hash and retry; it never fabricates a user.
+   if(v==null){rejection='Hesab tapılmadı';return null;}
+   if(v.banned){rejection='Hesab bloklanıb';return;}
+   if(v.premiumReceipts?.[op]){rejection='Bu əməliyyat başqa xidmət üçün istifadə olunub';return v.premiumReceipts[op].id===id?v:undefined;}
+   const available=balance(v[curr]);
+   if(available===null){rejection='Balans formatı düzgün deyil. Adminə müraciət et.';return;}
+   if(available<price){rejection=curr==='azn'?`AZN balansı çatmır: ${(available/100).toFixed(2)} ₼ var, ${(price/100).toFixed(2)} ₼ tələb olunur.`:`Bal çatmır: ${available} bal var, ${price} bal tələb olunur.`;return;}
+   if(changing&&active(v,'lock',now)&&!fresh()){rejection='Nick qorunur. Yenidən giriş et';return;}
    const p={...(v.premium||{})},perks={...(v.perks||{})},until=c.days?now+c.days*DAY:0;
    if(c.kind==='vip'){perks.vip=Math.max(now,Number(perks.vip)||0)+Math.max(1,c.days)*DAY;}
    else if(c.kind==='lock'){p.lock={value:true,until};}
    else if(field==='decorated'){p.display={value,until};p.nick={value:'mega',until};}
    else{p[field]={value,until};}
-   return {...v,[curr]:(v[curr]||0)-price,premium:p,perks,premiumReceipts:{...(v.premiumReceipts||{}),[op]:{id,at:now}}};
+   return {...v,[curr]:available-price,premium:p,perks,premiumReceipts:{...(v.premiumReceipts||{}),[op]:{id,at:now}}};
   });
-  if(!result.committed)throw fail(409,'Balans çatmır və ya əməliyyat mümkün deyil');
+  if(!result.committed||result.snapshot.val()?.premiumReceipts?.[op]?.id!==id)throw fail(409,rejection);
   return res.json({ok:true});
  }
  if(action==='clearPrivacy'){await db.ref('users/'+uid+'/premium').update({hide:null,private:null});return res.json({ok:true});}
