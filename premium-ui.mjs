@@ -1,5 +1,5 @@
 import {readLocal,writeLocal} from './aurora-tools.mjs';
-import {CATALOG,configFor,active,validColor} from './premium-catalog.mjs';
+import {CATALOG,configFor,active,validColor,dailyOffer} from './premium-catalog.mjs';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const price=(v,c)=>v===null?'—':c==='azn'?(v/100).toFixed(2)+' ₼':v.toLocaleString('az')+' bal';
 const labels={serif:'Klassik',italic:'İtalik',bold:'Qalın',aurora:'Aurora',ocean:'Xəzər',rose:'Gül',night:'Gecə'};
@@ -18,9 +18,9 @@ function buyForm(id,c,currency){
  return `<form data-premium-buy="${id}" class="club-form"><h3>${esc(c.name)}</h3><p class="small muted">${esc(c.desc)}</p>${f}${['color','colors','text','select'].includes(c.kind)?'<div class="aur-preview" aria-label="İlkin baxış">Nümunə</div>':''}<div class="small">Qiymət: ${price(c[currency],currency)}${c.days?' · '+c.days+' gün':''}</div><button class="btn gold">${c.kind==='request'?'Müraciət göndər':'Təsdiqlə və al'}</button><button type="button" class="btn ghost" data-close-premium>Bağla</button></form>`;
 }
 export async function mountPremiumShop(root,api,toast,getUser,getSettings){
- let currency='bal',filter='',selected=null,config={},requests={},busy=false,onlyFavorites=false;
+ let currency='bal',filter='',selected=null,config={},requests={},busy=false,onlyFavorites=false,baseConfig={},discount=null,offerId=null,offerPercent=0;
  const uid=getUser().uid;let favorites=readLocal(uid,'shop-favorites',[]);
- const load=async()=>{try{const [r,q]=await Promise.all([api('catalog'),api('listRequests')]);config=r.overrides||{};requests=q;draw();}catch(e){if(root.isConnected)root.innerHTML='<div class="card pad">'+esc(e.message)+'</div>';}};
+ const load=async()=>{try{const [r,q]=await Promise.all([api('catalog'),api('listRequests')]);config=r.overrides||{};baseConfig=r.baseOverrides||config;discount=r.discount||null;offerId=r.offer?.id||null;offerPercent=r.offer?.percent||0;requests=q;draw();}catch(e){if(root.isConnected)root.innerHTML='<div class="card pad">'+esc(e.message)+'</div>';}};
  function draw(){
  if(!root.isConnected)return;
  const u=getUser(),all=Object.entries(CATALOG).filter(([id])=>configFor(id,config).enabled);
@@ -30,7 +30,7 @@ export async function mountPremiumShop(root,api,toast,getUser,getSettings){
  <button type="button" class="btn ghost sm" data-favorites>${onlyFavorites?'Hamısı':'★ Sevimlilər'}</button><div class="premium-service-list">${all.filter(([id,c])=>(!onlyFavorites||favorites.includes(id))&&(!filter||c.name.toLocaleLowerCase('az').includes(filter.toLocaleLowerCase('az')))).map(([id])=>{
  const c=configFor(id,config),v=c[currency],owned=c.field&&active(u,c.field);
  const special=['safe','request'].includes(c.kind),label=c.kind==='safe'?'Aç':c.kind==='request'?'Müraciət':'Al';
- return `<div class="premium-service"><span class="premium-icon">${esc(c.icon)}</span><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.desc)}</div>${owned?'<span class="premium-owned">Aktiv</span>':''}</div><button type="button" class="aur-favorite" data-favorite="${id}" aria-label="Sevimli xidmət" aria-pressed="${favorites.includes(id)}">${favorites.includes(id)?'★':'☆'}</button><div class="premium-service-price"><strong>${special&&c.field!=='announcement'?'Pulsuz':price(v,currency)}</strong><button class="btn gl sm" data-item="${id}" ${v===null&&(!special||c.field==='announcement')?'disabled':''}>${label}</button></div></div>`;
+ return `<div class="premium-service"><span class="premium-icon">${esc(c.icon)}</span><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.desc)}</div>${id===offerId?`<span class="premium-owned">Günün təklifi −${offerPercent}%</span>`:''}${owned?'<span class="premium-owned">Aktiv</span>':''}</div><button type="button" class="aur-favorite" data-favorite="${id}" aria-label="Sevimli xidmət" aria-pressed="${favorites.includes(id)}">${favorites.includes(id)?'★':'☆'}</button><div class="premium-service-price"><strong>${special&&c.field!=='announcement'?'Pulsuz':price(v,currency)}</strong><button class="btn gl sm" data-item="${id}" ${v===null&&(!special||c.field==='announcement')?'disabled':''}>${label}</button></div></div>`;
  }).join('')||'<div class="empty">Xidmət tapılmadı</div>'}</div>
  <div id="premium-detail" class="card pad" ${selected?'':'hidden'}>${selected?buyForm(selected,configFor(selected,config),currency):''}</div>
  ${requests.partner?`<div class="card pad"><b>💍 Cütlük: ${esc(requests.partner.nick)}</b><button class="btn ghost" data-premium="leave">Ayrıl</button></div>`:''}
@@ -56,7 +56,7 @@ export async function mountPremiumShop(root,api,toast,getUser,getSettings){
  if(!confirm(c.kind==='request'?'Müraciət göndərilsin?':c.name+' — '+price(c[currency],currency)+'?'))return;busy=true;f.querySelector('button').disabled=true;try{await api(c.kind==='request'?'request':'buy',payload);toast(c.kind==='request'?'Müraciət göndərildi':'Xidmət aktivləşdi');selected=null;await load();}catch(x){toast(x.message);f.querySelector('button').disabled=false;}finally{busy=false;}
  });
  await load();
- return {refresh:()=>{if(!busy&&!selected){config=getSettings()?.premiumCatalog||config;draw();}}};
+ return {refresh:()=>{if(!busy&&!selected){const settings=getSettings()||{};baseConfig=settings.premiumCatalog||baseConfig;discount=Object.hasOwn(settings,'premiumDiscount')?settings.premiumDiscount:discount;const o=dailyOffer(baseConfig,discount);config=o.overrides;offerId=o.id;offerPercent=o.percent;draw();}}};
 }
 export async function mountPremiumAdmin(root,api,toast){
  let data,selected='mega';const load=async()=>{try{data=await api('adminList');draw();}catch(e){if(root.isConnected)root.textContent=e.message;}};

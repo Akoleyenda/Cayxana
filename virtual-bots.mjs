@@ -51,8 +51,10 @@ const replies=[
   [/sağ ol|sag ol|hələlik|helelik|görüşərik/i,['Hələlik! ☕','Sənə də təşəkkürlər!','Yenə görüşərik!']],
   [/telefon|nömrə|nomre|whatsapp|şəkil|sekil|ünvan|unvan/i,['Mən virtual botam; şəxsi əlaqə məlumatım yoxdur.']]
 ];
-export function botReply(input, id, turn=0) {
+export function botReply(input, id, turn=0, interest='') {
   const t=String(input).toLocaleLowerCase('az');
-  const options=replies.find(([re])=>re.test(t))?.[1] || ['Bu mövzunu tam başa düşmədim. Musiqi və ya oyunlardan danışaq?','Mən sadə ssenari botuyam. Sualını başqa cür yaza bilərsən?','Çayxanada musiqi və oyun bölmələrinə də baxa bilərsən.'];
+  const style=String(interest).toLocaleLowerCase('az');
+  const themed=style.includes('musiqi')?['Virtual musiqi köməkçisiyəm. Playlistə baxa bilərsən 🎧','Bir janr seç: Pop, Rep və ya Caz?']:style.includes('oyun')?['Oyun ssenari botuyam. Viktorina və ya nərd seçək?','Oyun yaradıcısında öz viktorinanı sına!']:style.includes('söhbət')?['Mən virtual söhbət botuyam. Hansı mövzunu seçirsən?','Mövzulu icmalarda yazılanları müzakirə edə bilərsən.']:['Virtual çayxana köməkçisiyəm ☕','Terras və çimərlik icmalarına baxa bilərsən.'];
+  const options=replies.find(([re])=>re.test(t))?.[1] || themed || ['Bu mövzunu tam başa düşmədim. Musiqi və ya oyunlardan danışaq?','Mən sadə ssenari botuyam. Sualını başqa cür yaza bilərsən?','Çayxanada musiqi və oyun bölmələrinə də baxa bilərsən.'];
   return options[hash(id+':'+turn+':'+t)%options.length];
 }

@@ -13,20 +13,21 @@ module.exports=async(req,res)=>{
  if(req.method!=='POST')return res.status(405).end();
  const token=(req.headers.authorization||'').match(/^Bearer (.+)$/)?.[1];if(!token)return res.status(401).end();
  try{
- const {CATALOG,configFor,active,validColor}=await import('../premium-catalog.mjs');
+ const {CATALOG,configFor,active,validColor,dailyOffer}=await import('../premium-catalog.mjs');
  const app=admin.apps.length?admin.app():admin.initializeApp({credential:admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),databaseURL:'https://cayxana-50e94-default-rtdb.europe-west1.firebasedatabase.app'});
  const who=await app.auth().verifyIdToken(token,true).catch(()=>null);if(!who)throw fail(401,'Yenidən daxil ol');
  const db=app.database(),uid=who.uid,b=req.body||{},action=b.action,now=Date.now(),read=async path=>(await db.ref(path).get()).val();
- const [u,isRoot,role,overrides]=await Promise.all([read('users/'+uid),read('admins/'+uid),read('clubRoles/'+uid),read('settings/premiumCatalog')]);
+ const [u,isRoot,role,overrides,discount]=await Promise.all([read('users/'+uid),read('admins/'+uid),read('clubRoles/'+uid),read('settings/premiumCatalog'),read('settings/premiumDiscount')]);
+ const offer=dailyOffer(overrides,discount,now);
  if(!u)throw fail(403,'Hesab mövcud deyil');
  const isAdmin=isRoot===true||role==='finance';
  if(u.banned&&action!=='appeal')throw fail(403,'Hesab bloklanıb');
  const assertAdmin=()=>{if(!isAdmin)throw fail(403,'Səlahiyyət yoxdur');};
  const audit=async(kind,detail)=>{await db.ref('clubAudit').push({uid,kind,detail,ts:admin.database.ServerValue.TIMESTAMP});};
- const config=id=>Object.hasOwn(CATALOG,id)?configFor(id,overrides):null;
+ const config=id=>Object.hasOwn(CATALOG,id)?configFor(id,action==='buy'?offer.overrides:overrides):null;
  const fresh=()=>Number(who.auth_time)*1000>now-5*60*1000;
  const partner=async raw=>{const n=text(raw,128);const id=await read('nicks/'+n.toLowerCase());const target=typeof id==='string'?id:null;if(!validKey(target)||target===uid)throw fail(400,'Mövcud başqa istifadəçinin giriş nickini yaz');const v=await read('users/'+target);if(!v||v.banned)throw fail(400,'İstifadəçi aktiv deyil');return target;};
- if(action==='catalog')return res.json({overrides:overrides||{},premium:u.premium||{},partner:u.premiumPartner||null});
+ if(action==='catalog')return res.json({overrides:offer.overrides,baseOverrides:overrides||{},discount:discount||null,offer:{id:offer.id,percent:offer.percent},premium:u.premium||{},partner:u.premiumPartner||null});
  if(action==='adminList'){assertAdmin();const requests=await read('premiumRequests')||{};return res.json({overrides:overrides||{},requests:Object.entries(requests).flatMap(([owner,rows])=>Object.entries(rows||{}).filter(([k,r])=>k!=='marriage'&&r?.status==='pending').map(([kind,r])=>({owner,kind,...r}))).slice(0,100)});}
  if(action==='adminSave'){
   assertAdmin();const id=b.id,c=config(id);reqd(c&&typeof b.enabled==='boolean'&&num(b.days,0,365));

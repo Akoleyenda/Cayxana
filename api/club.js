@@ -1,5 +1,6 @@
 const admin = require('firebase-admin');
 const {handleCommunity}=require('../community-service.cjs');
+const {handleExpansion}=require('../aurora-expansion.cjs');
 const {randomUUID,createHash}=require('node:crypto');
 const ROLES={designer:['design','features'],finance:['finance','promo','bulk','vip'],moderator:['notify','geo'],operator:['bots','health','geo']};
 const CITIES=['Bakı','Sumqayıt','Gəncə','Mingəçevir','Şirvan','Naxçıvan','Lənkəran','Şəki','Quba','Qusar','Xırdalan','Şamaxı','Digər'];
@@ -28,6 +29,7 @@ module.exports=async(req,res)=>{
   const [user,root,role]=await Promise.all([val('users/'+uid),val('admins/'+uid),val('clubRoles/'+uid)]);
   if(!user||user.banned)throw err(403,'Hesab aktiv deyil');
   if(typeof action==='string'&&action.startsWith('aur:')){const out=await handleCommunity({action,body,db,uid,user,root,role,val});return res.json(out);}
+  if(typeof action==='string'&&action.startsWith('extra:'))return res.json(await handleExpansion({action,body,db,uid,user,root,role,val}));
   const ps=perms(root===true,role);
   const need=p=>{if(!can(ps,p))throw err(403,'Səlahiyyət yoxdur');};
   const audit=(kind,detail={})=>({uid,kind,detail,ts:admin.database.ServerValue.TIMESTAMP});

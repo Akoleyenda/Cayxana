@@ -41,3 +41,10 @@ export function isHidden(u,t=Date.now()){return !!(active(u,'hide',t)||active(u,
 export const STYLE_VALUES={nick:['mega','super','exclusive'],font:['serif','italic','bold'],profileBg:['aurora','ocean','rose','night']};
 export function styleClass(u,field,t=Date.now()){const v=active(u,field,t);return STYLE_VALUES[field]?.includes(v)?'premium-'+field+'-'+v:'';}
 export const validColor=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+
+// Admin-configured daily cosmetic offer. Server and client share exact integer pricing.
+export function dailyOffer(overrides={},schedule,now=Date.now()){
+ const d=schedule;if(!d||d.enabled!==true||!Number.isSafeInteger(d.start)||!Number.isSafeInteger(d.end)||now<d.start||now>=d.end||!Number.isInteger(d.percent)||d.percent<5||d.percent>50||!Array.isArray(d.items))return {overrides:overrides||{},id:null,percent:0};
+ const ids=[...new Set(d.items)].filter(id=>Object.hasOwn(CATALOG,id)&&!['safe','request','lock'].includes(CATALOG[id].kind)&&configFor(id,overrides).enabled);if(!ids.length)return {overrides:overrides||{},id:null,percent:0};
+ const day=Math.floor((now+4*3600000)/86400000)-Math.floor((d.start+4*3600000)/86400000),id=ids[Math.max(0,day)%ids.length],base=configFor(id,overrides);const discounted=v=>v===null||v===0?v:Math.max(1,Math.floor(v*(100-d.percent)/100));return {id,percent:d.percent,overrides:{...(overrides||{}),[id]:{...(overrides?.[id]||{}),bal:discounted(base.bal),azn:discounted(base.azn)}}};
+}
