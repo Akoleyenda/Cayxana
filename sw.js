@@ -1,6 +1,6 @@
 // Çayxana service worker: tətbiq kimi açılsın, internet zəif olanda da qabıq yüklənsin.
-const CACHE = 'cayxana-v18';
-const SHELL = ['/', '/baki.png', '/sahil.webp', '/oyunlar.webp', '/musiqi.webp', '/index.html', '/style.css', '/app.js', '/virtual-bots.mjs', '/club-games.mjs', '/aurora-games.mjs', '/aurora-tools.mjs', '/community-ui.mjs', '/helper-ui.mjs', '/aurora-expansion.mjs', '/aurora-studio.mjs', '/club-ui.mjs', '/premium-catalog.mjs', '/premium-ui.mjs', '/config.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'cayxana-v19';
+const SHELL = ['/', '/baki.png', '/sahil.webp', '/oyunlar.webp', '/musiqi.webp', '/index.html', '/style.css', '/app.js', '/virtual-bots.mjs', '/club-games.mjs', '/aurora-games.mjs', '/aurora-puzzles.mjs', '/aurora-tools.mjs', '/community-ui.mjs', '/helper-ui.mjs', '/aurora-expansion.mjs', '/aurora-studio.mjs', '/aurora-admin.mjs', '/aurora-dashboard.mjs', '/aurora-city.mjs', '/club-ui.mjs', '/premium-catalog.mjs', '/premium-ui.mjs', '/config.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

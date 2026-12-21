@@ -1,6 +1,9 @@
 import { CATALOG, active as premiumActive, visibleName, isHidden as premiumHidden, styleClass as premiumClass, validColor as premiumColor } from './premium-catalog.mjs';
 import { mountPremiumShop, mountPremiumAdmin } from './premium-ui.mjs';
 import { mountHelper, remindersDue } from './helper-ui.mjs';
+import { mountCity } from './aurora-city.mjs';
+import { mountDashboard } from './aurora-dashboard.mjs';
+import { mountStatement } from './aurora-admin.mjs';
 import { mountExpansion } from './aurora-expansion.mjs';
 import { mountStudio, mountScheduled, sendScheduled } from './aurora-studio.mjs';
 import { mountCommunity } from './community-ui.mjs';
@@ -395,7 +398,7 @@ function route() {
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
   document.body.dataset.aurora=themeFor(me.uid);
-  const pages = { album:albumPage, pairalbum:pairAlbumPage, planmsg:planMessagePage, collection:collectionPage, mystats:aurStatsPage, creator:creatorPage, groups:groupsPage, concert:concertPage, plugins:pluginsPage, campaign:campaignPage, city:cityPage, studio:studioPage, watch:watchPage, media:mediaPage, helper:helperPage, profileplus:communityProfile, musicplus:communityMusic, world:communityWorld, ideas:communityIdeas, communityadmin:communityAdmin, extras:auroraExtras, saved:auroraSaved, home, online, msgs, chat, clubadmin: clubAdminPage, premiumadmin: premiumAdminPage, classicshop: classicShopPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
+  const pages = { dashboard:dashboardPage, statement:statementPage, album:albumPage, pairalbum:pairAlbumPage, planmsg:planMessagePage, collection:collectionPage, mystats:aurStatsPage, creator:creatorPage, groups:groupsPage, concert:concertPage, plugins:pluginsPage, campaign:campaignPage, city:cityPage, studio:studioPage, watch:watchPage, media:mediaPage, helper:helperPage, profileplus:communityProfile, musicplus:communityMusic, world:communityWorld, ideas:communityIdeas, communityadmin:communityAdmin, extras:auroraExtras, saved:auroraSaved, home, online, msgs, chat, clubadmin: clubAdminPage, premiumadmin: premiumAdminPage, classicshop: classicShopPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
   if((name==='clubadmin'||name==='premiumadmin'||name==='communityadmin')&&!clubAccess&&!isAdmin)return home();
@@ -446,9 +449,9 @@ ${nightHeader()}
       ${settings.announce ? `<div class="card pad" style="border-color:var(--gold-line);background:var(--gold-bg);color:#ecd294;font-size:13px;line-height:1.5;white-space:pre-wrap">${esc(settings.announce)}</div>` : ''}
       <div class="card list" style="overflow:hidden">
         ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:14px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
-        <a href="#musicplus">🎶 Ortaq playlist və radio <span class="r">›</span></a><a href="#world">🌍 Virtual məkanlar və icmalar <span class="r">›</span></a><a href="#helper">☕ Virtual köməkçi və xatırlatma <span class="r">›</span></a><a href="#ideas">💡 Təkliflər və alış tarixçəm <span class="r">›</span></a>
+        <a href="#musicplus">🎶 Ortaq playlist və radio <span class="r">›</span></a><a href="#world">🌍 Virtual məkanlar və icmalar <span class="r">›</span></a><a href="#helper">☕ Virtual köməkçi və xatırlatma <span class="r">›</span></a><a href="#statement">🧾 Əməliyyat tarixçəm <span class="r">›</span></a><a href="#ideas">💡 Təkliflər və alış tarixçəm <span class="r">›</span></a>
         <a href="#city">🌆 Aurora şəhəri <span class="r">›</span></a><a href="#studio">🎛 Yaradıcılıq studiyası <span class="r">›</span></a><a href="#concert">🎙 Konsertlər <span class="r">›</span></a><a href="#groups">👥 Komandalar <span class="r">›</span></a><a href="#collection">🎁 Kolleksiya və hədiyyələr <span class="r">›</span></a><a href="#mystats">📊 Aktivliyim <span class="r">›</span></a><a href="#media">🎬 Media mərkəzi <span class="r">›</span></a><a href="#campaign">📣 Kampaniyalar <span class="r">›</span></a><a href="#watch">⌚ Kiçik ekran <span class="r">›</span></a>
-        <a href="#extras">✨ Şəxsi mərkəz <span class="r">›</span></a>
+        <a href="#dashboard">🧩 Fərdi idarə panelim <span class="r">›</span></a><a href="#extras">✨ Şəxsi mərkəz <span class="r">›</span></a>
         <a href="#bank">🪙 Bank və bal köçürmə ${me.bank ? '<span class="r">🏦</span>' : '<span class="r">›</span>'}</a>
         <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
         <a href="#wheel">🎡 Bəxt çarxı ${me.lastSpin === dayKey() ? '<span class="r">sabah</span>' : '<span class="unread">1</span>'}</a>
@@ -3885,19 +3888,41 @@ const CXDECOR = `<div class="ddecor" aria-hidden="true"><div class="dband"></div
 </div>`;
 
 /* ---------- Club expansion ---------- */
-async function clubApi(action,body={}){
-  const user=auth.currentUser;if(!user)throw new Error('Giriş tələb olunur');
-  const r=await fetch('/api/club',{method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({...body,action}),cache:'no-store'});
-  let data;try{data=await r.json();}catch{throw new Error('Server əlçatan deyil');}if(!r.ok)throw new Error(data.error||'Əməliyyat alınmadı');return data;
+let reauthPending=null;
+async function confirmRecentLogin(user){
+ if(reauthPending)return reauthPending;
+ const task=new Promise((resolve,reject)=>{
+  const d=document.createElement('dialog');d.className='aur-reauth card pad';d.setAttribute('aria-label','Yenidən giriş təsdiqi');
+  d.innerHTML='<form class="club-form"><h3>🔐 Admin əməliyyatını təsdiqlə</h3><p class="small muted">Cari hesabının şifrəsini yenidən daxil et. Şifrə saxlanılmır.</p><label>Şifrə<input class="inp" type="password" autocomplete="current-password" required></label><button class="btn gold" type="submit">Təsdiqlə</button><button class="btn ghost" type="button" data-cancel>Ləğv et</button><p class="small" role="alert"></p></form>';
+  document.body.append(d);const f=d.querySelector('form'),i=f.querySelector('input'),b=f.querySelector('[type=submit]'),error=f.querySelector('[role=alert]');let settled=false;
+  const finish=(err)=>{if(settled)return;settled=true;i.value='';d.close();d.remove();err?reject(err):resolve()};
+  d.querySelector('[data-cancel]').onclick=()=>finish(new Error('Təsdiq ləğv edildi'));d.addEventListener('cancel',e=>{e.preventDefault();finish(new Error('Təsdiq ləğv edildi'))});
+  f.onsubmit=async e=>{e.preventDefault();if(b.disabled)return;b.disabled=true;const password=i.value;i.value='';try{if(auth.currentUser?.uid!==user.uid||!user.email)throw Error('Hesab dəyişdi');await reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,password));await user.getIdToken(true);finish()}catch(x){if(!settled){error.textContent='Təsdiq alınmadı. Şifrəni yoxla.';b.disabled=false;i.focus()}}};
+  d.showModal();i.focus();
+ });reauthPending=task;try{return await task}finally{if(reauthPending===task)reauthPending=null}
 }
+async function protectedApi(path,action,body={}){
+ const user=auth.currentUser;if(!user)throw new Error('Giriş tələb olunur');
+ for(let attempt=0;attempt<2;attempt++){
+  if(auth.currentUser?.uid!==user.uid)throw Error('Hesab dəyişdi');
+  const r=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(attempt>0),'Content-Type':'application/json'},body:JSON.stringify({...body,action}),cache:'no-store'});
+  let data;try{data=await r.json()}catch{throw Error('Server əlçatan deyil')}
+  if(r.status===428&&attempt===0){await confirmRecentLogin(user);continue}
+  if(!r.ok)throw Error(data.error||'Əməliyyat alınmadı');return data
+ }
+ throw Error('Təsdiq alınmadı')
+}
+async function clubApi(action,body={}){return protectedApi('/api/club',action,body);}
 function clubShell(title,back='#home'){
   $app.innerHTML=nightHeader(false)+`<div class="page club-page"><a class="btn ghost sm" href="${back}">‹ Geri</a><h2>${esc(title)}</h2><div id="club-root" class="club-stack"></div></div>`;
   return document.getElementById('club-root');
 }
-function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAdmin?'#admin':'#home');root.insertAdjacentHTML('beforebegin','<a class="btn gold" href="#premiumadmin">💎 Premium mağaza ayarları</a><a class="btn ghost" href="#campaign">📣 Kampaniya və audit xəbərdarlıqları</a><a class="btn ghost" href="#communityadmin">📋 Təkliflər, audit və tapşırıqlar</a>');root.textContent='Yüklənir…';let off=null,dead=false;mountAdmin(root,clubApi,toast).then(f=>{if(dead)f();else off=f;});pageSubs.push(()=>{dead=true;off?.();});}
+function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAdmin?'#admin':'#home');root.insertAdjacentHTML('beforebegin','<a class="btn gold" href="#premiumadmin">💎 Premium mağaza ayarları</a><a class="btn ghost" href="#statement">🧾 Maliyyə audit mərkəzi</a><a class="btn ghost" href="#campaign">📣 Kampaniya və audit xəbərdarlıqları</a><a class="btn ghost" href="#communityadmin">📋 Təkliflər, audit və tapşırıqlar</a>');root.textContent='Yüklənir…';let off=null,dead=false;mountAdmin(root,clubApi,toast).then(f=>{if(dead)f();else off=f;});pageSubs.push(()=>{dead=true;off?.();});}
 function appearancePage(){setWhere('Profil');mountAppearance(clubShell('Profil effektləri','#profile/'+me.uid),me,clubApi,toast);}
 function nearbyPage(){setWhere('Tanışlıq');mountNearby(clubShell('Yaxınlıqdakı istifadəçilər'),clubApi,toast);}
 function promoPage(){mountPromo(clubShell('Promokod','#shop'),clubApi,toast);}
+function dashboardPage(){setWhere('Fərdi panel');const root=clubShell('Fərdi idarə paneli');live.any=mountDashboard(root,me.uid,()=>({me,unreadTotal,onlineCount,musicCount}),toast);}
+function statementPage(){setWhere('Əməliyyat tarixçəsi');pageSubs.push(mountStatement(clubShell('Əməliyyat tarixçəsi',isAdmin||clubPermissions.includes('finance')?'#clubadmin':'#home'),clubApi,toast,me.uid,isAdmin||clubPermissions.includes('finance')));}
 function expansionPage(title,mode,back,arg){setWhere(title);const root=clubShell(title,back);pageSubs.push(mountExpansion(root,clubApi,toast,{uid:me.uid,admin:isAdmin,mod:isAdmin||clubPermissions.includes('notify'),finance:isAdmin||clubPermissions.includes('finance')},mode,arg));}
 function albumPage(id){expansionPage('Fotoalbom','album','#profile/'+(id||me.uid),id||me.uid);}
 function pairAlbumPage(id){if(!id)return msgs();expansionPage('Ortaq fotoalbom','pair','#chat/'+id,id);}
@@ -3910,7 +3935,7 @@ function concertPage(){expansionPage('Konsertlər','concert','#musicplus');}
 function pluginsPage(id){if(!id)return rooms();expansionPage('Otaq əlavələri','plugins','#room/'+id,id);}
 function campaignPage(){expansionPage('Kampaniyalar','campaign','#home');}
 function localStudioPage(title,mode){setWhere(title);pageSubs.push(mountStudio(clubShell(title),me.uid,toast,mode));}
-function cityPage(){localStudioPage('Aurora şəhəri','world');}function studioPage(){localStudioPage('Yaradıcılıq studiyası','studio');}function watchPage(){localStudioPage('Kiçik ekran','watch');}function mediaPage(){localStudioPage('Media mərkəzi','media');}
+function cityPage(){setWhere('Aurora şəhəri');pageSubs.push(mountCity(clubShell('Aurora şəhəri'),clubApi,toast));}function studioPage(){localStudioPage('Yaradıcılıq studiyası','studio');}function watchPage(){localStudioPage('Kiçik ekran','watch');}function mediaPage(){localStudioPage('Media mərkəzi','media');}
 function communityPage(title,mode,back,initial){setWhere(title);const root=clubShell(title,back);pageSubs.push(mountCommunity(root,clubApi,toast,{uid:me.uid,catalog:CATALOG,moderator:isAdmin||clubPermissions.includes('notify')},mode,initial));}
 function helperPage(){setWhere('Köməkçi');mountHelper(clubShell('Virtual köməkçi'),me.uid,toast);}
 function communityProfile(){communityPage('Profil kartı','profile','#profile/'+me.uid);}
@@ -3925,11 +3950,7 @@ function applyClubDesign(){const d=settings.clubDesign||{};for(const [k,n] of [[
 function showClubNotice(){const n=settings.clubNotice;if(!me||!n?.id||n.id===lastClubNotice)return;lastClubNotice=n.id;const key='cx_notice_'+me.uid;try{if(localStorage.getItem(key)===n.id)return;localStorage.setItem(key,n.id);}catch{}toast(String(n.title||'Bildiriş')+': '+String(n.message||''));}
 
 /* ---------- Premium shop ---------- */
-async function premiumApi(action,body={}){
- const user=auth.currentUser;if(!user)throw new Error('Giriş tələb olunur');
- const r=await fetch('/api/premium',{method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({...body,action}),cache:'no-store'});
- let d;try{d=await r.json();}catch{throw new Error('Server əlçatan deyil');}if(!r.ok)throw new Error(d.error||'Əməliyyat alınmadı');return d;
-}
+async function premiumApi(action,body={}){return protectedApi('/api/premium',action,body);}
 function publicPremium(u){const p=u?.premium||{};return Object.fromEntries(['display','nick','font','nickColor','gradient','gold','hide','private'].filter(k=>p[k]).map(k=>[k,p[k]]));}
 function premiumNickCss(u){const g=premiumActive(u,'gradient',nowMs());if(Array.isArray(g)&&g.length===2&&g.every(premiumColor))return 'background:linear-gradient(110deg,'+g.join(',')+');background-clip:text;-webkit-background-clip:text;color:transparent';const c=premiumActive(u,'nickColor',nowMs());return 'color:'+(premiumColor(c)?c:isHex(u?.color)?u.color:nickColor(u));}
 function premiumMessageCss(u){const c=premiumActive(u,'messageColor',nowMs());return premiumColor(c)?'color:'+c:'';}

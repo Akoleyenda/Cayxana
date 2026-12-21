@@ -1,6 +1,8 @@
 const admin = require('firebase-admin');
 const {handleCommunity}=require('../community-service.cjs');
 const {handleExpansion}=require('../aurora-expansion.cjs');
+const {requireRecent,handleSecurity}=require('../aurora-security.cjs');
+const {handleCity}=require('../aurora-city.cjs');
 const {randomUUID,createHash}=require('node:crypto');
 const ROLES={designer:['design','features'],finance:['finance','promo','bulk','vip'],moderator:['notify','geo'],operator:['bots','health','geo']};
 const CITIES=['Bakı','Sumqayıt','Gəncə','Mingəçevir','Şirvan','Naxçıvan','Lənkəran','Şəki','Quba','Qusar','Xırdalan','Şamaxı','Digər'];
@@ -28,6 +30,9 @@ module.exports=async(req,res)=>{
   const val=async p=>(await db.ref(p).get()).val();
   const [user,root,role]=await Promise.all([val('users/'+uid),val('admins/'+uid),val('clubRoles/'+uid)]);
   if(!user||user.banned)throw err(403,'Hesab aktiv deyil');
+  requireRecent(who,action);
+  if(typeof action==='string'&&action.startsWith('city:'))return res.json(await handleCity({action,body,db,uid,user,root,role,val}));
+  if(typeof action==='string'&&action.startsWith('security:'))return res.json(await handleSecurity({action,body,db,uid,user,root,role,val,who}));
   if(typeof action==='string'&&action.startsWith('aur:')){const out=await handleCommunity({action,body,db,uid,user,root,role,val});return res.json(out);}
   if(typeof action==='string'&&action.startsWith('extra:'))return res.json(await handleExpansion({action,body,db,uid,user,root,role,val}));
   const ps=perms(root===true,role);

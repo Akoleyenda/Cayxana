@@ -6,6 +6,8 @@ Bu buraxılış: Aurora / Okean / Gün batımı və əvvəlki palitra; Music Sou
 
 Üçüncü buraxılış: fotoalbom, planlı mesaj növbəsi, kosmetik kolleksiya və mübadilə, profil görünüşü, viktorina yaradıcısı, komandalar, DJ statistika, konsert reaksiyaları, otaq əlavələri, studiya və admin endirim cədvəli. Endirim və VIP hədiyyəsi yalnız səlahiyyətli adminin seçimi ilə tətbiq olunur; standart qiymət və balans əməliyyatlarının qaydası dəyişmir. Bəzi böyük ideyalar məhdud ilkin versiyadır. Server testləri imitasiya edilmiş RTDB ilə aparılıb, real hesabda qəbul testi tələb olunur.
 
+Dördüncü buraxılış: yeni premium alışların məxfi qiymət jurnalı, qəbz yoxlaması, həssas server admin əməliyyatlarında yenidən giriş təsdiqi, canlı admin/premium önizləməsi, perspektivli paylaşılan şəhər, kəsişən krossvord, 7 hissəli tangram, hədəf trayektoriyası və fərdi panel. Köhnə birbaşa Firebase balans əməliyyatları yenidən qurulmayıb. 20 lokal məntiq testi və sintaksis yoxlaması; real hesabda tam qəbul testi hələ tələb olunur.
+
 ## Mesajlar
 - 201. Planlı mesaj — İlkin: planlı adi mətn mesajı; bu hesabla sayt açıq olduqda və ya növbəti girişdə göndərilir, fon server planlayıcısı deyil
 - 202. Göndərilən mesajı redaktə — Hazır (server): öz mətn mesajı, 15 dəqiqə, blok/mute yoxlanışı; inbox köhnə qısa mətnini saxlaya bilər
@@ -36,9 +38,9 @@ Bu buraxılış: Aurora / Okean / Gün batımı və əvvəlki palitra; Music Sou
 - 223. Mini qolf — Hazır (şəxsi/cihaz-lokal)
 - 224. Maneəli maşın yarışı — Hazır (şəxsi/cihaz-lokal)
 - 225. Rəngli toplar — Hazır (şəxsi/cihaz-lokal)
-- 226. Tangram — İlkin: fiqur istiqamətini uyğunlaşdırma; tam tangram deyil
-- 227. Oxatma hədəfi — İlkin: hərəkətli rəngli hədəf; oxatma fizikasız
-- 228. Krossvord — İlkin: ipuclu söz oyunu; kəsişən xanalarsız
+- 226. Tangram — Hazır (cihaz-lokal): yeddi həndəsi tangram hissəsi, sürüşdürmə, fırlatma, kvadrat birləşdirmə
+- 227. Oxatma hədəfi — Hazır (cihaz-lokal): virtual hərəkətli hədəf, tutub buraxma və sadə cazibə trayektoriyası
+- 228. Krossvord — Hazır (cihaz-lokal): kəsişən 6 üfüqi söz və şaquli Azərbaycan sözü
 - 229. Reaksiya dueli — Hazır (cihaz-lokal): 5 raund simulyasiya edilmiş virtual rəqibə qarşı reaksiya dueli
 - 230. Sürüşən pazl — Hazır (şəxsi/cihaz-lokal)
 
@@ -59,7 +61,7 @@ Bu buraxılış: Aurora / Okean / Gün batımı və əvvəlki palitra; Music Sou
 - 242. Gündəlik endirimlər — Hazır (server): admin aktivləşdirəndə gündəlik rotasiya olunan 5–50% endirim; server qiyməti təkrar yoxlayır
 - 243. Məhdud premium paket — İlkin: vaxt məhdudiyyətli günlük premium təklif, çoxxidmətli paket deyil
 - 244. VIP hədiyyə — İlkin: baş adminin təsdiqlədiyi pulsuz VIP hədiyyəsi; istifadəçi balansından satınalma deyil
-- 245. Canlı önizləmə — İlkin: sadə mətn/rəng nümunəsi
+- 245. Canlı önizləmə — Hazır: premium xidmətlərdə profil, ləqəb effekti, rəng, gradient, status və fon canlı nümunəsi
 - 246. Rəqəmsal inventar — Hazır (server): kosmetik inventar
 - 247. Sevimli xidmətlər — Hazır (şəxsi/cihaz-lokal)
 - 248. Kombin dəstləri — Hazır (server): simvol, palitra və jest kombini
@@ -104,21 +106,21 @@ Bu buraxılış: Aurora / Okean / Gün batımı və əvvəlki palitra; Music Sou
 
 ## Admin
 - 281. Qiymət tarixçəsi — Hazır (server): son 250 audit qeydi içində qiymət dəyişiklikləri
-- 282. Alış tarixçəsi — Hazır (server): mövcud premium qəbzləri, köhnə qəbzlərdə məbləğ yoxdur
-- 283. Balans əməliyyatı auditi — İlkin: mövcud maliyyə audit qeydlərinin məhdud görünüşü; tam balans jurnalı deyil
-- 284. İki addımlı təsdiq — İlkin: dizayn geri qaytarılarkən iki təsdiq; maliyyə və bütün admin əməliyyatlarına tətbiq edilməyib
+- 282. Alış tarixçəsi — Hazır (server): yeni premium alışların məxfi qiymət jurnalı və qəbz uyğunluğu; köhnə qəbzlərdə qiymət göstərilmir
+- 283. Balans əməliyyatı auditi — İlkin: yeni premium əməliyyat üçün məxfi server jurnalı və qəbz uyğunluğu; köhnə bal köçürmələri/m10 mövcud qeydlərdən göstərilir, tam sistem maliyyə jurnalı deyil
+- 284. İki addımlı təsdiq — İlkin: həssas Club/Premium server admin əməliyyatları üçün 5 dəqiqəlik təzə giriş təsdiqi; köhnə birbaşa Firebase admin əməliyyatları dəyişməyib, ayrıca MFA deyil
 - 285. Avtomatik kampaniya — Hazır (server): vaxtı təyin edilən kampaniya elanları və adminin aktivləşdirdiyi gündəlik endirim
-- 286. Dəyişiklik önizləməsi — İlkin: şəxsi seçimlə tətbiq palitrası
+- 286. Dəyişiklik önizləməsi — Hazır: Admin PRO rənglərinin yayımdan əvvəl lokal canlı önizləməsi
 - 287. Dizaynı geri qaytarmaq — Hazır (server): bu yeniləmədən sonra admin dizayn rəng dəyişikliyini geri qaytarmaq
 - 288. İstifadəçi təklifləri — Hazır (server): şəxsi təklif göndərmək, admin cavab statusu
-- 289. Fırıldaq aşkarlanması — İlkin: son 250 audit qeydində təkrarlanan əməliyyat xəbərdarlığı; fırıldaq sübutu və avtomatik ban deyil
+- 289. Fırıldaq aşkarlanması — İlkin: audit jurnalında uyğunsuz qəbzlər və bitməmiş alış cəhdləri; avtomatik ban və tam fırıldaq sistemi deyil
 - 290. Admin tapşırıqları — Hazır (server): admin tapşırıqları və tamamlandı statusu
 
 ## Böyük sistemlər
-- 291. Virtual dünya — İlkin: 10 məkanlı stilizə edilmiş izometrik şəhər xəritəsi və icmalar; çoxoyunçulu 3D dünya deyil
+- 291. Virtual dünya — İlkin: 3D koordinatlı perspektiv şəhər, 10 bina, mobil/klaviatura hərəkəti və könüllü iştirakçı mövqeləri 6 saniyədən bir; tam 3D mühərriki və fasiləsiz sinxronizasiya deyil
 - 292. Canlı jest avatarı — İlkin: profildə CSS salam/rəqs/ürək jest animasiyası; kamera ilə canlı jest izləmə deyil
 - 293. Oyun yaradıcısı — Hazır (server): 1–5 suallıq dərc edilə bilən viktorina yaradıcısı, serverdə cavab yoxlaması; ümumi oyun mühərriki deyil
-- 294. Fərdi idarə paneli — İlkin: şəxsi mərkəz; fərdiləşdirilən vidcetlər yoxdur
+- 294. Fərdi idarə paneli — Hazır (cihaz-lokal): 10 fərdi panel vidceti, göstər/gizlət və sıralama
 - 295. İnteraktiv konsert — İlkin: radio tədbirlərinə iştirak qeydiyyatı və alqış reaksiyası; ayrıca canlı audio/video yayım deyil
 - 296. Otaq plagin sistemi — Hazır (server): otaq sahibinin idarə etdiyi hazır sorğu, mövzu, playlist və tədbir əlavələri; kənar kod icra edilmir
 - 297. Ağıllı saat tətbiqi — İlkin: kompakt brauzer saat görünüşü; native smartwatch tətbiqi deyil
