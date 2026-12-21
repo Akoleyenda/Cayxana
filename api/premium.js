@@ -19,11 +19,12 @@ module.exports=async(req,res)=>{
  const who=await app.auth().verifyIdToken(token,true).catch(()=>null);if(!who)throw fail(401,'Yenidən daxil ol');
  const db=app.database(),uid=who.uid,b=req.body||{},action=b.action,now=Date.now(),read=async path=>(await db.ref(path).get()).val();
  const [u,isRoot,role,overrides,discount]=await Promise.all([read('users/'+uid),read('admins/'+uid),read('clubRoles/'+uid),read('settings/premiumCatalog'),read('settings/premiumDiscount')]);
- const offer=dailyOffer(overrides,discount,now);
+ const feature=await import('../feature-center.mjs');const site=await read('settings')||{};const offer=dailyOffer(overrides,feature.enabled(site,'campaign')?discount:null,now);
  if(!u)throw fail(403,'Hesab mövcud deyil');
  const isAdmin=isRoot===true||role==='finance';
  if(u.banned&&action!=='appeal')throw fail(403,'Hesab bloklanıb');
  requireRecent(who,action,'premium');
+ feature.requireFeatures(site,feature.premiumActionFeatures(action,b));
  const assertAdmin=()=>{if(!isAdmin)throw fail(403,'Səlahiyyət yoxdur');};
  const audit=async(kind,detail)=>{await db.ref('clubAudit').push({uid,kind,detail,ts:admin.database.ServerValue.TIMESTAMP});};
  const config=id=>Object.hasOwn(CATALOG,id)?configFor(id,action==='buy'?offer.overrides:overrides):null;

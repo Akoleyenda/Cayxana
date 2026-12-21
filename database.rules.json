@@ -23,7 +23,7 @@
     "nicks": {
       ".read": true,
       "$nick": {
-        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || root.child('admins').child(auth.uid).val() === true)"
+        ".write": "(auth != null && ((!data.exists() && newData.val() === auth.uid) || root.child('admins').child(auth.uid).val() === true)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || data.exists() || root.child('settings/regOpen').val() !== false)"
       }
     },
     "users": {
@@ -61,14 +61,14 @@
           ".write": "(auth.uid === $uid && ((!data.exists() && newData.val() === 1000) || (data.exists() && newData.isNumber() && newData.val() >= 0 && newData.val() < data.val()) || (data.exists() && newData.val() === data.val() + 300 && newData.parent().child('lastBonus').val() === now && (!data.parent().child('lastBonus').exists() || data.parent().child('lastBonus').val() <= now - 3600000) && root.child('settings/bonusOn').val() !== false) || (data.exists() && newData.isNumber() && newData.val() > data.val() && newData.val() <= data.val() + 50 && newData.parent().child('lastWin').val() === now && (!data.parent().child('lastWin').exists() || data.parent().child('lastWin').val() <= now - 60000)))) || (auth != null && auth.uid !== $uid && data.exists() && newData.parent().parent().child(auth.uid).child('tx').child('ts').val() === now && newData.parent().parent().child(auth.uid).child('tx').child('to').val() === $uid && newData.val() === data.val() + newData.parent().parent().child(auth.uid).child('tx').child('net').val()) || (auth.uid === $uid && data.exists() && data.parent().child('bank').exists() && !newData.parent().child('bank').exists() && newData.val() > data.val() && newData.val() <= data.val() + data.parent().child('bank').child('amt').val() * 1.3 && newData.val() <= data.val() + data.parent().child('bank').child('amt').val() + data.parent().child('bank').child('amt').val() * 0.01 * (now - data.parent().child('bank').child('ts').val()) / 86400000)"
         },
         "lastBonus": {
-          ".write": "auth.uid === $uid && newData.val() === now"
+          ".write": "(auth.uid === $uid && newData.val() === now) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || root.child('settings/bonusOn').val() !== false)"
         },
         "azn": {
           ".write": "auth.uid === $uid && ((!data.exists() && newData.val() === 0) || (data.exists() && newData.isNumber() && newData.val() >= 0 && newData.val() < data.val()))"
         },
         "perks": {
           "$item": {
-            ".write": "auth.uid === $uid && root.child('shop').child($item).exists() && ((root.child('shop').child($item).child('bal').exists() && newData.parent().parent().child('bal').val() === data.parent().parent().child('bal').val() - root.child('shop').child($item).child('bal').val()) || (root.child('shop').child($item).child('azn').exists() && newData.parent().parent().child('azn').val() === data.parent().parent().child('azn').val() - root.child('shop').child($item).child('azn').val()))",
+            ".write": "(auth.uid === $uid && root.child('shop').child($item).exists() && ((root.child('shop').child($item).child('bal').exists() && newData.parent().parent().child('bal').val() === data.parent().parent().child('bal').val() - root.child('shop').child($item).child('bal').val()) || (root.child('shop').child($item).child('azn').exists() && newData.parent().parent().child('azn').val() === data.parent().parent().child('azn').val() - root.child('shop').child($item).child('azn').val()))) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/shop').val() !== false && root.child('settings/clubFeatures/classicshop').val() !== false))",
             ".validate": "($item === 'color' && newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)) || ($item === 'vip' && newData.isNumber() && newData.val() > now + 29 * 86400000 && newData.val() < now + 31 * 86400000 && (!data.exists() || data.val() < now)) || ($item !== 'color' && $item !== 'vip' && newData.val() === true)"
           }
         },
@@ -93,14 +93,14 @@
           ".write": "auth.uid === $uid"
         },
         "lastSpin": {
-          ".write": "auth.uid === $uid && newData.isString() && newData.val().length === 10"
+          ".write": "(auth.uid === $uid && newData.isString() && newData.val().length === 10) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/wheel').val() !== false))"
         },
         "tx": {
-          ".write": "auth.uid === $uid",
+          ".write": "(auth.uid === $uid) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/bank').val() !== false && root.child('settings/clubFeatures/bank_transfer').val() !== false))",
           ".validate": "newData.child('ts').val() === now && newData.child('amt').isNumber() && newData.child('amt').val() >= 10 && newData.child('amt').val() % 1 === 0 && newData.child('to').isString() && newData.child('to').val() !== $uid && newData.child('net').isNumber() && newData.child('net').val() >= 0 && newData.child('net').val() % 1 === 0 && newData.child('net').val() <= newData.child('amt').val() * 0.95 && newData.parent().child('bal').val() === data.parent().child('bal').val() - newData.child('amt').val() && root.child('users').child(newData.child('to').val()).child('nick').exists()"
         },
         "bank": {
-          ".write": "auth.uid === $uid && ((!data.exists() && newData.child('ts').val() === now && newData.child('amt').isNumber() && newData.child('amt').val() >= 100 && newData.child('amt').val() % 1 === 0 && newData.parent().child('bal').val() === data.parent().child('bal').val() - newData.child('amt').val()) || (data.exists() && !newData.exists()))"
+          ".write": "(auth.uid === $uid && ((!data.exists() && newData.child('ts').val() === now && newData.child('amt').isNumber() && newData.child('amt').val() >= 100 && newData.child('amt').val() % 1 === 0 && newData.parent().child('bal').val() === data.parent().child('bal').val() - newData.child('amt').val()) || (data.exists() && !newData.exists()))) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/bank').val() !== false && root.child('settings/clubFeatures/bank_deposit').val() !== false))"
         },
         "bio": {
           ".write": "auth.uid === $uid",
@@ -111,15 +111,15 @@
           ".validate": "newData.isString() && newData.val().length <= 30"
         },
         "mood": {
-          ".write": "auth.uid === $uid",
+          ".write": "(auth.uid === $uid) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/profile_mood').val() !== false))",
           ".validate": "newData.isString() && newData.val().length <= 8"
         },
         "cover": {
-          ".write": "auth.uid === $uid",
+          ".write": "(auth.uid === $uid) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/profile_cover').val() !== false))",
           ".validate": "newData.isString() && newData.val().length <= 12"
         },
         "song": {
-          ".write": "auth.uid === $uid",
+          ".write": "(auth.uid === $uid) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/profile_song').val() !== false))",
           ".validate": "newData.child('vid').isString() && newData.child('vid').val().matches(/^[A-Za-z0-9_-]{11}$/) && newData.child('title').isString() && newData.child('title').val().length <= 120"
         },
         "dev": {
@@ -127,7 +127,7 @@
           ".validate": "newData.child('ts').val() === now && newData.child('t').isString() && newData.child('t').val().length <= 20 && (!newData.child('os').exists() || newData.child('os').val().length <= 30) && (!newData.child('br').exists() || newData.child('br').val().length <= 30) && (!newData.child('md').exists() || newData.child('md').val().length <= 30)"
         },
         "ava": {
-          ".write": "auth.uid === $uid",
+          ".write": "(auth.uid === $uid) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/profile_avatar').val() !== false))",
           ".validate": "newData.isString() && newData.val().length <= 20 && newData.val().matches(/^[0-9.]+$/)"
         },
         "zod": {
@@ -135,7 +135,7 @@
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11"
         },
         "welcomed": {
-          ".write": "auth.uid === $uid && !data.exists()",
+          ".write": "(auth.uid === $uid && !data.exists()) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/welcome').val() !== false))",
           ".validate": "newData.val() === true"
         }
       }
@@ -151,11 +151,11 @@
         ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
         "msgs": {
           "$m": {
-            ".write": "(auth != null && !data.exists() && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && !root.child('ignore').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists()) || (auth != null && data.exists() && !newData.exists() && data.child('from').val() === auth.uid) || (auth != null && data.exists() && !newData.exists() && data.child('once').val() === true && data.child('from').val() !== auth.uid && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) || (auth != null && !data.exists() && newData.child('from').val() === 'cxbot' && ($cid === auth.uid + '_cxbot' || $cid === 'cxbot_' + auth.uid) && root.child('users').child(auth.uid).child('welcomed').val() !== true)",
+            ".write": "((auth != null && !data.exists() && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid)) && newData.child('from').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && !root.child('ignore').child($cid.replace(auth.uid, '').replace('_', '')).child(auth.uid).exists()) || (auth != null && data.exists() && !newData.exists() && data.child('from').val() === auth.uid) || (auth != null && data.exists() && !newData.exists() && data.child('once').val() === true && data.child('from').val() !== auth.uid && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) || (auth != null && !data.exists() && newData.child('from').val() === 'cxbot' && ($cid === auth.uid + '_cxbot' || $cid === 'cxbot_' + auth.uid) && root.child('users').child(auth.uid).child('welcomed').val() !== true)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/msgs').val() !== false) && (!newData.child('voice').exists() || (root.child('settings/clubFeatures/dm_voice').val() !== false)) && (!newData.child('fx').exists() || (root.child('settings/clubFeatures/dm_fx').val() !== false)) && (!newData.child('once').exists() || (root.child('settings/clubFeatures/dm_once').val() !== false)) && (!newData.child('re').exists() || (root.child('settings/clubFeatures/dm_react').val() !== false)) && (newData.child('from').val() !== 'cxbot' || (root.child('settings/clubFeatures/welcome').val() !== false)))",
             ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && (!newData.child('voice').exists() || (newData.child('voice').isString() && newData.child('voice').val().length < 500000 && newData.child('voice').val().beginsWith('data:audio/'))) && (!newData.child('fx').exists() || newData.child('fx').val() === 'h' || newData.child('fx').val() === 'c' || newData.child('fx').val() === 's') && (!newData.child('once').exists() || newData.child('once').val() === true)",
             "r": {
               "$u": {
-                ".write": "auth != null && auth.uid === $u && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+                ".write": "(auth != null && auth.uid === $u && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/msgs').val() !== false && root.child('settings/clubFeatures/dm_react').val() !== false))",
                 ".validate": "newData.isString() && newData.val().length <= 8"
               }
             }
@@ -172,7 +172,7 @@
           }
         },
         "pin": {
-          ".write": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
+          ".write": "(auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/msgs').val() !== false && root.child('settings/clubFeatures/dm_pin').val() !== false))",
           ".validate": "!newData.exists() || (newData.child('text').isString() && newData.child('text').val().length <= 120 && newData.child('id').isString() && newData.child('id').val().length <= 40 && newData.child('by').val() === auth.uid)"
         }
       }
@@ -188,21 +188,21 @@
     "rooms": {
       ".read": "auth != null",
       "$rid": {
-        ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid && (newData.child('radio').val() !== true || root.child('admins').child(auth.uid).val() === true) && (newData.child('private').val() !== true || root.child('users').child(auth.uid).child('perks/room').val() === true || root.child('admins').child(auth.uid).val() === true)) || (data.exists() && data.child('owner').val() === auth.uid) || root.child('admins').child(auth.uid).val() === true)",
+        ".write": "(auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid && (newData.child('radio').val() !== true || root.child('admins').child(auth.uid).val() === true) && (newData.child('private').val() !== true || root.child('users').child(auth.uid).child('perks/room').val() === true || root.child('admins').child(auth.uid).val() === true)) || (data.exists() && data.child('owner').val() === auth.uid) || root.child('admins').child(auth.uid).val() === true)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (data.exists() || (root.child('settings/clubFeatures/room_create').val() !== false)))",
         "now": {
-          ".write": "auth != null && root.child('rooms').child($rid).child('owner').exists() && root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true"
+          ".write": "(auth != null && root.child('rooms').child($rid).child('owner').exists() && root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_music').val() !== false))"
         },
         "queue": {
           ".indexOn": [
             "ts"
           ],
           "$q": {
-            ".write": "auth != null && root.child('rooms').child($rid).child('owner').exists() && (!newData.exists() || (root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true && (root.child('rooms').child($rid).child('cfg/add').val() !== 'owner' || root.child('rooms').child($rid).child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true) && (root.child('rooms').child($rid).child('cfg/add').val() !== 'friends' || root.child('rooms').child($rid).child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true || root.child('friends').child(root.child('rooms').child($rid).child('owner').val()).child(auth.uid).val() === 'ok')))"
+            ".write": "(auth != null && root.child('rooms').child($rid).child('owner').exists() && (!newData.exists() || (root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true && (root.child('rooms').child($rid).child('cfg/add').val() !== 'owner' || root.child('rooms').child($rid).child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true) && (root.child('rooms').child($rid).child('cfg/add').val() !== 'friends' || root.child('rooms').child($rid).child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true || root.child('friends').child(root.child('rooms').child($rid).child('owner').val()).child(auth.uid).val() === 'ok')))) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_music').val() !== false))"
           }
         },
         "members": {
           "$u": {
-            ".write": "auth != null && auth.uid === $u && (!newData.exists() || (root.child('rooms').child($rid).child('owner').exists() && root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true))"
+            ".write": "(auth != null && auth.uid === $u && (!newData.exists() || (root.child('rooms').child($rid).child('owner').exists() && root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true))) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false)"
           }
         }
       }
@@ -230,9 +230,9 @@
     "roomchat": {
       "$rid": {
         ".read": "auth != null",
-        ".write": "auth != null && (root.child('rooms').child($rid).child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+        ".write": "(auth != null && (root.child('rooms').child($rid).child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_chat').val() !== false))",
         "$c": {
-          ".write": "auth != null && !data.exists() && root.child('rooms').child($rid).child('owner').exists() && newData.child('uid').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true",
+          ".write": "(auth != null && !data.exists() && root.child('rooms').child($rid).child('owner').exists() && newData.child('uid').val() === auth.uid && root.child('users').child(auth.uid).child('muted').val() !== true && root.child('users').child(auth.uid).child('banned').val() !== true && root.child('rooms').child($rid).child('banned').child(auth.uid).val() !== true) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_chat').val() !== false))",
           ".validate": "newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 300"
         }
       }
@@ -245,7 +245,7 @@
       "$to": {
         ".read": "auth != null",
         "$g": {
-          ".write": "auth != null && ((!data.exists() && newData.child('from').val() === auth.uid && newData.child('type').isString() && root.child('giftcat').child(newData.child('type').val()).exists() && newData.parent().parent().parent().child('users').child(auth.uid).child('bal').val() === root.child('users').child(auth.uid).child('bal').val() - root.child('giftcat').child(newData.child('type').val()).child('bal').val()) || root.child('admins').child(auth.uid).val() === true)"
+          ".write": "(auth != null && ((!data.exists() && newData.child('from').val() === auth.uid && newData.child('type').isString() && root.child('giftcat').child(newData.child('type').val()).exists() && newData.parent().parent().parent().child('users').child(auth.uid).child('bal').val() === root.child('users').child(auth.uid).child('bal').val() - root.child('giftcat').child(newData.child('type').val()).child('bal').val()) || root.child('admins').child(auth.uid).val() === true)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/classic_gifts').val() !== false))"
         }
       }
     },
@@ -253,7 +253,7 @@
       "$u": {
         ".read": "auth != null",
         "$o": {
-          ".write": "auth != null && (auth.uid === $u || (auth.uid === $o && (!newData.exists() || !root.child('ignore').child($u).child(auth.uid).exists())))",
+          ".write": "(auth != null && (auth.uid === $u || (auth.uid === $o && (!newData.exists() || !root.child('ignore').child($u).child(auth.uid).exists())))) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/friends').val() !== false))",
           ".validate": "newData.isString() && newData.val().matches(/^(sent|got|ok)$/)"
         }
       }
@@ -282,7 +282,7 @@
         ".read": "auth != null && auth.uid === $u",
         "$o": {
           ".read": "auth != null && auth.uid === $o",
-          ".write": "auth != null && auth.uid === $u",
+          ".write": "(auth != null && auth.uid === $u) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/meet').val() !== false))",
           ".validate": "newData.isBoolean()"
         }
       }
@@ -291,7 +291,7 @@
       "$u": {
         ".read": "auth != null && auth.uid === $u",
         "$o": {
-          ".write": "auth != null && (auth.uid === $u || auth.uid === $o) && newData.parent().parent().parent().child('likes').child($u).child($o).val() === true && newData.parent().parent().parent().child('likes').child($o).child($u).val() === true"
+          ".write": "(auth != null && (auth.uid === $u || auth.uid === $o) && newData.parent().parent().parent().child('likes').child($u).child($o).val() === true && newData.parent().parent().parent().child('likes').child($o).child($u).val() === true) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/meet').val() !== false))"
         }
       }
     },
@@ -327,7 +327,7 @@
     "favs": {
       "$u": {
         ".read": "auth != null && auth.uid === $u",
-        ".write": "auth != null && auth.uid === $u"
+        ".write": "(auth != null && auth.uid === $u) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_fav').val() !== false))"
       }
     },
     "voice": {
@@ -335,15 +335,15 @@
         "peers": {
           ".read": "auth != null",
           "$u": {
-            ".write": "auth != null && auth.uid === $u"
+            ".write": "(auth != null && auth.uid === $u) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (($rid.beginsWith('t_') && (root.child('settings/clubFeatures/games').val() !== false && root.child('settings/clubFeatures/tables').val() !== false && root.child('settings/clubFeatures/table_voice').val() !== false)) || ($rid.beginsWith('v_') && (root.child('settings/clubFeatures/vrooms').val() !== false)) || (!$rid.beginsWith('t_') && !$rid.beginsWith('v_') && (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_voice').val() !== false))))"
           }
         },
         "sig": {
           "$to": {
             ".read": "auth != null && auth.uid === $to",
-            ".write": "auth != null && auth.uid === $to",
+            ".write": "(auth != null && auth.uid === $to) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (($rid.beginsWith('t_') && (root.child('settings/clubFeatures/games').val() !== false && root.child('settings/clubFeatures/tables').val() !== false && root.child('settings/clubFeatures/table_voice').val() !== false)) || ($rid.beginsWith('v_') && (root.child('settings/clubFeatures/vrooms').val() !== false)) || (!$rid.beginsWith('t_') && !$rid.beginsWith('v_') && (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_voice').val() !== false))))",
             "$m": {
-              ".write": "auth != null && ((!data.exists() && newData.child('from').val() === auth.uid) || auth.uid === $to)"
+              ".write": "(auth != null && ((!data.exists() && newData.child('from').val() === auth.uid) || auth.uid === $to)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (($rid.beginsWith('t_') && (root.child('settings/clubFeatures/games').val() !== false && root.child('settings/clubFeatures/tables').val() !== false && root.child('settings/clubFeatures/table_voice').val() !== false)) || ($rid.beginsWith('v_') && (root.child('settings/clubFeatures/vrooms').val() !== false)) || (!$rid.beginsWith('t_') && !$rid.beginsWith('v_') && (root.child('settings/clubFeatures/rooms').val() !== false) && root.child('settings/meyOn').val() !== false && (root.child('settings/clubFeatures/room_voice').val() !== false))))"
             }
           }
         }
@@ -355,7 +355,7 @@
         "created"
       ],
       "$tid": {
-        ".write": "auth != null && (data.exists() || newData.child('owner').val() === auth.uid)",
+        ".write": "(auth != null && (data.exists() || newData.child('owner').val() === auth.uid)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/games').val() !== false && root.child('settings/clubFeatures/tables').val() !== false) && root.child('settings/clubFeatures').child('game_' + newData.child('type').val()).val() !== false && (data.exists() || (root.child('settings/clubFeatures/table_create').val() !== false)))",
         ".validate": "!newData.exists() || newData.child('type').val() === 'domino' || newData.child('type').val() === 'nard' || newData.child('type').val() === 'bura'"
       }
     },
@@ -363,7 +363,7 @@
       "$tid": {
         ".read": "auth != null",
         "$m": {
-          ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+          ".write": "(auth != null && !data.exists() && newData.child('uid').val() === auth.uid) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/games').val() !== false && root.child('settings/clubFeatures/tables').val() !== false && root.child('settings/clubFeatures/table_chat').val() !== false))",
           ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 300"
         }
       }
@@ -371,15 +371,15 @@
     "vrooms": {
       ".read": "auth != null",
       "$id": {
-        ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+        ".write": "(auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || data.child('owner').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/vrooms').val() !== false) && (data.exists() || (root.child('settings/clubFeatures/vroom_create').val() !== false)))",
         "members": {
           "$u": {
-            ".write": "auth != null && auth.uid === $u && (!newData.exists() || root.child('vrooms').child($id).child('owner').exists())"
+            ".write": "(auth != null && auth.uid === $u && (!newData.exists() || root.child('vrooms').child($id).child('owner').exists())) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/vrooms').val() !== false))"
           }
         },
         "hands": {
           "$u": {
-            ".write": "auth != null && auth.uid === $u && (!newData.exists() || root.child('vrooms').child($id).child('owner').exists())"
+            ".write": "(auth != null && auth.uid === $u && (!newData.exists() || root.child('vrooms').child($id).child('owner').exists())) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/vrooms').val() !== false))"
           }
         },
         "stage": {
@@ -393,7 +393,7 @@
       "$u": {
         ".read": "auth != null && auth.uid === $u",
         "$id": {
-          ".write": "auth != null && !data.exists() && newData.child('from').val() === auth.uid"
+          ".write": "(auth != null && !data.exists() && newData.child('from').val() === auth.uid) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/bank').val() !== false && root.child('settings/clubFeatures/bank_transfer').val() !== false))"
         }
       }
     },
@@ -402,7 +402,7 @@
       "$u": {
         ".read": "auth != null && (auth.uid === $u || root.child('admins').child(auth.uid).val() === true)",
         "$id": {
-          ".write": "auth != null && ((auth.uid === $u && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'pending') || root.child('admins').child(auth.uid).val() === true)",
+          ".write": "(auth != null && ((auth.uid === $u && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'pending') || root.child('admins').child(auth.uid).val() === true)) && (root.child('admins').child(auth.uid).val() === true || !newData.exists() || (root.child('settings/clubFeatures/topup').val() !== false))",
           ".validate": "newData.child('amt').isNumber() && newData.child('amt').val() >= 100 && newData.child('amt').val() <= 50000 && (!newData.child('img').exists() || (newData.child('img').isString() && newData.child('img').val().length < 300000 && newData.child('img').val().beginsWith('data:image/jpeg;base64,')))"
         }
       }

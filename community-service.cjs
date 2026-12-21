@@ -13,7 +13,7 @@ const summarizeSong=(id,s,uid,now)=>({id,title:s.title,genre:s.genre,nick:s.nick
 async function handleCommunity({action,body,db,uid,user,root,role,val}){
  if(!action.startsWith('aur:'))return null;
  const admin=root===true,finance=admin||role==='finance',moderator=admin||role==='moderator',operator=admin||role==='operator',now=Date.now();
- if(!admin&&['aur:music','aur:song','aur:vote','aur:comments','aur:comment','aur:event','aur:removeMusic'].includes(action)){
+ if(!admin&&['aur:music','aur:song','aur:vote','aur:comments','aur:comment','aur:event'].includes(action)){
   const [enabled,mey]=await Promise.all([val('settings/clubFeatures/rooms'),val('settings/meyOn')]);assert(enabled!==false&&mey!==false,'Musiqi otaqları müvəqqəti bağlıdır',403);
  }
  const needWrite=()=>assert(!user.muted&&!user.banned,'Hesab susdurulub və ya bloklanıb',403);

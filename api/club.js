@@ -4,6 +4,7 @@ const {handleExpansion}=require('../aurora-expansion.cjs');
 const {requireRecent,handleSecurity}=require('../aurora-security.cjs');
 const {jobs,gifts,adminAction}=require('../aurora-final.cjs');
 const {handlePlaces}=require('../aurora-places.cjs');
+const {handleFeature}=require('../feature-service.cjs');
 const {handleCity}=require('../aurora-city.cjs');
 const {randomUUID,createHash}=require('node:crypto');
 const ROLES={designer:['design','features'],finance:['finance','promo','bulk','vip'],moderator:['notify','geo'],operator:['bots','health','geo']};
@@ -33,13 +34,16 @@ module.exports=async(req,res)=>{
   const [user,root,role]=await Promise.all([val('users/'+uid),val('admins/'+uid),val('clubRoles/'+uid)]);
   if(!user||user.banned)throw err(403,'Hesab aktiv deyil');
   requireRecent(who,action);
+  if(typeof action==='string'&&action.startsWith('feature:'))return res.json(await handleFeature({action,body,db,uid,user,root,role,val}));
+  const feature=await import('../feature-center.mjs');
+  const site=await val('settings')||{};feature.checkClubAction(site,action,body);
   if(typeof action==='string'&&action.startsWith('final:'))return res.json(await adminAction({action,body,db,uid,user,root,role,val}));
   if(typeof action==='string'&&action.startsWith('job:'))return res.json(await jobs({action,body,db,uid,user,root,role,val}));
   if(typeof action==='string'&&action.startsWith('gift:'))return res.json(await gifts({action,body,db,uid,user,root,role,val}));
   if(typeof action==='string'&&action.startsWith('place:'))return res.json(await handlePlaces({action,body,db,uid,user,root,role,val}));
   if(typeof action==='string'&&action.startsWith('city:'))return res.json(await handleCity({action,body,db,uid,user,root,role,val}));
   if(typeof action==='string'&&action.startsWith('security:'))return res.json(await handleSecurity({action,body,db,uid,user,root,role,val,who}));
-  if(typeof action==='string'&&action.startsWith('aur:')){const out=await handleCommunity({action,body,db,uid,user,root,role,val});return res.json(out);}
+  if(typeof action==='string'&&action.startsWith('aur:')){const out=await handleCommunity({action,body,db,uid,user,root,role,val});if(action==='aur:spaces'&&out?.spaces)out.spaces=Object.fromEntries(Object.entries(out.spaces).filter(([id])=>feature.enabled(site,'place_'+id)));return res.json(out);}
   if(typeof action==='string'&&action.startsWith('extra:'))return res.json(await handleExpansion({action,body,db,uid,user,root,role,val}));
   const ps=perms(root===true,role);
   const need=p=>{if(!can(ps,p))throw err(403,'Səlahiyyət yoxdur');};
@@ -61,7 +65,6 @@ module.exports=async(req,res)=>{
     if(!tx.committed||!tx.snapshot.val()?.clubStickerPacks?.[pack])throw err(409,'Paket artıq var və ya bal çatmır');return res.json({ok:true});
   }
   if(action==='nearby'){
-    required(await val('settings/clubFeatures/nearby')!==false,'Funksiya bağlıdır');
     if(body.enabled===false){await db.ref('clubNearby/'+uid).remove();return res.json({ok:true,people:[]});}
     if(body.enabled===true){required(CITIES.includes(body.city));await db.ref('clubNearby/'+uid).set({city:body.city});}
     const mine=await val('clubNearby/'+uid);if(!mine)return res.json({enabled:false,people:[]});
@@ -100,7 +103,7 @@ module.exports=async(req,res)=>{
   }
   if(action==='features'){
     need('features');const f={};for(const k of FEATURES){required(typeof body[k]==='boolean');f[k]=body[k];}
-    await change('features',f,{'settings/clubFeatures':f});return res.json({ok:true});
+    const updates=Object.fromEntries(Object.entries(f).map(([k,v])=>['settings/clubFeatures/'+k,v]));updates['settings/meyOn']=f.rooms;await change('features',f,updates);return res.json({ok:true});
   }
   if(action==='bots'){
     need('bots');required(integer(body.cap,0,150)&&['enabled','rotate','chat','rooms'].every(k=>typeof body[k]==='boolean'));

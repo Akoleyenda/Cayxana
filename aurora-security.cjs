@@ -4,7 +4,7 @@ const KEY=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)&&!['__proto__
 const fail=(ok,message,status=400)=>{if(!ok)throw Object.assign(new Error(message),{status})};
 const rows=o=>Object.entries(o||{}).map(([id,x])=>({...x,id}));
 function recentAuth(who,now=Date.now()){const age=now-Number(who?.auth_time)*1000;return Number.isFinite(age)&&age>=-60000&&age<=5*60000}
-const CLUB_SENSITIVE=new Set(['role','bulk','promo','disablePromo','vip','design','features','bots','botProfile','notify','aur:designRestore','aur:botSchedule','extra:discountSave','extra:vipGift','extra:codeCreate','extra:campaignSave','gift:bundleSave','final:adjust','final:rank','final:toggle','final:pay']);
+const CLUB_SENSITIVE=new Set(['role','bulk','promo','disablePromo','vip','design','features','bots','botProfile','notify','aur:designRestore','aur:botSchedule','extra:discountSave','extra:vipGift','extra:codeCreate','extra:campaignSave','gift:bundleSave','final:adjust','final:rank','final:toggle','final:pay','feature:save','feature:undo']);
 function requireRecent(who,action,kind='club'){if((kind==='club'?CLUB_SENSITIVE.has(action):['adminSave','review'].includes(action))&&!recentAuth(who))throw Object.assign(new Error('Təhlükəsizlik üçün yenidən giriş təsdiqi tələb olunur'),{status:428})}
 const ledgerPath=(uid,op)=>'auroraFinance/premium/'+uid+'/'+op;
 async function preparePurchase(db,uid,op,quote,now=Date.now()){

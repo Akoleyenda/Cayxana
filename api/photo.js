@@ -26,6 +26,7 @@ module.exports = async (req, res) => {
     if (!user || user.banned) return res.status(403).end();
     let photo = null;
     if (req.method === 'POST') {
+      const {enabled}=await import('../feature-center.mjs');const settings=(await db.ref('settings').get()).val()||{};if(!enabled(settings,'profile_photo'))return res.status(403).json({error:'Profil şəkli yükləmək müvəqqəti bağlıdır'});
       const image = req.body?.image;
       if (typeof image !== 'string' || image.length > 350000 || !image.startsWith('/9j/')) return res.status(400).end();
       const sharp = require('sharp');

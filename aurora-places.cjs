@@ -15,8 +15,9 @@ function placeItem(space,b,uid,user,now){
 }
 async function handlePlaces({action,body:b,db,uid,user,root,role,val}){
  const now=Date.now(),mod=root===true||role==='moderator',space=b.space;
- if(action==='place:health')return {ok:true,time:now,rooms:(await val('settings/meyOn'))!==false,virtual:(await val('settings/clubFeatures/virtual'))!==false};
- need(Object.hasOwn(PLACES,space),'Məkan yoxdur');need(root===true||await val('settings/clubFeatures/virtual')!==false,'Virtual məkanlar bağlıdır',403);
+ const {enabled}=await import('./feature-center.mjs');const settings=await val('settings')||{};
+ if(action==='place:health')return {ok:true,time:now,rooms:enabled(settings,'rooms'),virtual:enabled(settings,'world')};
+ need(Object.hasOwn(PLACES,space),'Məkan yoxdur');if(!['place:leave','place:remove','place:cinemaStop'].includes(action))need(enabled(settings,'place_'+space),'Virtual məkan bağlıdır',403);
  const path='auroraPlaces/'+space;
  if(action==='place:list'){
   const [items,presence,session]=await Promise.all([last(db,path+'/items',20),db.ref(path+'/presence').orderByChild('at').limitToLast(80).get().then(s=>s.val()||{}),space==='cinema'?val(path+'/session'):null]);

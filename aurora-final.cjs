@@ -26,7 +26,9 @@ async function tickJobs(db,val,now=Date.now()){
   const lease=randomUUID();const claim=await db.ref(jobPath(id)).transaction(x=>x==null?null:x.at<=now&&x.status!=='cancelled'&&(!x.leaseUntil||x.leaseUntil<now)?{...x,lease,leaseUntil:now+120000}:undefined);
   if(!claim.committed||claim.snapshot.val()?.lease!==lease)continue;const m=claim.snapshot.val();let status='sent',updates={};
   try{
-   if(m.kind==='dm'){
+   const fc=await import('./feature-center.mjs');const site=await val('settings')||{};
+   if(!fc.enabled(site,fc.jobFeature(m.kind)))status='blocked';
+   else if(m.kind==='dm'){
     const c=await canContact(val,m.uid,m.target);
     if(!c)status='blocked';else{
      const cid=[m.uid,m.target].sort().join('_'),p='dm/'+cid+'/msgs/scheduled_'+id;
@@ -90,7 +92,7 @@ function debit(u,id,g){if(!active(u))return;const old=u.auroraGiftDebits?.[id];i
 function credit(u,id,g,now){if(!u||u.banned)return;if(u.auroraGiftCredits?.[id])return u;const marker={amount:g.amount,currency:g.currency,kind:g.kind,at:now};const next={...u,auroraGiftCredits:{...(u.auroraGiftCredits||{}),[id]:marker}};
  if(g.kind==='vip')next.perks={...(u.perks||{}),vip:Math.max(now,Number(u.perks?.vip)||0)+g.days*DAY};else{const prior=u[g.currency]??0;if(!int(prior,0,Number.MAX_SAFE_INTEGER-g.amount))return;next[g.currency]=prior+g.amount}return next;
 }
-async function priceVip(val){const {configFor,dailyOffer}=await import('./premium-catalog.mjs');const [over,daily]=await Promise.all([val('settings/premiumCatalog'),val('settings/premiumDiscount')]);return configFor('vip',dailyOffer(over||{},daily).overrides)}
+async function priceVip(val){const {configFor,dailyOffer}=await import('./premium-catalog.mjs');const {enabled}=await import('./feature-center.mjs');const s=await val('settings')||{};return configFor('vip',dailyOffer(s.premiumCatalog||{},enabled(s,'campaign')?s.premiumDiscount:null).overrides)}
 async function gifts({action,body:b,db,uid,user,val,root,role}){
  const now=Date.now();
  if(action==='gift:quote'){const [vip,bundle]=await Promise.all([priceVip(val),val('auroraBundles/current')]);if(bundle?.id){const edition=await val('auroraBundles/editions/'+bundle.id);bundle.remaining=Math.max(0,bundle.stock-(edition?.used||0))}return{vip,bundle}}
