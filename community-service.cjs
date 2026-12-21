@@ -58,7 +58,8 @@ async function handleCommunity({action,body,db,uid,user,root,role,val}){
  if(action==='aur:event'){
   const title=str(body.title,80),text=str(body.text,300),when=Number(body.when);
   assert(title&&text&&Number.isSafeInteger(when)&&when>now&&when<now+90*DAY);await limited('event',60000);
-  await db.ref('auroraMusic/events').push({title,text,when,by:uid,nick:safeNick(user),at:now});return {ok:true};
+  const room=str(body.room,128),voice=str(body.voice,128);if(room){assert(KEY(room));const r=await val('rooms/'+room);assert(r?.owner===uid&&!r.private,'Yalnız öz açıq musiqi otağın',403)}if(voice){assert(KEY(voice));const r=await val('vrooms/'+voice);assert(r?.owner===uid&&!r.private,'Yalnız öz açıq səsli otağın',403)}
+  await db.ref('auroraMusic/events').push({title,text,when,room,voice,by:uid,nick:safeNick(user),at:now});return {ok:true};
  }
  if(action==='aur:removeMusic'){
   const type=body.type,id=body.id;assert(['songs','events','comments'].includes(type)&&KEY(id));if(type==='comments')assert(VID(body.vid));const path='auroraMusic/'+type+'/'+(type==='comments'?body.vid+'/':'')+id;

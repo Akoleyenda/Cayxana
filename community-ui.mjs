@@ -29,7 +29,7 @@ export function mountCommunity(root,api,toast,user,mode,initial){
  const d=await call('music');if(dead||seq!==serial||!root.isConnected)return;root.replaceChildren();
  const nav=el('div',null,root,'aur-tabs');for(const [id,label] of [['list','Playlist'],['top','Gündəlik Top 20'],['events','Radio təqvimi']])button(nav,label,()=>{tab=id;draw()},tab===id?'gold':'ghost');
  if(tab==='events'){
- const c=card('Radio şou planı');small(c,'Tədbir elanıdır; avtomatik yayıma başlama funksiyası deyil.');const f=form(c,'Tədbir yaradıldı',f=>call('event',{title:f.title_.value,text:f.desc.value,when:new Date(f.when.value).getTime()}));field(f,'Tədbirin adı','title_','text',80);field(f,'Vaxt','when','datetime-local');field(f,'Proqram','desc','textarea',300);submit(f,'Tədbir elan et');
+ const c=card('Radio şou planı');small(c,'Tədbir elanı və öz açıq musiqi/səsli otağına keçid. Avtomatik mahnı üçün DJ radio planından istifadə et.');const f=form(c,'Tədbir yaradıldı',f=>call('event',{title:f.title_.value,text:f.desc.value,when:new Date(f.when.value).getTime(),room:f.room_.value.trim(),voice:f.voice_.value.trim()}));field(f,'Tədbirin adı','title_','text',80);field(f,'Vaxt','when','datetime-local');field(f,'Proqram','desc','textarea',300);field(f,'Musiqi otağı ID-si (istəyə bağlı)','room_','text',128).required=false;field(f,'Səsli otaq ID-si (istəyə bağlı)','voice_','text',128).required=false;submit(f,'Tədbir elan et');
  for(const e of d.events||[]){const r=card(e.title);el('b',stamp(e.when),r);small(r,e.nick+' · '+e.text);if(e.mine||user.moderator)remove(r,'removeMusic',{type:'events',id:e.id});}return;
  }
  if(tab==='list'){

@@ -1,3 +1,4 @@
+import { mountJobs, mountGifts, mountPlace, mountDiagnostics, mountGesture } from './aurora-final.mjs';
 import { CATALOG, active as premiumActive, visibleName, isHidden as premiumHidden, styleClass as premiumClass, validColor as premiumColor } from './premium-catalog.mjs';
 import { mountPremiumShop, mountPremiumAdmin } from './premium-ui.mjs';
 import { mountHelper, remindersDue } from './helper-ui.mjs';
@@ -352,7 +353,7 @@ async function startSession(user) {
     lastXpSeen = me.xp || 0;
   }, sessionSubs);
   watch(ref(db, 'settings'), (s) => { settings = s.val() || {}; applySeason(); applyClubDesign(); showClubNotice(); refreshLive(); }, sessionSubs);
-  const reminderTimer=setInterval(()=>{if(me?.uid===uid){remindersDue(uid,toast);if(!me.muted&&!me.banned)sendScheduled(uid,m=>deliverScheduled(uid,m),toast).catch(()=>{});}},20000);sessionSubs.push(()=>clearInterval(reminderTimer));
+  const serverNotified=new Set();let jobBusy=false;const jobRun=async()=>{if(jobBusy||me?.uid!==uid||document.hidden||me.banned)return;jobBusy=true;try{await clubApi('job:tick');const d=await clubApi('job:list');if(me?.uid!==uid)return;for(const j of d.jobs||[])if(j.status==='ready'&&!serverNotified.has(j.id)){serverNotified.add(j.id);toast('⏰ '+j.text)}}catch{}finally{jobBusy=false}};const reminderTimer=setInterval(()=>{if(me?.uid===uid){remindersDue(uid,toast);if(!me.muted&&!me.banned)sendScheduled(uid,m=>deliverScheduled(uid,m),toast).catch(()=>{});jobRun();}},20000);sessionSubs.push(()=>clearInterval(reminderTimer));
   watch(ref(db, 'shop'), (s) => { shop = s.val() || {}; refreshLive(); }, sessionSubs);
   watch(ref(db, 'giftcat'), (s) => { giftcat = s.val() || {}; refreshLive(); }, sessionSubs);
   let giftSeen=null;
@@ -398,7 +399,7 @@ function route() {
   cleanup(); live = {};
   const [name, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
   document.body.dataset.aurora=themeFor(me.uid);
-  const pages = { dashboard:dashboardPage, statement:statementPage, album:albumPage, pairalbum:pairAlbumPage, planmsg:planMessagePage, collection:collectionPage, mystats:aurStatsPage, creator:creatorPage, groups:groupsPage, concert:concertPage, plugins:pluginsPage, campaign:campaignPage, city:cityPage, studio:studioPage, watch:watchPage, media:mediaPage, helper:helperPage, profileplus:communityProfile, musicplus:communityMusic, world:communityWorld, ideas:communityIdeas, communityadmin:communityAdmin, extras:auroraExtras, saved:auroraSaved, home, online, msgs, chat, clubadmin: clubAdminPage, premiumadmin: premiumAdminPage, classicshop: classicShopPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
+  const pages = { giftspro:giftsProPage, localplan:localPlanMessagePage, remind:reminderServerPage, radioplan:radioPlanPage, diagnostics:diagnosticsPage, gesture:gesturePage, community:communityBoard, dashboard:dashboardPage, statement:statementPage, album:albumPage, pairalbum:pairAlbumPage, planmsg:planMessagePage, collection:collectionPage, mystats:aurStatsPage, creator:creatorPage, groups:groupsPage, concert:concertPage, plugins:pluginsPage, campaign:campaignPage, city:cityPage, studio:studioPage, watch:watchPage, media:mediaPage, helper:helperPage, profileplus:communityProfile, musicplus:communityMusic, world:communityWorld, ideas:communityIdeas, communityadmin:communityAdmin, extras:auroraExtras, saved:auroraSaved, home, online, msgs, chat, clubadmin: clubAdminPage, premiumadmin: premiumAdminPage, classicshop: classicShopPage, appearance: appearancePage, nearby: nearbyPage, promo: promoPage, arcade: arcadePage, vbot: virtualChat, vprofile: virtualProfile, profile, rooms, room, shop: shopPage, top: topPage, search, admin, auser: adminUserPage, friends, games, table, vrooms, vroom, wheel, meet, bank: bankPage, topup, shorts: shortsPage, fal: falPage };
   const fn = pages[name] || home;
   if ((name === 'admin' || name === 'auser') && !isAdmin) return home();
   if((name==='clubadmin'||name==='premiumadmin'||name==='communityadmin')&&!clubAccess&&!isAdmin)return home();
@@ -450,7 +451,7 @@ ${nightHeader()}
       <div class="card list" style="overflow:hidden">
         ${isStandalone() ? '' : '<button data-act="install" style="width:100%;background:none;border:0;cursor:pointer;color:var(--gold-t);font-size:14px;font-weight:700;text-align:left">Telefona tətbiq kimi yüklə <span class="r">›</span></button>'}
         <a href="#musicplus">🎶 Ortaq playlist və radio <span class="r">›</span></a><a href="#world">🌍 Virtual məkanlar və icmalar <span class="r">›</span></a><a href="#helper">☕ Virtual köməkçi və xatırlatma <span class="r">›</span></a><a href="#statement">🧾 Əməliyyat tarixçəm <span class="r">›</span></a><a href="#ideas">💡 Təkliflər və alış tarixçəm <span class="r">›</span></a>
-        <a href="#city">🌆 Aurora şəhəri <span class="r">›</span></a><a href="#studio">🎛 Yaradıcılıq studiyası <span class="r">›</span></a><a href="#concert">🎙 Konsertlər <span class="r">›</span></a><a href="#groups">👥 Komandalar <span class="r">›</span></a><a href="#collection">🎁 Kolleksiya və hədiyyələr <span class="r">›</span></a><a href="#mystats">📊 Aktivliyim <span class="r">›</span></a><a href="#media">🎬 Media mərkəzi <span class="r">›</span></a><a href="#campaign">📣 Kampaniyalar <span class="r">›</span></a><a href="#watch">⌚ Kiçik ekran <span class="r">›</span></a>
+        <a href="#city">🌆 Aurora şəhəri <span class="r">›</span></a><a href="#studio">🎛 Yaradıcılıq studiyası <span class="r">›</span></a><a href="#concert">🎙 Konsertlər <span class="r">›</span></a><a href="#groups">👥 Komandalar <span class="r">›</span></a><a href="#giftspro">🎁 Hədiyyə kartları və premium paketlər <span class="r">›</span></a><a href="#remind">⏰ Server xatırlatmaları <span class="r">›</span></a><a href="#gesture">👋 Canlı kamera jesti <span class="r">›</span></a><a href="#diagnostics">🔧 Xəta köməkçisi <span class="r">›</span></a><a href="#collection">🎁 Kolleksiya və hədiyyələr <span class="r">›</span></a><a href="#mystats">📊 Aktivliyim <span class="r">›</span></a><a href="#media">🎬 Media mərkəzi <span class="r">›</span></a><a href="#campaign">📣 Kampaniyalar <span class="r">›</span></a><a href="#watch">⌚ Kiçik ekran <span class="r">›</span></a>
         <a href="#dashboard">🧩 Fərdi idarə panelim <span class="r">›</span></a><a href="#extras">✨ Şəxsi mərkəz <span class="r">›</span></a>
         <a href="#bank">🪙 Bank və bal köçürmə ${me.bank ? '<span class="r">🏦</span>' : '<span class="r">›</span>'}</a>
         <a href="#meet">💞 Tanışlıq <span class="r">›</span></a>
@@ -534,7 +535,7 @@ function virtualChat(id) {
     const input=form.elements.message, txt=clean(input.value); if(!txt || timer) return;
     append(txt,true); input.value=''; form.querySelector('button').disabled=true;
     timer=setTimeout(()=>{timer=null;if(!box.isConnected || !botConfig(effectiveBots()).enabled || !botConfig(effectiveBots()).chat)return;
-      append(b.reply || botReply(txt,b.id,turn++,b.interest));form.querySelector('button').disabled=false;}, 700);
+      append((b.rules||[]).some(r=>r.keyword.trim()&&txt.toLocaleLowerCase('az').includes(r.keyword.toLocaleLowerCase('az')))?botReply(txt,b.id,turn++,b.interest,b.rules):b.reply||botReply(txt,b.id,turn++,b.interest,b.rules));form.querySelector('button').disabled=false;}, 700);
   });
   live.any=()=>{const c=botConfig(effectiveBots()); if(!c.enabled || !c.chat) location.hash='#online';};
   pageSubs.push(()=>clearTimeout(timer));
@@ -749,7 +750,7 @@ async function profile(uid) {
       <div class="aur-tabs"><a class="btn ghost sm" href="#album/${esc(uid)}">📷 Albom</a><a class="btn ghost sm" href="#collection/${esc(uid)}">🎁 Əşya hədiyyə et</a></div><div class="pacts">
         <a href="#chat/${uid}" class="pact gold"><span>💬</span>Yaz</a>
         <button class="pact" data-act="${frIc[2]}" data-uid="${uid}" data-nick="${esc(u.nick)}"><span>${frIc[0]}</span>${frIc[1]}</button>
-        <button class="pact" data-act="giftpick"><span>🎁</span>Hədiyyə</button>
+        <button class="pact" data-act="giftpick"><span>🎁</span>Hədiyyə</button><a class="pact" href="#giftspro/${esc(uid)}"><span>💎</span>Bal / VIP</a>
         <button class="pact" data-act="balto" data-nick="${esc(u.nick)}"><span>💸</span>Bal</button>
       </div>
       ${showGifts ? `<div class="card" style="overflow:hidden"><div class="ttl">Hədiyyə seç <span>balın: ${fmtBal(me.bal)}</span></div>
@@ -1931,7 +1932,7 @@ async function chat(other) {
       const rx = Object.values(m.r || {}); const rc = {}; rx.forEach((e) => { rc[e] = (rc[e] || 0) + 1; });
       if (m.once && !mine) return `<div class="bwrap them" data-mid="${m.id}"><button class="bub them oncebub" data-act="openonce" data-id="${m.id}">🔒 <b>Gizli mesaj</b><span class="small">Açmaq üçün toxun · bir dəfə oxunur</span></button></div>`;
       return `<div class="bwrap ${mine ? 'me' : 'them'}" data-mid="${m.id}"><div class="bub ${mine ? 'me' : 'them'} ${m.once ? 'oncemine' : ''}" data-act="msgtap" data-id="${m.id}">`
-        + (m.re ? `<div class="quote">${esc(m.re.text)}</div>` : '')
+        + (m.re ? `<div class="quote aur-animated-reply">${esc(m.re.text)}</div>` : '')
         + (m.once ? '<div class="small" style="opacity:.75">🔒 Gizli mesaj · hələ açılmayıb</div>' : '')
         + (m.voice && /^data:audio\//.test(m.voice) ? `<audio controls preload="none" src="${esc(m.voice)}" style="max-width:220px;height:36px"></audio><select class="aur-speed" aria-label="Səs sürəti" data-speed><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>` : `<span class="tx" style="${premiumMessageCss(m.from===me.uid?me:o)}">${/^\|\|[\s\S]+\|\|$/.test(m.text)?`<button type="button" class="aur-spoiler" data-spoiler>${esc(m.text.slice(2,-2))}</button>`:stickerMarkup(m.text)}</span>`)
         + (FX[m.fx] ? `<button class="fxre" data-act="fxplay" data-v="${m.fx}" aria-label="Effekti yenidən göstər">${FX[m.fx][0]}</button>` : '')
@@ -2460,24 +2461,9 @@ async function sendPayReq(f) {
     payImg = null; toast('✅ Göndərildi. Admin təsdiqləyəndə AZN əlavə olunacaq'); f.reset(); f.amt.value = payAmt; document.getElementById('pimg').innerHTML = '';
   } catch (e) { toast(errText(e)); }
 }
-async function adminPay(uid, id, ok) {
-  try {
-    const p = (await get(ref(db, `payreq/${uid}/${id}`))).val(); if (!p || p.status !== 'pending') return;
-    if (ok) {
-      const cur = (await get(ref(db, `users/${uid}/azn`))).val() || 0;
-      await update(ref(db), { [`users/${uid}/azn`]: cur + p.amt, [`payreq/${uid}/${id}/status`]: 'ok', [`payreq/${uid}/${id}/img`]: null, [`payreq/${uid}/${id}/done`]: serverTimestamp() });
-      if (uid !== me.uid) {
-        const cid = [me.uid, uid].sort().join('_');
-        push(ref(db, `dm/${cid}/msgs`), { from: me.uid, text: `✅ Ödənişin təsdiqləndi: +${azn(p.amt)} AZN`, ts: serverTimestamp() }).catch(() => {});
-        dmInbox(uid, p.nick, `✅ +${azn(p.amt)} AZN təsdiqləndi`);
-      }
-      toast(`+${azn(p.amt)} AZN verildi`);
-    } else {
-      if (!confirm('Rədd edilsin?')) return;
-      await update(ref(db), { [`payreq/${uid}/${id}/status`]: 'no', [`payreq/${uid}/${id}/img`]: null });
-      toast('Rədd edildi');
-    }
-  } catch (e) { toast(errText(e)); }
+async function adminPay(uid,id,ok){
+ if(!isAdmin||!window.confirm(ok?'Ödənişi təsdiqləyib AZN balansına əlavə edək?':'Ödəniş rədd edilsin?'))return;
+ try{const d=await clubApi('final:pay',{target:uid,id,approve:ok,confirm:true});toast(d.already?'Əməliyyat artıq icra edilib':ok?'+'+azn(d.amount)+' AZN təsdiqləndi':'Rədd edildi');if(ok&&!d.already&&uid!==me.uid){const recipient=(await get(ref(db,'users/'+uid))).val();if(recipient){const msg='✅ Ödənişin təsdiqləndi: +'+azn(d.amount)+' AZN',cid=[me.uid,uid].sort().join('_');push(ref(db,'dm/'+cid+'/msgs'),{from:me.uid,text:msg,ts:serverTimestamp()}).catch(()=>{});dmInbox(uid,recipient.nick,msg)}}}catch(x){toast(x.message)}
 }
 
 /* ---------- Top 10 & axtarış ---------- */
@@ -2646,7 +2632,7 @@ async function room(rid) {
     <div id="rmore" style="display:none;flex-direction:column;gap:12px">
       <div class="vcard"><div class="ttl">Reaksiya və səs</div><div class="row" id="rbar" style="padding:10px;gap:6px;flex-wrap:wrap"></div>
         <label class="row small" style="padding:0 14px 12px;gap:10px;color:var(--v-text)">🔊 Musiqi səsi<input type="range" min="0" max="100" id="rvol" style="flex:1;accent-color:var(--gold)"></label></div>
-      <div class="vcard" id="rset"></div>
+      <div class="vcard" id="rset"></div><div class="vcard pad"><label class="row small"><input type="checkbox" id="aur-dj-voice"> Virtual DJ · mahnı elanlarını cihazda səsləndir</label>${R.owner===me.uid&&R.radio&&!R.private?`<a class="btn ghost sm" href="#radioplan/${esc(rid)}">Radio proqramını planlaşdır</a>`:""}</div>
       <div class="vcard"><div class="ttl">Növbə <span id="qc"></span></div><div id="ql"></div></div>
       <div class="vcard"><div class="ttl">🎤 Səsli söhbət</div><div id="vbox"></div><div id="vaud" style="display:none"></div></div>
       <div class="vcard"><div class="ttl">🕘 Son çalınanlar</div><div id="rhist"></div></div>
@@ -2734,7 +2720,7 @@ async function room(rid) {
     virtualRoomRefresh();
     drawNow();
   });
-  watch(ref(db, `rooms/${rid}/now`), (s) => { now = s.val(); drawNow(); sync(); });
+  let djSpoken='',djAudio=document.getElementById('aur-dj-voice'),djSpeaking=false;const djSay=()=>{if(!djAudio?.checked||!now?.vid||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;const id=now.vid+':'+now.startAt;if(id===djSpoken)return;djSpoken=id;const u=new SpeechSynthesisUtterance('Virtual DJ. Növbəti mahnı: '+String(now.title||'').slice(0,100));u.lang='az-AZ';u.rate=.9;djSpeaking=true;u.onend=u.onerror=()=>{djSpeaking=false};speechSynthesis.speak(u)};if(djAudio)djAudio.onchange=()=>{if(djAudio.checked){djSpoken='';djSay()}else if(djSpeaking)speechSynthesis.cancel()};pageSubs.push(()=>{if(djSpeaking)window.speechSynthesis?.cancel()});watch(ref(db, `rooms/${rid}/now`), (s) => { const oldVid=now?.vid; now = s.val(); drawNow(); sync(); if(oldVid!==now?.vid)djSay(); });
   watch(query(ref(db, `rooms/${rid}/queue`), orderByChild('ts')), (s) => {
     queue = []; s.forEach((c) => { queue.push({ key: c.key, ...c.val() }); });
     document.getElementById('qc').textContent = queue.length;
@@ -3323,16 +3309,15 @@ document.addEventListener('click', async (e) => {
     const v = prompt(d.k === 'azn' ? 'Neçə AZN əlavə olunsun? (çıxmaq üçün mənfi yaz, məs. -1.50)' : 'Neçə bal əlavə olunsun? (çıxmaq üçün mənfi yaz)');
     const n = parseFloat(String(v).replace(',', '.')); if (!isFinite(n)) return;
     const add = d.k === 'azn' ? Math.round(n * 100) : Math.round(n);
-    await runTransaction(ref(db, `users/${adminUser.uid}/${d.k}`), (cur) => Math.max(0, (cur || 0) + add)); toast('Yeniləndi');
+    if(!confirm('Balans dəyişikliyini təsdiqlə: '+add))return;try{await clubApi('final:adjust',{target:adminUser.uid,currency:d.k,delta:add,operation:crypto.randomUUID(),confirm:true});toast('Yeniləndi')}catch(x){toast(x.message)}
   }
   else if (a === 'arank' && adminUser) {
     const v = prompt('Rütbə: user, vip və ya moder', adminUser.rank || 'user'); if (!v) return;
     const r = v.trim().toLowerCase(); if (!['user', 'vip', 'moder'].includes(r)) return toast('Yalnız: user, vip, moder');
-    await set(ref(db, `users/${adminUser.uid}/rank`), r === 'user' ? null : r); toast('Rütbə verildi');
+    if(!confirm('Rütbə dəyişdirilsin?'))return;try{await clubApi('final:rank',{target:adminUser.uid,value:r,confirm:true});toast('Rütbə verildi')}catch(x){toast(x.message)}
   }
   else if (a === 'atog' && adminUser) {
-    await set(ref(db, `users/${adminUser.uid}/${d.k}`), adminUser[d.k] ? null : true);
-    if (d.k === 'banned' && !adminUser.banned) remove(ref(db, 'online/' + adminUser.uid)).catch(() => {});
+    if(!confirm('Hesab statusu dəyişdirilsin?'))return;try{await clubApi('final:toggle',{target:adminUser.uid,field:d.k,value:!adminUser[d.k],confirm:true});toast('Yeniləndi')}catch(x){toast(x.message)}
   }
 });
 document.addEventListener('submit', async (e) => {
@@ -3917,7 +3902,7 @@ function clubShell(title,back='#home'){
   $app.innerHTML=nightHeader(false)+`<div class="page club-page"><a class="btn ghost sm" href="${back}">‹ Geri</a><h2>${esc(title)}</h2><div id="club-root" class="club-stack"></div></div>`;
   return document.getElementById('club-root');
 }
-function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAdmin?'#admin':'#home');root.insertAdjacentHTML('beforebegin','<a class="btn gold" href="#premiumadmin">💎 Premium mağaza ayarları</a><a class="btn ghost" href="#statement">🧾 Maliyyə audit mərkəzi</a><a class="btn ghost" href="#campaign">📣 Kampaniya və audit xəbərdarlıqları</a><a class="btn ghost" href="#communityadmin">📋 Təkliflər, audit və tapşırıqlar</a>');root.textContent='Yüklənir…';let off=null,dead=false;mountAdmin(root,clubApi,toast).then(f=>{if(dead)f();else off=f;});pageSubs.push(()=>{dead=true;off?.();});}
+function clubAdminPage(){setWhere('Admin');const root=clubShell('Admin PRO',isAdmin?'#admin':'#home');root.insertAdjacentHTML('beforebegin','<a class="btn gold" href="#premiumadmin">💎 Premium mağaza ayarları</a><a class="btn ghost" href="#giftspro">🎁 Premium paket qiymətləri / limitlər</a><a class="btn ghost" href="#statement">🧾 Maliyyə audit mərkəzi</a><a class="btn ghost" href="#campaign">📣 Kampaniya və audit xəbərdarlıqları</a><a class="btn ghost" href="#communityadmin">📋 Təkliflər, audit və tapşırıqlar</a>');root.textContent='Yüklənir…';let off=null,dead=false;mountAdmin(root,clubApi,toast).then(f=>{if(dead)f();else off=f;});pageSubs.push(()=>{dead=true;off?.();});}
 function appearancePage(){setWhere('Profil');mountAppearance(clubShell('Profil effektləri','#profile/'+me.uid),me,clubApi,toast);}
 function nearbyPage(){setWhere('Tanışlıq');mountNearby(clubShell('Yaxınlıqdakı istifadəçilər'),clubApi,toast);}
 function promoPage(){mountPromo(clubShell('Promokod','#shop'),clubApi,toast);}
@@ -3926,7 +3911,7 @@ function statementPage(){setWhere('Əməliyyat tarixçəsi');pageSubs.push(mount
 function expansionPage(title,mode,back,arg){setWhere(title);const root=clubShell(title,back);pageSubs.push(mountExpansion(root,clubApi,toast,{uid:me.uid,admin:isAdmin,mod:isAdmin||clubPermissions.includes('notify'),finance:isAdmin||clubPermissions.includes('finance')},mode,arg));}
 function albumPage(id){expansionPage('Fotoalbom','album','#profile/'+(id||me.uid),id||me.uid);}
 function pairAlbumPage(id){if(!id)return msgs();expansionPage('Ortaq fotoalbom','pair','#chat/'+id,id);}
-async function planMessagePage(id){setWhere('Planlı mesajlar');const uid=me.uid,root=clubShell('Planlı mesajlar',id?'#chat/'+id:'#msgs');let nick='';if(id){const s=await get(ref(db,'users/'+id)).catch(()=>null);if(!root.isConnected||me?.uid!==uid)return;if(!s?.exists()){root.textContent='İstifadəçi yoxdur';return;}nick=s.val().nick;}mountScheduled(root,uid,id,nick,toast);}
+async function localPlanMessagePage(id){setWhere('Planlı mesajlar');const uid=me.uid,root=clubShell('Planlı mesajlar',id?'#chat/'+id:'#msgs');let nick='';if(id){const s=await get(ref(db,'users/'+id)).catch(()=>null);if(!root.isConnected||me?.uid!==uid)return;if(!s?.exists()){root.textContent='İstifadəçi yoxdur';return;}nick=s.val().nick;}mountScheduled(root,uid,id,nick,toast);}
 function collectionPage(id){expansionPage('Kolleksiya','collection','#home',id);}
 function aurStatsPage(){expansionPage('Aktivliyim','stats','#home');}
 function creatorPage(id){expansionPage('Oyun yaradıcısı','creator','#games',id);}
@@ -3935,12 +3920,19 @@ function concertPage(){expansionPage('Konsertlər','concert','#musicplus');}
 function pluginsPage(id){if(!id)return rooms();expansionPage('Otaq əlavələri','plugins','#room/'+id,id);}
 function campaignPage(){expansionPage('Kampaniyalar','campaign','#home');}
 function localStudioPage(title,mode){setWhere(title);pageSubs.push(mountStudio(clubShell(title),me.uid,toast,mode));}
-function cityPage(){setWhere('Aurora şəhəri');pageSubs.push(mountCity(clubShell('Aurora şəhəri'),clubApi,toast));}function studioPage(){localStudioPage('Yaradıcılıq studiyası','studio');}function watchPage(){localStudioPage('Kiçik ekran','watch');}function mediaPage(){localStudioPage('Media mərkəzi','media');}
+function cityPage(){setWhere('Aurora şəhəri');pageSubs.push(mountCity(clubShell('Aurora şəhəri'),clubApi,toast));}function studioPage(){localStudioPage('Yaradıcılıq studiyası','studio');}function watchPage(){localStudioPage('Kiçik ekran','watch');}function mediaPage(){localStudioPage('Şəxsi media mərkəzi','media');document.getElementById('club-root')?.insertAdjacentHTML('beforebegin','<div class="aur-tabs"><a class="btn ghost" href="#world/cinema">🎬 Birgə kino</a><a class="btn ghost" href="#world/library">📚 İcazəli mənbələr</a><a class="btn ghost" href="#world/gallery">🎨 Orijinal əsərlər</a></div>');}
 function communityPage(title,mode,back,initial){setWhere(title);const root=clubShell(title,back);pageSubs.push(mountCommunity(root,clubApi,toast,{uid:me.uid,catalog:CATALOG,moderator:isAdmin||clubPermissions.includes('notify')},mode,initial));}
-function helperPage(){setWhere('Köməkçi');mountHelper(clubShell('Virtual köməkçi'),me.uid,toast);}
+function helperPage(){setWhere('Köməkçi');const p=clubShell('Virtual köməkçi');p.insertAdjacentHTML('beforebegin','<div class="aur-tabs"><a class="btn ghost" href="#remind">⏰ Server xatırlatma</a><a class="btn ghost" href="#diagnostics">🔧 Xəta köməkçisi</a><a class="btn ghost" href="#radioplan">🎙 Radio planı</a></div>');mountHelper(p,me.uid,toast);}
 function communityProfile(){communityPage('Profil kartı','profile','#profile/'+me.uid);}
-function communityMusic(){if(settings.meyOn===false&&!isAdmin)return rooms();communityPage('Musiqi mərkəzi','music','#rooms');}
-function communityWorld(id){communityPage('Virtual məkanlar','world','#home',id);}
+function communityMusic(){if(settings.meyOn===false&&!isAdmin)return rooms();communityPage('Musiqi mərkəzi','music','#rooms');document.getElementById('club-root')?.insertAdjacentHTML('beforebegin','<a class="btn ghost" href="#radioplan">🎙 Virtual DJ radio planı</a>');}
+function communityWorld(id){if(['pop','rap','rock','jazz','mugham','electronic','classic'].includes(id))return communityBoard(id);setWhere('Virtual məkanlar');pageSubs.push(mountPlace(clubShell('Aurora məkanları'),clubApi,toast,id,me.uid));}
+function communityBoard(id){communityPage('İcmalar','world','#world',id);}
+function planMessagePage(id){setWhere('Planlı mesajlar');pageSubs.push(mountJobs(clubShell('Planlı mesajlar',id?'#chat/'+id:'#msgs'),clubApi,toast,me.uid,id||''));}
+function reminderServerPage(){setWhere('Xatırlatma');pageSubs.push(mountJobs(clubShell('Server xatırlatması','#helper'),clubApi,toast,me.uid,'','reminder'));}
+function radioPlanPage(id){setWhere('Radio cədvəli');pageSubs.push(mountJobs(clubShell('Radio planı',id?'#room/'+id:'#musicplus'),clubApi,toast,me.uid,id||'','radio'));}
+function giftsProPage(id){setWhere('Hədiyyələr');pageSubs.push(mountGifts(clubShell('Hədiyyə kartları və paketlər','#shop'),clubApi,toast,me.uid,isAdmin||clubPermissions.includes('finance'),id||''));}
+function diagnosticsPage(){setWhere('Diaqnostika');mountDiagnostics(clubShell('Xəta köməkçisi','#helper'),clubApi,toast);}
+function gesturePage(){setWhere('Avatar');pageSubs.push(mountGesture(clubShell('Canlı kamera jesti','#profile/'+me.uid),toast));}
 function communityIdeas(){communityPage('Təkliflər və tarixçə','mine','#home');}
 function communityAdmin(){if(!isAdmin&&!clubAccess)return home();communityPage('İdarəetmə mərkəzi','admin',isAdmin?'#admin':'#clubadmin');}
 function auroraExtras(){setWhere('Şəxsi mərkəz');mountTools(clubShell('Şəxsi mərkəz'),me.uid,toast);}
@@ -3954,7 +3946,7 @@ async function premiumApi(action,body={}){return protectedApi('/api/premium',act
 function publicPremium(u){const p=u?.premium||{};return Object.fromEntries(['display','nick','font','nickColor','gradient','gold','hide','private'].filter(k=>p[k]).map(k=>[k,p[k]]));}
 function premiumNickCss(u){const g=premiumActive(u,'gradient',nowMs());if(Array.isArray(g)&&g.length===2&&g.every(premiumColor))return 'background:linear-gradient(110deg,'+g.join(',')+');background-clip:text;-webkit-background-clip:text;color:transparent';const c=premiumActive(u,'nickColor',nowMs());return 'color:'+(premiumColor(c)?c:isHex(u?.color)?u.color:nickColor(u));}
 function premiumMessageCss(u){const c=premiumActive(u,'messageColor',nowMs());return premiumColor(c)?'color:'+c:'';}
-function shopPage(){setWhere('Mağaza');const root=clubShell('Premium mağaza','#home');root.insertAdjacentHTML('beforebegin','<div class="aur-tabs"><a class="btn ghost" href="#collection">🎁 Kolleksiya</a><a class="btn ghost" href="#campaign">Kampaniyalar</a></div>');root.textContent='Yüklənir…';let ctl=null;mountPremiumShop(root,premiumApi,toast,()=>me,()=>settings).then(x=>{ctl=x;});live.any=()=>ctl?.refresh();}
+function shopPage(){setWhere('Mağaza');const root=clubShell('Premium mağaza','#home');root.insertAdjacentHTML('beforebegin','<div class="aur-tabs"><a class="btn ghost" href="#giftspro">🎁 Hədiyyə kartları / paketlər</a><a class="btn ghost" href="#collection">🎁 Kolleksiya</a><a class="btn ghost" href="#campaign">Kampaniyalar</a></div>');root.textContent='Yüklənir…';let ctl=null;mountPremiumShop(root,premiumApi,toast,()=>me,()=>settings).then(x=>{ctl=x;});live.any=()=>ctl?.refresh();}
 function premiumAdminPage(){setWhere('Admin');const root=clubShell('Premium mağaza ayarları',isAdmin?'#admin':'#clubadmin');root.textContent='Yüklənir…';mountPremiumAdmin(root,premiumApi,toast);}
 
 function renderBanned(){

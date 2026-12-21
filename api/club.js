@@ -2,6 +2,8 @@ const admin = require('firebase-admin');
 const {handleCommunity}=require('../community-service.cjs');
 const {handleExpansion}=require('../aurora-expansion.cjs');
 const {requireRecent,handleSecurity}=require('../aurora-security.cjs');
+const {jobs,gifts,adminAction}=require('../aurora-final.cjs');
+const {handlePlaces}=require('../aurora-places.cjs');
 const {handleCity}=require('../aurora-city.cjs');
 const {randomUUID,createHash}=require('node:crypto');
 const ROLES={designer:['design','features'],finance:['finance','promo','bulk','vip'],moderator:['notify','geo'],operator:['bots','health','geo']};
@@ -31,6 +33,10 @@ module.exports=async(req,res)=>{
   const [user,root,role]=await Promise.all([val('users/'+uid),val('admins/'+uid),val('clubRoles/'+uid)]);
   if(!user||user.banned)throw err(403,'Hesab aktiv deyil');
   requireRecent(who,action);
+  if(typeof action==='string'&&action.startsWith('final:'))return res.json(await adminAction({action,body,db,uid,user,root,role,val}));
+  if(typeof action==='string'&&action.startsWith('job:'))return res.json(await jobs({action,body,db,uid,user,root,role,val}));
+  if(typeof action==='string'&&action.startsWith('gift:'))return res.json(await gifts({action,body,db,uid,user,root,role,val}));
+  if(typeof action==='string'&&action.startsWith('place:'))return res.json(await handlePlaces({action,body,db,uid,user,root,role,val}));
   if(typeof action==='string'&&action.startsWith('city:'))return res.json(await handleCity({action,body,db,uid,user,root,role,val}));
   if(typeof action==='string'&&action.startsWith('security:'))return res.json(await handleSecurity({action,body,db,uid,user,root,role,val,who}));
   if(typeof action==='string'&&action.startsWith('aur:')){const out=await handleCommunity({action,body,db,uid,user,root,role,val});return res.json(out);}
@@ -104,7 +110,8 @@ module.exports=async(req,res)=>{
   if(action==='botProfile'){
     need('bots');const id=body.id,nick=TEXT(body.nick,30),interest=TEXT(body.interest,50),reply=TEXT(body.reply,160),ava=TEXT(body.ava,30);
     required(/^virtual-(?:[1-9]|[1-9][0-9]|1[0-4][0-9]|150)$/.test(id)&&nick&&interest&&(!ava||/^\d{1,2}(\.\d{1,2}){6}$/.test(ava)));
-    await change('bot-profile',{id,nick},{['settings/virtualBots/profiles/'+id]:{nick,interest,reply,ava}});return res.json({ok:true});
+    const rules=[];for(let i=1;i<=5;i++){const keyword=TEXT(body['keyword'+i],40),response=TEXT(body['response'+i],160);required((!keyword&&!response)||(keyword&&response));if(keyword)rules.push({keyword,reply:response});}
+    await change('bot-profile',{id,nick},{['settings/virtualBots/profiles/'+id]:{nick,interest,reply,ava,rules}});return res.json({ok:true});
   }
   if(action==='notify'){
     need('notify');const title=TEXT(body.title,70),message=TEXT(body.message,300);required(title&&message);

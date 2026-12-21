@@ -417,6 +417,42 @@
     "passlog": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       ".write": false
+    },
+    "auroraJobs": {
+      ".read": false,
+      ".write": false,
+      "queue": {
+        ".indexOn": [
+          "at"
+        ]
+      },
+      "history": {
+        "$uid": {
+          ".indexOn": [
+            "created",
+            "status"
+          ]
+        }
+      }
+    },
+    "auroraPlaces": {
+      ".read": false,
+      ".write": false,
+      "$space": {
+        "presence": {
+          ".indexOn": [
+            "at"
+          ]
+        }
+      }
+    },
+    "auroraGifts": {
+      ".read": false,
+      ".write": false
+    },
+    "auroraBundles": {
+      ".read": false,
+      ".write": false
     }
   }
 }

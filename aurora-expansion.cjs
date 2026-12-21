@@ -55,7 +55,9 @@ async function handleExpansion({action,body:b,db,uid,user,root,role,val}){
  if(action==='extra:stats'){
   const songs=await db.ref('auroraMusic/songs').orderByChild('at').limitToLast(200).get().then(s=>s.val()||{});
   const m=musicStats(songs,uid,now),age=Math.max(0,Math.floor((now-(Number(user.created)||now))/DAY));
-  return {...m,age,anniversary:age>=365,profile:user.auroraLook||{},owned:await val('auroraCollections/items/'+uid)||{}};
+  const spaces=['street','terrace','beach','boutique','cinema','exhibition','studio','picnic','gallery','library','pop','rap','rock','jazz','mugham','electronic','classic'];
+  const boards=await Promise.all(spaces.map(s=>readRecent('auroraSpaces/'+s,50)));const ownPosts=boards.flatMap(x=>Object.values(x)).filter(p=>p.by===uid&&p.at>now-30*DAY).length;const supported=Object.values(songs).filter(s=>s.by!==uid&&s.votes?.[uid]>now-DAY).length;const support={posts:ownPosts,votes:supported,earned:ownPosts>=5&&supported>=3};
+  return {...m,support,age,anniversary:age>=365,profile:user.auroraLook||{},owned:await val('auroraCollections/items/'+uid)||{}};
  }
  if(action==='extra:moodSet'){
   fail(['','😊','😎','🥰','😴','🤔','😢','🎧','☕','🔥','❤️','🎮','🌙'].includes(b.mood));await limit('mood',1000);
@@ -101,7 +103,7 @@ async function handleExpansion({action,body:b,db,uid,user,root,role,val}){
   await tx('auroraCollections',v=>{const o=v?.offers?.[b.id];if(!o||o.status!=='pending'||o.at<=now-7*DAY||(o.to!==uid&&o.from!==uid))return;const offers={...v.offers,[b.id]:{...o,status:b.accept?'accepted':'rejected',endedAt:now}};if(!b.accept)return {...v,offers};if(o.to!==uid)return;const items={...(v.items||{})},a={...(items[o.from]||{})},c={...(items[o.to]||{})};if(!(a[o.give]>0)||o.want&&!(c[o.want]>0))return;a[o.give]--;c[o.give]=(c[o.give]||0)+1;if(o.want){c[o.want]--;a[o.want]=(a[o.want]||0)+1}items[o.from]=a;items[o.to]=c;return {...v,items,offers}},'Təklif bitib və ya əşya çatmır');return {ok:true};
  }
  if(action==='extra:groups'){
-  const groups=entries(await readRecent('auroraGroups',80));return {groups:groups.map(g=>({id:g.id,title:g.title,owner:g.owner,members:Object.keys(g.members||{}).length,mine:!!g.members?.[uid],score:Object.values(g.scores||{}).reduce((n,v)=>n+(Number(v)||0),0)}))};
+  const groups=entries(await readRecent('auroraGroups',80));return {groups:groups.map(g=>({id:g.id,title:g.title,owner:g.owner,members:Object.keys(g.members||{}).length,mine:!!g.members?.[uid],score:Object.values(g.scores||{}).reduce((n,v)=>n+(Number(v)||0),0),weekly:Object.values(g.activity||{}).filter(v=>v.at>now-7*DAY).reduce((n,v)=>n+(Number(v.score)||0),0),activeMembers:new Set(Object.values(g.activity||{}).filter(v=>v.at>now-7*DAY&&g.members?.[v.uid]).map(v=>v.uid)).size}))};
  }
  if(action==='extra:groupCreate'){
   const title=T(b.title,50);fail(title);await limit('group',60000);const id=randomUUID();await db.ref('auroraGroups/'+id).set({title,owner:uid,at:now,members:{[uid]:true}});return {ok:true,id};
@@ -123,14 +125,14 @@ async function handleExpansion({action,body:b,db,uid,user,root,role,val}){
   const group=b.group||'';if(group){fail(KEY(group)&&await val('auroraGroups/'+group+'/members/'+uid),'Qrupa üzv deyilsən',403)}
   const score=q.questions.filter((x,i)=>x.correct===b.answers[i]).length;const result={score,total:q.questions.length,at:now,group};
   await tx('auroraQuizResults/'+b.id+'/'+uid,v=>v?undefined:result,'Bu viktorinanı artıq bitirmisən');
-  if(group)await db.ref('auroraGroups/'+group+'/scores/'+b.id+'_'+uid).set(score);
+  if(group)await db.ref().update({['auroraGroups/'+group+'/scores/'+b.id+'_'+uid]:score,['auroraGroups/'+group+'/activity/'+b.id+'_'+uid]:{uid,score,at:now}});
   return result;
  }
  if(action==='extra:quizRemove'){
   fail(KEY(b.id));const m=await val('auroraQuizMeta/'+b.id);fail(m&&(m.by===uid||mod),'Səlahiyyət yoxdur',403);await db.ref('auroraQuizMeta/'+b.id+'/hidden').set(true);return {ok:true};
  }
  if(action==='extra:concert'){
-  const events=entries(await readRecent('auroraMusic/events',80)).filter(e=>e.when>now-DAY);return {events:events.map(e=>({id:e.id,title:e.title,text:e.text,when:e.when,nick:e.nick,attendees:Object.keys(e.attendees||{}).length,mine:!!e.attendees?.[uid],applause:Object.keys(e.applause||{}).length,clapped:!!e.applause?.[uid]}))};
+  const events=entries(await readRecent('auroraMusic/events',80)).filter(e=>e.when>now-DAY);return {events:events.map(e=>({id:e.id,title:e.title,text:e.text,when:e.when,nick:e.nick,room:e.room||'',voice:e.voice||'',attendees:Object.keys(e.attendees||{}).length,mine:!!e.attendees?.[uid],applause:Object.keys(e.applause||{}).length,clapped:!!e.applause?.[uid]}))};
  }
  if(action==='extra:concertReact'){
   fail(KEY(b.id)&&['attendees','applause'].includes(b.kind));await limit('concert',1000);await tx('auroraMusic/events/'+b.id,v=>{if(!v)return null;const a={...(v[b.kind]||{})};if(a[uid])delete a[uid];else a[uid]=now;return {...v,[b.kind]:a}},'Tədbir yoxdur');return {ok:true};

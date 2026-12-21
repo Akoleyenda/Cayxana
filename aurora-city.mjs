@@ -14,10 +14,10 @@ export function mountCity(root,api,toast){
  for(const [key,label] of dir){const b=e('button',label,controls,'btn ghost');b.type='button';b.setAttribute('aria-label',key);b.onpointerdown=ev=>{ev.preventDefault();b.setPointerCapture(ev.pointerId);keys.add(key)};const clear=()=>keys.delete(key);b.onpointerup=b.onpointercancel=b.onlostpointercapture=clear}
  const go=e('button','Binaya daxil ol',card,'btn ghost');go.type='button';go.disabled=true;go.onclick=()=>{if(near)location.hash='#world/'+near.id};
  const quick=e('div',null,card,'aur-world-grid');for(const p of places){const b=e('button',p.name,quick,'btn ghost');b.type='button';b.onclick=()=>location.hash='#world/'+p.id}
- async function sync(){if(dead||!joined||busy||document.hidden)return;busy=true;try{const d=await api('city:move',{x:px,z:pz});if(dead||!joined)return;people=d.people||[];status.textContent=d.private?'Məxfi rejim · mövqeyin paylaşılmır':'Şəhərdə '+(people.length+1)+' iştirakçı · mövqelər 6 saniyədə yenilənir'}catch(x){if(!dead&&joined)status.textContent='Bağlantı alınmadı; şəxsi gəzinti davam edir'}finally{busy=false}}
+ async function sync(){if(dead||!joined||busy||document.hidden)return;busy=true;try{const d=await api('city:move',{x:px,z:pz});if(dead||!joined)return;const prior=new Map(people.map(p=>[p.id,p]));people=(d.people||[]).map(p=>({...p,drawX:prior.get(p.id)?.drawX??p.x,drawZ:prior.get(p.id)?.drawZ??p.z}));status.textContent=d.private?'Məxfi rejim · mövqeyin paylaşılmır':'Şəhərdə '+(people.length+1)+' iştirakçı · mövqelər 3 saniyədə yenilənir'}catch(x){if(!dead&&joined)status.textContent='Bağlantı alınmadı; şəxsi gəzinti davam edir'}finally{busy=false}}
  const leave=()=>{joined=false;people=[];api('city:leave').catch(()=>{});status.textContent='Şəxsi gəzinti';enter.textContent='Paylaşılan şəhərə qoşul'};
  enter.onclick=()=>{if(joined)return leave();joined=true;enter.textContent='Paylaşımdan çıx';sync()};
- timer=setInterval(sync,6000);
+ timer=setInterval(sync,3000);
  const keydown=ev=>{const k=({w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'})[ev.key]||ev.key;if(dir.some(x=>x[0]===k)){ev.preventDefault();keys.add(k)}};
  const keyup=ev=>{keys.delete(({w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'})[ev.key]||ev.key)};canvas.addEventListener('keydown',keydown);canvas.addEventListener('keyup',keyup);canvas.addEventListener('blur',()=>keys.clear());
  const project=(x,y,z)=>{const dx=x-px,dz=z-pz-14,dy=y-11;const zz=-dz*.88-dy*.48,yy=dy*.88-dz*.48;if(zz<=.15)return null;const f=440/zz;return {x:320+dx*f,y:230-yy*f,depth:zz}};
@@ -30,7 +30,8 @@ export function mountCity(root,api,toast){
  function tick(t){if(dead)return;const dt=Math.min(.05,(t-(last||t))/1000);last=t;const dx=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')),dz=Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));const speed=6*dt/Math.max(1,Math.hypot(dx,dz)),nx=Math.min(23,Math.max(-23,px+dx*speed)),nz=Math.min(23,Math.max(-23,pz+dz*speed));if(!collide(nx,pz))px=nx;if(!collide(px,nz))pz=nz;
  const sky=g.createLinearGradient(0,0,0,480);sky.addColorStop(0,'#11152d');sky.addColorStop(.55,'#655c95');sky.addColorStop(1,'#1c2941');g.fillStyle=sky;g.fillRect(0,0,640,480);hits=[];
  for(let z=-28;z<28;z+=4)for(let x=-28;x<28;x+=4)floor(x,z,4,4,(x+z)%8===0?'#263b46':'#2c4452');
- const entities=[...places.map(p=>({z:p.z,draw:()=>box(p)})),...people.map(p=>({z:p.z,draw:()=>avatar(p.x,p.z,p.nick,false)})),{z:pz,draw:()=>avatar(px,pz,'Sən',true)}].sort((a,b)=>a.z-b.z);entities.forEach(x=>x.draw());
+ for(const p of people){p.drawX+=(p.x-p.drawX)*Math.min(1,dt*5);p.drawZ+=(p.z-p.drawZ)*Math.min(1,dt*5)}
+ const entities=[...places.map(p=>({z:p.z,draw:()=>box(p)})),...people.map(p=>({z:p.drawZ,draw:()=>avatar(p.drawX,p.drawZ,p.nick,false)})),{z:pz,draw:()=>avatar(px,pz,'Sən',true)}].sort((a,b)=>a.z-b.z);entities.forEach(x=>x.draw());
  near=places.map(p=>({p,d:Math.hypot(p.x-px,p.z-pz)})).sort((a,b)=>a.d-b.d)[0];near=near?.d<5.6?near.p:null;go.disabled=!near;go.textContent=near?near.name+' · daxil ol':'Binaya yaxınlaş';raf=requestAnimationFrame(tick)
  }
  canvas.addEventListener('click',ev=>{const r=canvas.getBoundingClientRect(),x=(ev.clientX-r.left)*640/r.width,y=(ev.clientY-r.top)*480/r.height;const h=hits.find(h=>Math.abs(x-h.x)<h.w/2&&Math.abs(y-h.y)<18);if(h){near=h.p;location.hash='#world/'+h.p.id}});raf=requestAnimationFrame(tick);

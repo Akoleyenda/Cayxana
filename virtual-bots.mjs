@@ -24,7 +24,7 @@ export const PROFILES = Object.freeze(Array.from({length:MAX_BOTS},(_,i)=>{
 }));
 function customize(p,raw){
   if(!p)return undefined;const o=raw?.profiles?.[p.id];if(!o||typeof o!=='object')return p;
-  return {...p,nick:typeof o.nick==='string'&&o.nick.trim()?o.nick.slice(0,30):p.nick,interest:typeof o.interest==='string'&&o.interest.trim()?o.interest.slice(0,50):p.interest,ava:typeof o.ava==='string'&&/^\d{1,2}(\.\d{1,2}){6}$/.test(o.ava)?o.ava:p.ava,reply:typeof o.reply==='string'?o.reply.slice(0,160):''};
+  return {...p,nick:typeof o.nick==='string'&&o.nick.trim()?o.nick.slice(0,30):p.nick,interest:typeof o.interest==='string'&&o.interest.trim()?o.interest.slice(0,50):p.interest,ava:typeof o.ava==='string'&&/^\d{1,2}(\.\d{1,2}){6}$/.test(o.ava)?o.ava:p.ava,reply:typeof o.reply==='string'?o.reply.slice(0,160):'',rules:Array.isArray(o.rules)?o.rules.filter(r=>typeof r?.keyword==='string'&&typeof r?.reply==='string').slice(0,5):[]};
 }
 export function getBot(id,raw) { return customize(PROFILES.find(p=>p.id===id),raw); }
 export function activeBots(raw, timestamp=Date.now()) {
@@ -51,8 +51,9 @@ const replies=[
   [/sağ ol|sag ol|hələlik|helelik|görüşərik/i,['Hələlik! ☕','Sənə də təşəkkürlər!','Yenə görüşərik!']],
   [/telefon|nömrə|nomre|whatsapp|şəkil|sekil|ünvan|unvan/i,['Mən virtual botam; şəxsi əlaqə məlumatım yoxdur.']]
 ];
-export function botReply(input, id, turn=0, interest='') {
+export function botReply(input, id, turn=0, interest='',rules=[]) {
   const t=String(input).toLocaleLowerCase('az');
+  const rule=rules.find(r=>r.keyword.trim()&&t.includes(r.keyword.toLocaleLowerCase('az')));if(rule)return rule.reply.slice(0,160);
   const style=String(interest).toLocaleLowerCase('az');
   const themed=style.includes('musiqi')?['Virtual musiqi köməkçisiyəm. Playlistə baxa bilərsən 🎧','Bir janr seç: Pop, Rep və ya Caz?']:style.includes('oyun')?['Oyun ssenari botuyam. Viktorina və ya nərd seçək?','Oyun yaradıcısında öz viktorinanı sına!']:style.includes('söhbət')?['Mən virtual söhbət botuyam. Hansı mövzunu seçirsən?','Mövzulu icmalarda yazılanları müzakirə edə bilərsən.']:['Virtual çayxana köməkçisiyəm ☕','Terras və çimərlik icmalarına baxa bilərsən.'];
   const options=replies.find(([re])=>re.test(t))?.[1] || themed || ['Bu mövzunu tam başa düşmədim. Musiqi və ya oyunlardan danışaq?','Mən sadə ssenari botuyam. Sualını başqa cür yaza bilərsən?','Çayxanada musiqi və oyun bölmələrinə də baxa bilərsən.'];

@@ -8,14 +8,17 @@ Bu buraxılış: Aurora / Okean / Gün batımı və əvvəlki palitra; Music Sou
 
 Dördüncü buraxılış: yeni premium alışların məxfi qiymət jurnalı, qəbz yoxlaması, həssas server admin əməliyyatlarında yenidən giriş təsdiqi, canlı admin/premium önizləməsi, perspektivli paylaşılan şəhər, kəsişən krossvord, 7 hissəli tangram, hədəf trayektoriyası və fərdi panel. Köhnə birbaşa Firebase balans əməliyyatları yenidən qurulmayıb. 20 lokal məntiq testi və sintaksis yoxlaması; real hesabda tam qəbul testi hələ tələb olunur.
 
+
+Beşinci buraxılış: bütün qalan maddələr üçün funksional təkmilləşdirmələr bir commit-də. 28 avtomatlaşdırılmış test imitasiya edilmiş RTDB-də keçib; real hesab, Vercel mühiti, kamera və YouTube cihaz qəbul testi ayrıca tələb olunur. Yeni özəl məlumat yolları Firebase qaydalarında məhdudlaşdırılıb; indeksləri tətbiq etmək üçün Firebase layihəsinin qayda deploy-u ayrıca tələb olunur. Daimi planlayıcı üçün Vercel CRON_SECRET mühit dəyəri və etibarlı periodik çağırış ayrıca konfiqurasiya edilməlidir. Lisenziyalı kataloq və native saat tətbiqi üçün ayrıca hüquq/mühit lazımdır.
+
 ## Mesajlar
-- 201. Planlı mesaj — İlkin: planlı adi mətn mesajı; bu hesabla sayt açıq olduqda və ya növbəti girişdə göndərilir, fon server planlayıcısı deyil
+- 201. Planlı mesaj — Genişləndirilib (məhdudiyyət qalır): Serverdə saxlanan planlı mesaj, alıcı blok/ban yoxlaması, birdəfəlik icra və ləğv. Aktiv sayt iştirakçısı işlədir; sayt boş olduqda CRON_SECRET ilə /api/aurora-jobs üçün xarici planlayıcı qoşulmalıdır.
 - 202. Göndərilən mesajı redaktə — Hazır (server): öz mətn mesajı, 15 dəqiqə, blok/mute yoxlanışı; inbox köhnə qısa mətnini saxlaya bilər
 - 203. Rəngli reaksiyalar — Hazır: rəngli reaksiya kapsulları
 - 204. Şəxsi saxlanılan mesajlar — Hazır (şəxsi/cihaz-lokal)
 - 205. Səs sürəti — Hazır (şəxsi/cihaz-lokal)
 - 206. Şəxsi söhbət adı — Hazır (şəxsi/cihaz-lokal)
-- 207. Animasiyalı cavablar — İlkin: cavab sitatının yüngül animasiyası
+- 207. Animasiyalı cavablar — Hazır (kod/test): Cavab sitatında yumşaq animasiya, azaldılmış hərəkət ayarına hörmət.
 - 208. Ortaq fotoalbom — Hazır (server): qarşılıqlı dostlar üçün 10 şəkillik ortaq albom, blok yoxlaması
 - 209. Spoiler — Hazır (şəxsi/cihaz-lokal)
 - 210. Avtomatik qaralama — Hazır (şəxsi/cihaz-lokal)
@@ -25,10 +28,10 @@ Dördüncü buraxılış: yeni premium alışların məxfi qiymət jurnalı, qə
 - 212. Ortaq playlist — Hazır (server): ortaq YouTube mahnı siyahısı, son 200 mahnı
 - 213. Mahnının saniyəsinə şərh — Hazır (server): saniyə ilə şərh və həmin saniyəyə YouTube linki
 - 214. Gündəlik Top 20 — Hazır (server): son 24 saat səsverməsi, son 200 əlavə olunan mahnıdan Top 20
-- 215. Radio şou planı — İlkin (server): radio tədbir təqvimi, avtomatik yayım deyil
+- 215. Radio şou planı — Genişləndirilib (məhdudiyyət qalır): Radio sahibi mahnını Bakı vaxtı üzrə serverdə planlaşdırır; mövcud YouTube otağına sinxron startAt göndərilir. Tam boş sayt üçün ayrıca planlayıcı tələb olunur.
 - 216. Janr icmaları — Hazır (server): 7 janr icmasında mövzulu paylaşımlar
 - 217. Mahnı həsr etmək — Hazır (server): playlistdə ictimai həsr mətni
-- 218. DJ səs keçidləri — İlkin: studiyada cihaz-lokal DJ səs elanı, canlı otağa yayımlanmır
+- 218. DJ səs keçidləri — Genişləndirilib (məhdudiyyət qalır): Musiqi otağında könüllü cihaz-lokal Virtual DJ mahnı elanı. Brauzerin səs sintezi ilə; uzaqdan ayrıca canlı DJ səs yayımı deyil.
 - 219. Sevimli ifaçılar — Hazır (şəxsi/cihaz-lokal)
 - 220. Aylıq DJ reytinqi — Hazır (server): aylıq DJ reytinqi, son 200 playlist mahnısı və həmin ay səsverməsi əsasında
 
@@ -57,10 +60,10 @@ Dördüncü buraxılış: yeni premium alışların məxfi qiymət jurnalı, qə
 - 240. Albom profili — Hazır (server): könüllü ictimai profil fotoalbomu
 
 ## Mağaza
-- 241. Hədiyyə kartları — İlkin: adminin birdəfəlik kosmetik əşya hədiyyə kodu; pul/bal kartı deyil
+- 241. Hədiyyə kartları — Hazır (kod/test): Alıcısı müəyyən Bal/AZN hədiyyə kartı; server balansdan çıxır, tək istifadə kodu ilə alıcı qəbul edir. AZN daxili kreditdir.
 - 242. Gündəlik endirimlər — Hazır (server): admin aktivləşdirəndə gündəlik rotasiya olunan 5–50% endirim; server qiyməti təkrar yoxlayır
-- 243. Məhdud premium paket — İlkin: vaxt məhdudiyyətli günlük premium təklif, çoxxidmətli paket deyil
-- 244. VIP hədiyyə — İlkin: baş adminin təsdiqlədiyi pulsuz VIP hədiyyəsi; istifadəçi balansından satınalma deyil
+- 243. Məhdud premium paket — Hazır (kod/test): Adminin qiymət, valyuta, müddət və say seçdiyi məhdud Gold + Mega + VIP paketi; server stok rezervasiyası və birdəfəlik qəbz.
+- 244. VIP hədiyyə — Hazır (kod/test): Cari premium VIP qiyməti ilə dost üçün alınan, qəbul kodlu VIP hədiyyə; mövcud admin hədiyyəsi qalır.
 - 245. Canlı önizləmə — Hazır: premium xidmətlərdə profil, ləqəb effekti, rəng, gradient, status və fon canlı nümunəsi
 - 246. Rəqəmsal inventar — Hazır (server): kosmetik inventar
 - 247. Sevimli xidmətlər — Hazır (şəxsi/cihaz-lokal)
@@ -69,23 +72,23 @@ Dördüncü buraxılış: yeni premium alışların məxfi qiymət jurnalı, qə
 - 250. Virtual əşya mübadiləsi — Hazır (server): iki dost arasında qəbul tələb edən atomik kosmetik əşya mübadiləsi
 
 ## Virtual otaqlar
-- 251. Virtual küçə — İlkin: ortaq küçə mövzulu paylaşım icması
-- 252. Terras — İlkin: terras mövzulu paylaşım icması
-- 253. Çimərlik — İlkin: çimərlik mövzulu paylaşım icması
-- 254. Butik — İlkin: stil müzakirəsi, alış-veriş deyil
-- 255. Lisenziyalı virtual kino — İlkin: icazəli YouTube tövsiyələri, sinxron kino deyil
-- 256. Sərgi — İlkin: sərgi müzakirə icması
-- 257. Musiqi studiyası — İlkin: musiqi studiyası mövzulu müzakirələr, audio redaktor deyil
-- 258. Piknik otağı — İlkin: piknik mövzulu paylaşım icması
-- 259. Yaradıcılıq qalereyası — İlkin: yaradıcılıq müzakirəsi, media yükləmə yoxdur
-- 260. Kitabxana — İlkin: kitab tövsiyələri, kitab faylları yoxdur
+- 251. Virtual küçə — Hazır (kod/test): Ayrı küçə görünüşü, könüllü ziyarətçi siyahısı, gəzinti/söhbət mövzuları, ictimai paylaşım və bəyənmə.
+- 252. Terras — Hazır (kod/test): Terras görünüşü, çay/qəhvə/musiqi mövzusu, könüllü iştirak, paylaşım və reaksiya.
+- 253. Çimərlik — Hazır (kod/test): Çimərlik səhnəsi, cihazda orijinal sintez olunan dalğa səsi, gündəlik paylaşım və iştirak.
+- 254. Butik — Hazır (kod/test): Butik görünüşü, stil müzakirələri, aktiv kolleksiya və görünüş alətlərinə keçid.
+- 255. Lisenziyalı virtual kino — Genişləndirilib (məhdudiyyət qalır): Sinxron YouTube seansı: sahibi seçir, dayandırır/davam etdirir; iştirakçı özü dinləməyə başlayır. Məzmun lisenziyası alınmayıb.
+- 256. Sərgi — Hazır (kod/test): İstifadəçi icazəli JPEG əsərini yükləyir, sərgidə nümayiş, reaksiya və moderasiya.
+- 257. Musiqi studiyası — Hazır (kod/test): Studiya məkanı, ritm/vokal/melodiya müzakirəsi və mövcud işlək orijinal ritm studiyası.
+- 258. Piknik otağı — Hazır (kod/test): Piknik mövzusu, könüllü ziyarət və birgə proqram paylaşımı.
+- 259. Yaradıcılıq qalereyası — Hazır (kod/test): Orijinal və icazəli əsərlərin JPEG qalereyası; paylaşım, bəyənmə, silmə.
+- 260. Kitabxana — Hazır (kod/test): Kitab tövsiyəsi, orijinal qısa yazı və HTTPS mənbə, hüquq təsdiqi.
 
 ## Nailiyyətlər
 - 261. 100 nişan — Hazır (cihaz-lokal): 10 oyun × 10 təcrübə nişanı
 - 262. Şəxsi oyun rekordları — Hazır (şəxsi/cihaz-lokal)
-- 263. Aktiv dost qrupları — İlkin: açıq dost komandaları; viktorina xalları üzrə aktivlik sıralaması
+- 263. Aktiv dost qrupları — Hazır (kod/test): Yeni viktorina nəticələrindən həftəlik komanda xalı və fəal üzv sayı; köhnə xallar ümumi reytinqdə qalır.
 - 264. Aylıq musiqi nailiyyəti — Hazır: aylıq musiqi göstəriciləri və 5 playlist mahnısı meyarı
-- 265. İcma dəstək nişanı — İlkin: öz playlist mahnılarında 10 səs göstəricisi; ümumi icma könüllülük göstəricisi deyil
+- 265. İcma dəstək nişanı — Hazır (kod/test): Mövcud icma paylaşımları və başqalarının mahnılarına səs göstəricisinə əsaslanan profil aktivlik nişanı; ödənişsiz.
 - 266. Qalib örtüyü — Hazır (server): aylıq DJ liderinin təsdiqlənən qızılı profil fonu
 - 267. Qeydiyyat ildönümü — Hazır (server): qeydiyyatdan 365 gün keçdikdə pulsuz Tac nişanı
 - 268. Oyun səviyyələri — Hazır (şəxsi/cihaz-lokal)
@@ -94,36 +97,36 @@ Dördüncü buraxılış: yeni premium alışların məxfi qiymət jurnalı, qə
 
 ## Botlar
 - 271. Təlim botu — Hazır (cihaz-lokal): hazır cavablı virtual köməkçi, bölmə bələdçisi
-- 272. Musiqi aparıcısı — İlkin: köməkçi musiqi mərkəzinə yönləndirir, avtomatik DJ deyil
+- 272. Musiqi aparıcısı — Genişləndirilib (məhdudiyyət qalır): Virtual DJ səs elanı və sahibi tərəfindən serverdə planlaşdırılan radio mahnısı; otağın mövcud avto-pleylisti qalır.
 - 273. Viktorina botu — Hazır (cihaz-lokal): 5 suallıq viktorina botu
 - 274. Əmr köməkçisi — Hazır (cihaz-lokal): 7 mövzulu əmr köməkçisi
 - 275. Bot şəxsiyyətləri — Hazır: dörd maraq profilli hazır ssenari bot cavabları
-- 276. Xəta botu — İlkin: xəta zamanı bələdçi və admin təklif səhifəsi
-- 277. Xatırlatma botu — İlkin: şəxsi cihaz xatırlatması, sayt açıqkən
+- 276. Xəta botu — Hazır (kod/test): İnternet, kamera/mikrofon, audio, server gecikməsi və admin funksiyalarının vəziyyətini yoxlayan diaqnostika köməkçisi.
+- 277. Xatırlatma botu — Genişləndirilib (məhdudiyyət qalır): Server xatırlatma növbəsi və növbəti aktiv girişdə xəbərdarlıq; bağlı brauzer üçün push infrastrukturu yoxdur.
 - 278. Avtomatik rəqiblər — Hazır (cihaz-lokal): ping-pong və reaksiya oyunlarında virtual rəqib
 - 279. Bot aktivlik cədvəli — Hazır (server ayarı): Bakı saatı üzrə bot aktivlik cədvəli
-- 280. Admin ssenari redaktoru — Mövcud: Admin PRO fərdi bot profili və hazır cavab ayarı, geniş ssenari sistemi deyil
+- 280. Admin ssenari redaktoru — Hazır (kod/test): Fərdi virtual bot üçün 5 açar söz → cavab ssenarisi; standart cavab da qalır.
 
 ## Admin
 - 281. Qiymət tarixçəsi — Hazır (server): son 250 audit qeydi içində qiymət dəyişiklikləri
 - 282. Alış tarixçəsi — Hazır (server): yeni premium alışların məxfi qiymət jurnalı və qəbz uyğunluğu; köhnə qəbzlərdə qiymət göstərilmir
-- 283. Balans əməliyyatı auditi — İlkin: yeni premium əməliyyat üçün məxfi server jurnalı və qəbz uyğunluğu; köhnə bal köçürmələri/m10 mövcud qeydlərdən göstərilir, tam sistem maliyyə jurnalı deyil
-- 284. İki addımlı təsdiq — İlkin: həssas Club/Premium server admin əməliyyatları üçün 5 dəqiqəlik təzə giriş təsdiqi; köhnə birbaşa Firebase admin əməliyyatları dəyişməyib, ayrıca MFA deyil
+- 283. Balans əməliyyatı auditi — Genişləndirilib (məhdudiyyət qalır): Yeni premium, kartlar, limitli paket, admin balans əlavəsi/çıxışı və m10 təsdiqi server qəbzi; köhnə oyun/bonus/bank/köçürmə əməliyyatları tam jurnal deyil.
+- 284. İki addımlı təsdiq — Genişləndirilib (məhdudiyyət qalır): Club/Premium və yeni klassik balans, ödəniş, rütbə və ban/mute əməliyyatları 5 dəqiqəlik təzə giriş tələb edir; qalan klassik Firebase admin yazıları, parol admin xidməti və ayrıca MFA tam miqrasiya edilməyib.
 - 285. Avtomatik kampaniya — Hazır (server): vaxtı təyin edilən kampaniya elanları və adminin aktivləşdirdiyi gündəlik endirim
 - 286. Dəyişiklik önizləməsi — Hazır: Admin PRO rənglərinin yayımdan əvvəl lokal canlı önizləməsi
 - 287. Dizaynı geri qaytarmaq — Hazır (server): bu yeniləmədən sonra admin dizayn rəng dəyişikliyini geri qaytarmaq
 - 288. İstifadəçi təklifləri — Hazır (server): şəxsi təklif göndərmək, admin cavab statusu
-- 289. Fırıldaq aşkarlanması — İlkin: audit jurnalında uyğunsuz qəbzlər və bitməmiş alış cəhdləri; avtomatik ban və tam fırıldaq sistemi deyil
+- 289. Fırıldaq aşkarlanması — Genişləndirilib (məhdudiyyət qalır): Qəbz uyğunluğu, bağlanmamış alışlar, hədiyyə, m10 və admin ödəniş qeydlərinin yoxlanması; avtomatik ban deyil.
 - 290. Admin tapşırıqları — Hazır (server): admin tapşırıqları və tamamlandı statusu
 
 ## Böyük sistemlər
-- 291. Virtual dünya — İlkin: 3D koordinatlı perspektiv şəhər, 10 bina, mobil/klaviatura hərəkəti və könüllü iştirakçı mövqeləri 6 saniyədən bir; tam 3D mühərriki və fasiləsiz sinxronizasiya deyil
-- 292. Canlı jest avatarı — İlkin: profildə CSS salam/rəqs/ürək jest animasiyası; kamera ilə canlı jest izləmə deyil
+- 291. Virtual dünya — Genişləndirilib (məhdudiyyət qalır): Perspektivli şəhər, 3 saniyəlik şəbəkə mövqeləri və interpolasiya. Tam fasiləsiz 3D mühərrik deyil.
+- 292. Canlı jest avatarı — Genişləndirilib (məhdudiyyət qalır): Könüllü yerli kamera hərəkət analizi ilə sağ/sol avatar animasiyası; biometrik AI və şəbəkə yayımı deyil.
 - 293. Oyun yaradıcısı — Hazır (server): 1–5 suallıq dərc edilə bilən viktorina yaradıcısı, serverdə cavab yoxlaması; ümumi oyun mühərriki deyil
 - 294. Fərdi idarə paneli — Hazır (cihaz-lokal): 10 fərdi panel vidceti, göstər/gizlət və sıralama
-- 295. İnteraktiv konsert — İlkin: radio tədbirlərinə iştirak qeydiyyatı və alqış reaksiyası; ayrıca canlı audio/video yayım deyil
+- 295. İnteraktiv konsert — Genişləndirilib (məhdudiyyət qalır): Tədbir elanı, iştirak, alqış və təşkilatçıya məxsus mövcud canlı musiqi/səsli səhnə bağlantısı; yeni müstəqil video yayım infrastrukturu yoxdur.
 - 296. Otaq plagin sistemi — Hazır (server): otaq sahibinin idarə etdiyi hazır sorğu, mövzu, playlist və tədbir əlavələri; kənar kod icra edilmir
-- 297. Ağıllı saat tətbiqi — İlkin: kompakt brauzer saat görünüşü; native smartwatch tətbiqi deyil
-- 298. Lisenziyalı media mərkəzi — İlkin: istifadəçinin icazəli YouTube linklərindən şəxsi media siyahısı; lisenziya razılaşması/streaming arxivi deyil
+- 297. Ağıllı saat tətbiqi — Genişləndirilib (məhdudiyyət qalır): Kompakt mobil/saat brauzer görünüşü və Bakı saatı, server xatırlatma linki. Native Wear OS/watchOS tətbiqi deyil.
+- 298. Lisenziyalı media mərkəzi — Genişləndirilib (məhdudiyyət qalır): Şəxsi icazəli YouTube link kitabxanası, ictimai kino və istifadəçinin hüququ olan şəkil/mətn; müqaviləli media kataloqu deyil.
 - 299. Ayrı icmalar — Hazır (server): 17 ayrıca mövzulu ictimai paylaşım icması
 - 300. Yaradıcılıq studiyası — Hazır (cihaz-lokal): öz orijinal ritmini yaratmaq, temp, playback və yazı dəftəri
