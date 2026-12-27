@@ -79,7 +79,6 @@ function open(rid, first) {
     known = ids;
     for (const m of ms) if (m.uid !== S.uid && !metNow.has(m.uid)) { metNow.add(m.uid); set(at(`visits/${m.uid}/${S.uid}`), { nick: S.me.nick, ph: S.me.photoId || null, ts: serverTimestamp(), m: 1 }).catch(() => {}); }
     if (old.now?.vid !== v.now?.vid && v.now) { X.notes.push({ ts: now(), k: 'now', title: v.now.title, by: v.now.by }); X.dur = 0; }
-    if (accOf(old) !== accOf(v)) X.notes.push({ ts: now(), k: 'acc', acc: accOf(v) });
     X.notes = X.notes.slice(-30);
     head(); sync(); chat(); emit('roomx');
   }, () => { toast('Otağa giriş yoxdur'); exitRoom(); go('home'); }));
@@ -157,8 +156,8 @@ function open(rid, first) {
   const mark = (t) => esc(t).replace(/@([\p{L}\d_]{3,15})/gu, (m, n) => `<b class="men ${n === S.me.nick ? 'me' : ''}">${m}</b>`).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
   function intro() {
     const fr = friendIds().filter((f) => !X.r.members?.[f]).sort((a, b) => (S.online[b] ? 1 : 0) - (S.online[a] ? 1 : 0)).slice(0, 12), a = accOf(X.r);
-    return `<div class="intro"><p>${ic(ACC[a][0])}<span>${ACC[a][2]}</span></p>
-      ${X.r.owner === S.uid ? `<div class="acc">${Object.entries(ACC).map(([k, v]) => `<button data-r="acc" data-v="${k}" class="${a === k ? 'on' : ''}" aria-pressed="${a === k}">${ic(v[0])}<span>${v[1]}</span></button>`).join('')}</div>` : ''}
+    // otağın sahibi bir dəfə seçəndən sonra bu sual bir daha görünmür (dəyişmək üçün: aşağıda sağdakı düymə)
+    return `<div class="intro">${X.r.owner === S.uid && !X.r.cfg?.picked ? `<p>${ic(ACC[a][0])}<span>Otağa kim qoşula bilsin?</span></p><div class="acc">${Object.entries(ACC).map(([k, v]) => `<button data-r="acc" data-v="${k}" class="${a === k ? 'on' : ''}" aria-pressed="${a === k}">${ic(v[0])}<span>${v[1]}</span></button>`).join('')}</div>` : ''}
       <p>${ic('addu')}<span>Birlikdə dinləmək üçün dostlarını çağır</span></p>
       <div class="invr">${fr.map((f) => `<button data-r="invite" data-u="${f}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}<button data-r="share"><span class="av m icon">${ic('share')}</span><span>Paylaş</span></button></div></div>`;
   }
@@ -169,7 +168,6 @@ function open(rid, first) {
     const html = intro() + all.map((m) => {
       if (m.k === 'join') { prev = null; return `<div class="nj">${av({ nick: m.m.n, p: m.m.p }, 'xs')}<b>${esc(m.m.n)}</b> qoşuldu</div>`; }
       if (m.k === 'now') { prev = null; return `<div class="nn">${ic('play')}<span><b>${esc(m.title)}</b> oxunur</span></div>`; }
-      if (m.k === 'acc') { prev = null; return `<div class="nn">${ic(ACC[m.acc][0])}<span>${ACC[m.acc][2]}</span></div>`; }
       const mine = m.uid === S.uid, same = prev === m.uid; prev = m.uid;
       if (m.sys) { prev = null; return `<div class="nn">${ic('tile')}<span><b>${esc(m.nick)}</b> ${esc(m.text)}</span></div>`; }
       return `<div class="msg ${mine ? 'mine' : ''} ${same ? 'same' : ''}" data-m="${esc(m.id)}">${same ? '<span class="gap"></span>' : `<button class="avb" data-r="prof" data-u="${esc(m.uid)}" aria-label="${esc(m.nick)}">${av({ nick: m.nick, ph: m.ph }, 's')}</button>`}<div class="bub">${same || mine ? '' : `<b class="who">${esc(m.nick)}</b>`}${isImg(m.img) ? `<img class="pimg" src="${m.img}" alt="Şəkil" data-r="view">` : `<p>${mark(m.text)}</p>`}</div></div>`;
@@ -236,7 +234,7 @@ function open(rid, first) {
     acc: (d) => setAcc(d.v),
     mic: () => (X.voice.joined ? X.voice.leave() : X.voice.join(false)), cam: () => X.voice.camera(), mute: () => (X.voice.joined ? X.voice.mute() : null),
   };
-  const setAcc = (v) => X.r.owner === S.uid && ACC[v] && set(at(`rooms/${rid}/cfg/acc`), v);
+  const setAcc = (v) => X.r.owner === S.uid && ACC[v] && update(at(`rooms/${rid}/cfg`), { acc: v, picked: true }).then(() => toast(ACC[v][2]));
   const sendInv = async (u) => { const ok = await invite(u, rid, X.r.now); if (ok) (X.inv ||= new Set()).add(u); return ok; };
   async function add(v, play) {
     try {

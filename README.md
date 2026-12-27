@@ -8,6 +8,7 @@ Dostlarla eyni anda YouTube dinləmək, danışmaq və domino oynamaq üçün sa
 | `core.mjs` | Firebase, ikonlar, pəncərələr, YouTube axtarışı |
 | `room.mjs` | Otaq: birgə video, söhbət, növbə, ayarlar |
 | `domino.mjs` | Otağın içindəki domino və bot |
+| `dboard.mjs` | Domino daşlarının masaya düzülüşü |
 | `voice.mjs` | Səsli və kameralı söhbət (WebRTC, ən çox 6 nəfər) |
 | `people.mjs` | Dostlar, yazışma, profil, qalereya |
 | `picker.mjs` | Mahnı seçimi |

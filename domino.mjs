@@ -1,5 +1,6 @@
 // Otağın içindəki domino ("Telefon"): məntiq, masa, daşlar, səslər və bot.
-import { S, at, set, update, remove, onValue, onDisconnect, runTransaction, serverTimestamp, increment, $, esc, av, ic, toast, fail, ask, prefs, setPref } from './core.mjs';
+import { S, at, set, update, remove, onValue, onDisconnect, runTransaction, serverTimestamp, increment, $, $$, esc, av, ic, toast, fail, ask, prefs, setPref, sheet } from './core.mjs';
+import { layout } from './dboard.mjs';
 
 const gid = () => Math.random().toString(36).slice(2, 10);
 let sfxCtx = null;
@@ -12,7 +13,9 @@ function dNorm(st) {
   st.line = tiles(st.line); st.up = tiles(st.up); st.down = tiles(st.down); st.bazar = tiles(st.bazar);
   const h = st.hands || {}; st.hands = {}; for (let i = 0; i < st.size; i++) st.hands[i] = tiles(h[i]);
   st.score = [st.score?.[0] || 0, st.score?.[1] || 0];
-  if (st.sp === undefined) st.sp = -1;
+  // telefon: sağına və soluna ilk daş qoyulan qoşa
+  const n = st.line.length, mid = (i) => i > 0 && i < n - 1 && st.line[i][0] === st.line[i][1];
+  if (!mid(st.sp ?? -1)) st.sp = st.line.findIndex((t, i) => mid(i));
   return st;
 }
 function dDeal(size, target, score, starter, round) {
@@ -29,7 +32,7 @@ function dEnds(st) {
   const L = st.line, n = L.length;
   if (!n) return [{ e: 'C' }];
   const out = [{ e: 'L', v: L[0][0] }, { e: 'R', v: L[n - 1][1] }];
-  if (st.sp > 0 && st.sp < n - 1) {
+  if (st.sp >= 0) {
     const sv = L[st.sp][0];
     out.push({ e: 'U', v: st.up.length ? st.up[st.up.length - 1][1] : sv }, { e: 'D', v: st.down.length ? st.down[st.down.length - 1][1] : sv });
   }
@@ -38,11 +41,11 @@ function dEnds(st) {
 const dFits = (t, e) => e.e === 'C' || t[0] === e.v || t[1] === e.v;
 const dCanAny = (st, hand) => hand.some((t) => dEnds(st).some((e) => dFits(t, e)));
 function dPlace(st, t, e) {
-  const dbl = t[0] === t[1];
-  if (e.e === 'C') { st.line = [[t[0], t[1]]]; st.sp = dbl ? 0 : -1; return; }
+  const isD = (x) => x[0] === x[1]; st.le = e.e; // sonuncu daş hansı uca qoyulub
+  if (e.e === 'C') { st.line = [[t[0], t[1]]]; st.sp = -1; st.o = 0; return; }
   const o = t[0] === e.v ? t[1] : t[0];
-  if (e.e === 'L') { st.line.unshift([o, e.v]); if (st.sp >= 0) st.sp++; else if (dbl) st.sp = 0; }
-  else if (e.e === 'R') { st.line.push([e.v, o]); if (st.sp < 0 && dbl) st.sp = st.line.length - 1; }
+  if (e.e === 'L') { st.line.unshift([o, e.v]); st.o = (st.o || 0) + 1; if (st.sp >= 0) st.sp++; else if (st.line.length > 2 && isD(st.line[1])) st.sp = 1; }
+  else if (e.e === 'R') { st.line.push([e.v, o]); const k = st.line.length - 2; if (st.sp < 0 && k > 0 && isD(st.line[k])) st.sp = k; }
   else if (e.e === 'U') st.up.push([e.v, o]);
   else st.down.push([e.v, o]);
 }
@@ -74,53 +77,6 @@ function dEndRound(st, outSeat) {
 const PIPS = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const dHalf = (n) => `<svg viewBox="0 0 30 30" aria-hidden="true">${PIPS[n].map((k) => `<circle cx="${7 + (k % 3) * 8}" cy="${7 + Math.floor(k / 3) * 8}" r="3.1"/>`).join('')}</svg>`;
 const dTile = (t, vert, cls = '', attrs = '') => `<span class="dt ${vert ? 'v' : ''} ${cls}" ${attrs} aria-label="${t[0]}|${t[1]}"><i>${dHalf(t[0])}</i><i>${dHalf(t[1])}</i></span>`;
-function dLayout(st, u) {
-  const L = st.line, sp = st.sp, tiles = [];
-  const HMAX = 7, VMAX = 6; // döngədən əvvəl maksimum uzunluq (daş vahidi ilə)
-  const add = (t, x, y, w, h, cls = '') => tiles.push({ t, x, y, w, h, cls });
-  // mərkəz daş
-  let o = sp >= 0 ? sp : Math.floor((L.length - 1) / 2);
-  const c = L[o], cd = c[0] === c[1];
-  if (cd) add(c, -0.5, -1, 1, 2, sp >= 0 ? 'sp' : ''); else add(c, -1, -0.5, 2, 1);
-  const hw0x = cd ? 0.5 : 1, hw0y = cd ? 1 : 0.5;
-  const DIR = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
-  const TURN = { r: 'd', d: 'l', l: 'u', u: 'r' }; // saat əqrəbi istiqamətində döngə: qollar toqquşmur
-  function arm(list, dir, start, limit) {
-    let [cx, cy] = start, d = dir, turned = false, lastHw = 0.5;
-    for (const [inn, out] of list) {
-      const dbl = inn === out, len = dbl ? 1 : 2, hw = dbl ? 1 : 0.5;
-      let [dx, dy] = DIR[d];
-      const along = dx ? Math.abs(cx + dx * len) : Math.abs(cy + dy * len);
-      if (!turned && along > limit) {
-        const nd = TURN[d], [nx, ny] = DIR[nd];
-        cx = cx - dx * 0.5 + nx * lastHw; cy = cy - dy * 0.5 + ny * lastHw;
-        d = nd; [dx, dy] = DIR[d]; turned = true;
-      }
-      const horiz = dx !== 0;
-      // daşın düzbucaqlısı: hərəkət istiqamətində len, eninə 2*hw
-      const x0 = horiz ? (dx > 0 ? cx : cx - len) : cx - hw;
-      const y0 = horiz ? cy - hw : (dy > 0 ? cy : cy - len);
-      if (dbl) add([inn, out], x0, y0, horiz ? 1 : 2, horiz ? 2 : 1);
-      else {
-        const vals = (dx > 0 || dy > 0) ? [inn, out] : [out, inn];
-        add(vals, x0, y0, horiz ? 2 : 1, horiz ? 1 : 2);
-      }
-      cx += dx * len; cy += dy * len; lastHw = hw;
-    }
-  }
-  arm(L.slice(o + 1).map((t) => [t[0], t[1]]), 'r', [hw0x, 0], HMAX);
-  arm(L.slice(0, o).reverse().map((t) => [t[1], t[0]]), 'l', [-hw0x, 0], HMAX);
-  if (sp >= 0) {
-    arm(st.up.map((t) => [t[0], t[1]]), 'u', [0, -hw0y], VMAX);
-    arm(st.down.map((t) => [t[0], t[1]]), 'd', [0, hw0y], VMAX);
-  }
-  const minX = Math.min(...tiles.map((t) => t.x)), minY = Math.min(...tiles.map((t) => t.y));
-  const maxX = Math.max(...tiles.map((t) => t.x + t.w)), maxY = Math.max(...tiles.map((t) => t.y + t.h));
-  const g = 0.06; // daşlar arası kiçik boşluq
-  return `<div class="dlay" style="--u:${u}px;width:${((maxX - minX) * u).toFixed(1)}px;height:${((maxY - minY) * u).toFixed(1)}px">${tiles.map((t) =>
-    `<div class="dpos" style="left:${((t.x - minX + g / 2) * u).toFixed(1)}px;top:${((t.y - minY + g / 2) * u).toFixed(1)}px;--u:${(u * (1 - g)).toFixed(2)}px">${dTile(t.t, t.h > t.w, t.cls)}</div>`).join('')}</div>`;
-}
-
 const CXDECOR = `<div class="ddecor" aria-hidden="true"><div class="dband"></div>
   <div class="dmed"><span class="dmline"></span><b>Çayxana</b><span class="dmline"></span></div>
   ${['tl', 'tr', 'bl', 'br'].map((c) => `<svg class="dbuta ${c}" viewBox="0 0 100 100"><path d="M46 8c26 2 40 30 30 54-9 22-38 32-56 20C6 73 6 52 20 46c11-5 23 3 20 14-2 7-11 9-15 4" fill="none" stroke="#e3c27a" stroke-width="3" stroke-linecap="round"/><path d="M44 20c16 3 25 22 18 38-6 14-24 20-35 12" fill="none" stroke="#c9384a" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="40" r="4" fill="#e3c27a"/><circle cx="36" cy="54" r="2.6" fill="#e3c27a"/><circle cx="56" cy="30" r="2.6" fill="#e3c27a"/></svg>`).join('')}
@@ -162,13 +118,13 @@ const SFX = {
   pop() { const ac = sfxAc(); if (!ac) return; const t = ac.currentTime; sfxThump(ac, t, 660, 0.12, 0.25); },
 };
 /* ---------- otaqdakı masa ---------- */
-const EN = { L: 'Sola', R: 'Sağa', U: 'Yuxarı', D: 'Aşağı', C: 'Qoy' };
 const seatsOf = (T) => Array.from({ length: T?.size || 0 }, (_, i) => T.seats?.[i] || null);
 const cnt = (s) => toArr(s.line).length + toArr(s.up).length + toArr(s.down).length;
 
 export function mountDomino(rid, root, { onState = () => {}, say = () => {} } = {}) {
   const tid = 'rm_' + rid, path = 'tables/' + tid;
   let T = null, sel = null, busy = false, botT = null, dcSeat = null, dcRun = null, won = null, dead = false, form = { size: 2, target: 165 };
+  let cur = null, lay = null, cap = { id: null, u: 99 }, pop = false, drag = null, noTap = 0, footH = 0;
   const mySeat = () => seatsOf(T).findIndex((s) => s && s.uid === S.uid);
   const running = () => !!T?.st && T.st.phase !== 'over';
   const name = (i) => { const s = seatsOf(T)[i]; return s ? (s.bot ? 'Bot' : s.nick) : '—'; };
@@ -211,35 +167,48 @@ export function mountDomino(rid, root, { onState = () => {}, say = () => {} } = 
     const base = my >= 0 ? my : 0, order = N === 2 ? [1] : [1, 2, 3], POS = N === 2 ? ['top'] : ['left', 'top', 'right'];
     const opp = order.map((k, i) => seatHtml((base + k) % N, POS[i])).join('') + (my < 0 ? seatHtml(0, 'mine') : '');
     const sc = st?.score || [0, 0], W = my >= 0 ? my % 2 : 0;
-    const score = `<div class="dscore"><div><b>${sc[W]}</b><span>${my >= 0 ? (N === 4 ? 'Biz' : 'Sən') : esc(team(0))}</span></div><em>${st ? 'Raund ' + st.round : 'Hesab'}<i>${T.target} xala qədər</i></em><div><b>${sc[1 - W]}</b><span>${my >= 0 ? (N === 4 ? 'Onlar' : esc(name((my + 1) % 2)) + (run ? `<i class="cntS"> · ${st.hands[(my + 1) % 2].length} daş</i>` : '')) : esc(team(1))}</span></div></div>`;
-    const board = `<div class="dfelt">${CXDECOR}${st?.line.length ? dLayout(st, 26) : `<span class="dempty">${st ? (st.turn === my ? 'İlk daşı sən qoy' : 'İlk daşı ' + esc(name(st.turn)) + ' qoyur') : 'Oyunçular yığışanda oyun başlayır'}</span>`}
-      ${st ? `<span class="dsum">Uclar: <b>${dSum(st)}</b>${N === 2 ? ` · Bazar: ${st.bazar.length}` : ''}</span>` : ''}</div>`;
+    const duo = N === 2 && run && my >= 0, op = (my + 1) % 2, mt = (w) => run && st.phase === 'play' && my >= 0 && st.turn % 2 === w ? 'turn' : '';
+    const oppCell = duo ? `${seatsOf(T)[op]?.bot ? `<span class="av xs bot">${ic('dice')}</span>` : av(seatsOf(T)[op], 'xs')}<span>${esc(name(op))}<i>${st.hands[op].length} daş</i></span>` : `<span>${my >= 0 ? (N === 4 ? 'Onlar' : esc(name(op))) : esc(team(1))}</span>`;
+    const score = `<div class="dscore"><div class="${mt(W)}"><b>${sc[W]}</b><span>${my >= 0 ? (N === 4 ? 'Biz' : 'Sən') : esc(team(0))}</span></div><em>${st ? `Raund ${st.round} · ${T.target}` : 'Hesab'}<i>${st ? `Uclar <u>${dSum(st)}</u>${N === 2 ? ` · Bazar ${st.bazar.length}` : ''}` : T.target + ' xala qədər'}</i></em><div class="${mt(1 - W)}"><b>${sc[1 - W]}</b>${oppCell}</div></div>`;
+    const board = `<div class="dfelt">${CXDECOR}<div class="dlay"></div>${st?.line.length ? '' : `<span class="dempty">${st ? (st.turn === my ? 'İlk daşı bura qoy' : 'İlk daşı ' + esc(name(st.turn)) + ' qoyur') : 'Oyunçular yığışanda oyun başlayır'}</span>`}</div>`;
     let foot = '';
     if (st && st.phase !== 'play') {
       const r = st.rw || {}, iw = my >= 0 && r.w === my % 2;
-      foot = `<div class="dend ${iw ? 'win' : ''}"><b>${st.phase === 'over' ? (iw ? 'Qalib gəldin!' : esc(team(r.w)) + ' qalib gəldi') : r.w < 0 ? 'Balıq! Heç-heçə' : (r.blocked ? 'Balıq! ' : '') + esc(team(r.w)) + (r.pts ? ` +${r.pts} xal` : '')}</b>
+      const rest = Array.from({ length: N }, (_, i) => i).filter((i) => st.hands[i].length).map((i) => `<div><small>${i === my ? 'Səndə qaldı' : esc(name(i)) + ' – qalan'}</small><span>${st.hands[i].slice(0, 10).map((t) => dTile(t, true)).join('')}</span></div>`).join('');
+      foot = `<div class="drest">${rest}</div><div class="dend ${iw ? 'win' : ''}"><b>${st.phase === 'over' ? (iw ? 'Qalib gəldin!' : esc(team(r.w)) + ' qalib gəldi') : r.w < 0 ? 'Balıq! Heç-heçə' : (r.blocked ? 'Balıq! ' : '') + esc(team(r.w)) + (r.pts ? `: +${r.pts} xal` : ' raundu uddu')}</b>
         ${my >= 0 ? `<button class="btn" data-d="${st.phase === 'over' ? 'start' : 'next'}">${st.phase === 'over' ? 'Yenidən oyna' : 'Növbəti raund'}</button>` : ''}</div>`;
       if (st.phase === 'over' && iw && won !== st.id) { const was = won; won = st.id; if (was !== undefined && !seatsOf(T).some((s) => s?.bot)) update(at('users/' + S.uid), { lastWin: serverTimestamp(), wins: increment(1) }).catch(() => {}); }
     } else if (st && my >= 0) {
       const hand = st.hands[my], mine = st.turn === my, ends = dEnds(st), can = dCanAny(st, hand);
       if (sel !== null && (!hand[sel] || !mine)) sel = null;
-      const se = sel !== null ? ends.filter((e) => dFits(hand[sel], e)) : [];
-      foot = `<div class="dturn ${mine ? 'me' : ''}">${mine ? (se.length > 1 ? 'Hansı uca qoyulsun?' : can ? 'Sənin növbəndir' : 'Uyğun daşın yoxdur') : esc(name(st.turn)) + ' oynayır'}<span>${esc(st.msg || '')}</span></div>
-        ${se.length > 1 ? `<div class="dends">${se.map((e) => `<button class="btn sm" data-d="end" data-e="${e.e}">${EN[e.e]}</button>`).join('')}<button class="btn sm ghost" data-d="unsel">Ləğv et</button></div>` : ''}
-        <div class="dhand" style="--n:${hand.length}">${hand.map((t, i) => { const ok = mine && ends.some((e) => dFits(t, e)); return dTile(t, true, `big ${ok ? 'ok' : mine ? 'dim' : ''} ${sel === i ? 'sel' : ''}`, `data-d="tile" data-i="${i}" role="button" tabindex="0"`); }).join('')}</div>
-        ${mine && !can ? `<button class="btn wide" data-d="${N === 2 && st.bazar.length ? 'draw' : 'pass'}">${N === 2 && st.bazar.length ? 'Bazardan götür' : 'Keç'}</button>` : ''}`;
+      const act1 = mine && !can ? `<button class="btn sm" data-d="${N === 2 && st.bazar.length ? 'draw' : 'pass'}">${N === 2 && st.bazar.length ? 'Bazardan götür' : 'Keç'}</button>` : `<span>${sel !== null ? 'Parlayan yerə toxun' : esc(st.msg || '')}</span>`;
+      foot = `<div class="dturn ${mine ? 'me' : ''}"><b>${mine ? (can ? 'Sənin növbəndir' : 'Uyğun daşın yoxdur') : esc(name(st.turn)) + ' oynayır'}</b>${act1}<button class="ib" data-d="menu" aria-label="Masa ayarları">${ic('more')}</button></div>
+        <div class="dhand" style="--n:${hand.length}">${hand.map((t, i) => { const ok = mine && ends.some((e) => dFits(t, e)); return dTile(t, true, `big ${ok ? 'ok' : mine ? 'dim' : ''} ${sel === i ? 'sel' : ''}`, `data-d="tile" data-i="${i}" role="button" tabindex="0"`); }).join('')}</div>`;
     } else if (st) foot = `<div class="dturn">Tamaşaçısan · ${esc(name(st.turn))} oynayır<span>${esc(st.msg || '')}</span></div>`;
     else foot = my >= 0 && seatsOf(T).every(Boolean) ? '<button class="btn wide" data-d="start">Oyuna başla</button>' : `<div class="dturn">${my >= 0 ? 'Yoldaş gözlənilir. İstəsən, boş yerə bot qoy.' : 'Boş yerə otur və qoşul'}</div>`;
     const humans = seatsOf(T).filter((s) => s && !s.bot).length;
     root.innerHTML = `<div class="dtable n${N} ${run && my >= 0 ? 'run' : ''}">${score}<div class="dopp">${opp}</div>${board}<div class="dfoot">${foot}</div>
-      <div class="dtools">${my >= 0 ? '<button data-d="leave">Masadan qalx</button>' : ''}<button data-d="sfx">${prefs.sfx ? 'Səs açıq' : 'Səs bağlı'}</button>${!humans || T.owner === S.uid || S.admin || (my >= 0 && !run) ? '<button data-d="close">Masanı yığ</button>' : ''}</div></div>`;
-    const f = $('.dfelt', root); ro.disconnect(); ro.observe(root); ro.observe(f); fit();
+      ${st && my >= 0 ? '' : `<div class="dtools">${my >= 0 ? '<button data-d="leave">Masadan qalx</button>' : ''}<button data-d="sfx">${prefs.sfx ? 'Səs açıq' : 'Səs bağlı'}</button>${!humans || T.owner === S.uid || S.admin || (my >= 0 && !run) ? '<button data-d="close">Masanı yığ</button>' : ''}</div>`}</div>`;
+    const ft = $('.dfoot', root); if (st?.phase === 'play' && my >= 0) footH = ft.offsetHeight; else if (st) ft.style.minHeight = footH + 'px'; // raund bitəndə masa yerindən oynamasın
+    endDrag(); cur = st; paint(); const f = $('.dfelt', root); ro.disconnect(); ro.observe(root); ro.observe(f);
   }
-  function fit() {
+  /* ---- masanın çəkilməsi: daşlar və qoyula bilən yerlər ---- */
+  const pos = (r) => `left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;--u:${(Math.min(r.w, r.h) === r.w && r.h > r.w ? r.w : r.h).toFixed(2)}px`;
+  function paint() {
     const f = $('.dfelt', root), g = $('.dlay', root); if (!g || !f.clientWidth) return;
-    const k = Math.min(1.25, (f.clientWidth - 44) / Math.max(g.offsetWidth, 1), (f.clientHeight - 72) / Math.max(g.offsetHeight, 1));
-    g.style.transform = `translate(-50%,-50%) scale(${k.toFixed(3)})`;
+    if (!cur) { g.innerHTML = ''; lay = null; return; }
+    if (cap.id !== cur.id) cap = { id: cur.id, u: 99 };
+    lay = layout(cur, g.clientWidth, g.clientHeight, cap.u); cap.u = lay.u; // raund boyu daşlar ancaq lazım olanda kiçilir
+    g.innerHTML = lay.tiles.map((r) => `<div class="dpos ${pop && isLast(r) ? 'pop' : ''}" style="${pos(r)}">${dTile(r.t, r.h > r.w, `${r.cls} ${isLast(r) ? 'last' : ''}`)}</div>`).join('');
+    pop = false; if (sel !== null && cur.hands[mySeat()]?.[sel]) slots(cur.hands[mySeat()][sel]);
   }
+  const isLast = (r) => (cur.line.length + cur.up.length + cur.down.length === 1 ? r.e === 'C' : r.last && r.e === cur.le);
+  const fitsOf = (t) => dEnds(cur).filter((e) => dFits(t, e));
+  function slots(t) {
+    const g = $('.dlay', root); $$('.dslot', g).forEach((e) => e.remove()); $('.dfelt', root).classList.toggle('pick', !!t); if (!t || !lay) return [];
+    return fitsOf(t).map((e) => { const r = lay.slot(e, t); if (!r) return null; const el = document.createElement('button'); el.className = 'dslot'; el.dataset.d = 'end'; el.dataset.e = e.e; el.setAttribute('aria-label', 'Bura qoy'); el.style.cssText = pos(r) + `;width:${r.w.toFixed(1)}px;height:${r.h.toFixed(1)}px`; el.innerHTML = dTile(r.t, r.h > r.w); g.append(el); return { el, e, r }; }).filter(Boolean);
+  }
+  const fit = () => paint();
   const ro = new ResizeObserver(() => fit()); ro.observe(root);
 
   async function act(kind, i, end, seat = mySeat(), nick = S.me.nick) {
@@ -307,9 +276,10 @@ export function mountDomino(rid, root, { onState = () => {}, say = () => {} } = 
       if (es.length === 1) return act('play', i, es[0].e);
       sel = sel === i ? null : i; draw();
     },
-    end: (d) => sel !== null && act('play', sel, d.e), unsel: () => { sel = null; draw(); },
+    end: (d) => sel !== null && act('play', sel, d.e),
+    menu: () => { const s = sheet(`<h2>Masa</h2><div class="card list"><button class="li" data-m="sfx"><span><b>Domino səsi</b><small>${prefs.sfx ? 'Açıqdır' : 'Bağlıdır'}</small></span>${ic('sound')}</button><button class="li" data-m="leave"><span><b>Masadan qalx</b><small>Yerinə bot keçir</small></span>${ic('out')}</button>${T.owner === S.uid || S.admin || !running() ? `<button class="li red" data-m="close"><span><b>Masanı yığ</b><small>Oyun hamı üçün bitir</small></span>${ic('trash')}</button>` : ''}</div>`, { label: 'Masa' }); s.body.onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) { s.close(); H[b.dataset.m]().catch?.(fail); } }; },
     draw: () => act('draw'), pass: () => act('pass'),
-    sfx: () => { setPref('sfx', !prefs.sfx); if (prefs.sfx) SFX.piece(); draw(); },
+    sfx: async () => { setPref('sfx', !prefs.sfx); if (prefs.sfx) SFX.piece(); draw(); },
     leave: async () => { if (running() && !(await ask('Masadan qalxırsan?', 'Oyun davam edəcək, yerinə bot keçəcək. İstəsən, qayıda bilərsən.', 'Qalx'))) return; await stand(); },
     close: async () => { if (running() && !(await ask('Masa yığılsın?', 'Gedən oyun silinəcək.', 'Yığ', true))) return; await remove(at(path)); },
   };
@@ -319,21 +289,48 @@ export function mountDomino(rid, root, { onState = () => {}, say = () => {} } = 
     if (!seatsOf(T).some((s) => s && !s.bot && s.uid !== S.uid)) return remove(at(path)).catch(() => {});
     return set(at(`${path}/seats/${my}`), running() ? botSeat(my) : null).catch(() => {});
   }
-  const click = async (e) => { const b = e.target.closest('[data-d]'); if (!b || busy) return; busy = true; try { await H[b.dataset.d]?.(b.dataset); } catch (x) { fail(x); } busy = false; };
+  /* ---- daşı barmaqla götürüb masaya qoymaq ---- */
+  function endDrag() { if (!drag) return; const d = drag; drag = null; d.ghost?.remove(); d.b.classList.remove('lift'); if ($('.dlay', root)) slots(sel !== null ? cur?.hands[mySeat()]?.[sel] : null); }
+  const down = (e) => {
+    const b = e.target.closest('.dhand [data-i]'), my = mySeat(); if (!b || busy || drag || !cur || cur.phase !== 'play' || cur.turn !== my) return;
+    const i = +b.dataset.i, t = cur.hands[my]?.[i]; if (!t || !fitsOf(t).length) return;
+    drag = { id: e.pointerId, i, t, b, x: e.clientX, y: e.clientY, ghost: null, to: null };
+  };
+  const move = (e) => {
+    const d = drag; if (!d || e.pointerId !== d.id) return;
+    if (!d.ghost) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+      sel = null; $$('.dhand .sel', root).forEach((x) => x.classList.remove('sel')); try { root.setPointerCapture(e.pointerId); } catch (x) {}
+      d.w = d.b.offsetWidth; d.ghost = document.createElement('div'); d.ghost.className = 'dghost'; d.ghost.style.setProperty('--u', d.w + 'px'); d.ghost.innerHTML = dTile(d.t, true); document.body.append(d.ghost);
+      d.b.classList.add('lift'); d.list = slots(d.t); navigator.vibrate?.(12);
+    }
+    const lift = e.pointerType === 'mouse' ? 0 : 38, X = e.clientX, Y = e.clientY - lift; // daş barmağın altında gizlənməsin
+    d.ghost.style.transform = `translate(${X - d.w / 2}px,${Y - d.w}px)`;
+    const f = $('.dfelt', root).getBoundingClientRect(), g = $('.dlay', root).getBoundingClientRect(); let best = null;
+    if (X > f.left - 10 && X < f.right + 10 && Y > f.top - 30 && Y < f.bottom + 12) for (const s of d.list) { const q = Math.hypot(g.left + s.r.x + s.r.w / 2 - X, g.top + s.r.y + s.r.h / 2 - Y); if (!best || q < best.q) best = { q, s }; }
+    if (d.to !== (best?.s || null)) { d.to?.el.classList.remove('hot'); d.to = best?.s || null; d.to?.el.classList.add('hot'); }
+    d.ghost.classList.toggle('over', !!d.to);
+  };
+  const up = async (e) => {
+    const d = drag; if (!d || e.pointerId !== d.id) return; if (!d.ghost) { drag = null; return; }
+    noTap = Date.now(); const to = e.type === 'pointerup' && d.to; endDrag(); if (!to) return; busy = true; await act('play', d.i, to.e.e); busy = false;
+  };
+  root.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  const click = async (e) => { if (Date.now() - noTap < 350) return; const b = e.target.closest('[data-d]'); if (!b || busy) return; busy = true; try { await H[b.dataset.d]?.(b.dataset); } catch (x) { fail(x); } busy = false; };
   root.addEventListener('click', click);
 
   let first = true;
   const off = onValue(at(path), (s) => {
-    const prev = T?.st; T = s.val(); const cur = T?.st;
-    if (first) won = cur?.phase === 'over' ? cur.id : null;
-    guard(); draw(); bot();
-    if (!first && cur) {
-      if (!prev || prev.id !== cur.id) { SFX.shuffle(); shuffleAnim(); }
-      else if (cnt(cur) > cnt(prev)) SFX.slam();
-      else if (toArr(cur.bazar).length < toArr(prev.bazar).length) SFX.piece();
-      if (cur.phase === 'play' && cur.turn === mySeat() && prev?.turn !== cur.turn) navigator.vibrate?.(50);
+    const prev = T?.st; T = s.val(); const cur2 = T?.st;
+    if (first) won = cur2?.phase === 'over' ? cur2.id : null;
+    pop = !first && !!prev && !!cur2 && cnt(cur2) > cnt(prev); guard(); draw(); bot();
+    if (!first && cur2) {
+      if (!prev || prev.id !== cur2.id) { SFX.shuffle(); shuffleAnim(); }
+      else if (cnt(cur2) > cnt(prev)) SFX.slam();
+      else if (toArr(cur2.bazar).length < toArr(prev.bazar).length) SFX.piece();
+      if (cur2.phase === 'play' && cur2.turn === mySeat() && prev?.turn !== cur2.turn) navigator.vibrate?.(50);
     }
     first = false;
   }, (e) => { root.innerHTML = '<p class="empty">Domino hazırda bağlıdır.</p>'; console.warn(e); });
-  return { fit, seated: () => mySeat() >= 0, playing: () => mySeat() >= 0 && running(), destroy: async () => { off(); clearTimeout(botT); ro.disconnect(); root.removeEventListener('click', click); const p = stand(); dead = true; await p; } };
+  return { fit, seated: () => mySeat() >= 0, playing: () => mySeat() >= 0 && running(), destroy: async () => { off(); clearTimeout(botT); ro.disconnect(); root.removeEventListener('click', click); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); endDrag(); const p = stand(); dead = true; await p; } };
 }
