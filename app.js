@@ -1,5 +1,5 @@
 // Çayxana: giriş, sessiya, ana səhifə, yönləndirmə.
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, auth, A, $, $$, esc, thumb, isVid, toast, fail, errText, prefs, store, ic, LOGO, av, sheet, go, sheetOpen, closeSheet, mmss, clean, notify, ytId, country } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, auth, A, $, $$, esc, thumb, isVid, toast, fail, errText, prefs, store, ic, LOGO, GLASS, av, sheet, go, sheetOpen, closeSheet, mmss, clean, notify, ytId, country } from './core.mjs';
 import { initPush, enablePush, disablePush, pushState, takeLater } from './push.mjs';
 import { ACC, accOf, members, posOf, mayJoin, currentRoom, createRoom, enterRoom, exitRoom, minimize, wipe } from './room.mjs';
 import { openPicker } from './picker.mjs';
@@ -141,7 +141,7 @@ function home() {
       if (I2.length) h += `<h3>Dəvətlər</h3>` + I2.map(([id, r, k]) => cardHtml(id, r, k)).join('');
       if (F.length) h += `<h3>Dostların burada</h3>` + F.map(([id, r]) => cardHtml(id, r)).join('');
       if (P.length) h += `<h3>Hamıya açıq</h3>` + P.map(([id, r]) => cardHtml(id, r)).join('');
-      if (!I2.length && !F.length && !P.length && !q) h += `<div class="blank first">${LOGO}<h2>Çay dəmlənib, mahnı səndən</h2><p>${currentRoom() ? 'Səninkindən başqa açıq otaq yoxdur. Dostlarını öz otağına çağır.' : 'Hazırda açıq otaq yoxdur. Bir mahnı seç, otağın dərhal açılsın və dostlarını çağır.'}</p><button class="btn" data-h="new">Otaq aç</button></div>`;
+      if (!I2.length && !F.length && !P.length && !q) h += `<div class="blank first">${GLASS}<h2>Çay dəmlənib, mahnı səndən</h2><p>${currentRoom() ? 'Səninkindən başqa açıq otaq yoxdur. Dostlarını öz otağına çağır.' : 'Hazırda açıq otaq yoxdur. Bir mahnı seç, otağın dərhal açılsın və dostlarını çağır.'}</p><button class="btn" data-h="new">Otaq aç</button></div>`;
     }
     if (hl._h !== h) { hl.innerHTML = hl._h = h; bars(); }
   }

@@ -107,8 +107,8 @@ const P = {
   check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
 };
 export const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
-export const GLASS = '<svg class="glass" viewBox="0 0 24 32" aria-hidden="true"><path class="gb" d="M4.500 8.500h15c.3 4.300-3.500 6.200-3.500 9.500 0 3 3 4 3 7 0 3.300-3 5-7 5s-7-1.700-7-5c0-3 3-4 3-7 0-3.300-3.800-5.200-3.500-9.500z"/><path class="gp" d="M10 14.800v7l5.600-3.500z"/><path class="gs" d="M9.500 6c-1.200-1.500 1-2.500 0-4.200M14 6c-1.200-1.500 1-2.500 0-4.200"/></svg>';
-export const LOGO = `<span class="logo" aria-label="Çayxana">${GLASS}<b>çayxana</b></span>`;
+export const LOGO = '<img class="logo" src="/icons/logo.webp" width="978" height="200" alt="Çayxana">';
+export const GLASS = '<img class="glass" src="/icons/glass.webp" width="168" height="320" alt="">';
 
 /* ---------- avatar və şəkillər ---------- */
 const urls = new Map(), loading = new Map();
