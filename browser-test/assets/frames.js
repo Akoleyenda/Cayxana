@@ -18,7 +18,7 @@
       pair.port1.postMessage(s);
     };
     pair.port1.onmessage = e => {
-      if (e.data === 'forward' || e.data === 'toggle') send(e.data);
+      if (typeof e.data==='string' && /^(toggle|forward|pause|sync:[0-9.]+:[01])$/.test(e.data)) send(e.data);
     };
     top.postMessage({cxTrial:id}, target, [pair.port2]);
     const timer = setInterval(()=>send('status'), 540);
@@ -45,7 +45,8 @@
       }
     }
     if(!selected) return action==='status'?best:inspect(action);
-    if(action==='toggle'||action==='forward') selected.postMessage(action);
+    if(action==='fit'||action==='unfit')return inspect(action);
+    if(typeof action==='string' && /^(toggle|forward|pause|sync:[0-9.]+:[01])$/.test(action)) selected.postMessage(action);
     return {...best,embedded:true};
   };
 })

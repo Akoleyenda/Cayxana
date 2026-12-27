@@ -1,13 +1,13 @@
 plugins { id 'com.android.application' version '8.7.2' }
 android {
-    namespace 'az.cayxana.browsertrial2'
+    namespace 'az.cayxana.browsertrial3'
     compileSdk 35
     defaultConfig {
-        applicationId 'az.cayxana.browsertrial2'
+        applicationId 'az.cayxana.browsertrial3'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName "2.0"
+        versionCode 3
+        versionName "3.0"
     }
     sourceSets.main {
         manifest.srcFile 'AndroidManifest.xml'

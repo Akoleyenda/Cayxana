@@ -1,4 +1,4 @@
-package az.cayxana.browsertrial2;
+package az.cayxana.browsertrial3;
 
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -82,7 +82,7 @@ public final class BrowserActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
         });
-        LinearLayout toolbar=row(false);toolbar.setPadding(dp(10),dp(8),dp(10),dp(8));
+        toolbar=row(false);toolbar.setPadding(dp(10),dp(8),dp(10),dp(8));
         add(root,toolbar,-1,-2,0,0);
         TextView back=button("‹",false,v->back());back.setTextSize(25);back.setContentDescription("Geri");
         add(toolbar,back,dp(44),-2,0,0);
@@ -102,21 +102,161 @@ public final class BrowserActivity extends Activity {
         LinearLayout tools=row(false);add(bar,tools,-1,-2,0,9);
         toggle=button("Başlat",true,v->read("toggle"));forward=button("+5 san",false,v->read("forward"));
         add(tools,toggle,0,-2,1,0);add(tools,forward,-2,-2,0,6);add(tools,button("Ana səhifə",false,v->home()),-2,-2,0,6);
-        home();
+        startShell();
+    }
+    private static final String ORIGIN="https://cayxana-beta.vercel.app", START=ORIGIN+"/trial3/index.html";
+    private WebView shell;
+    private LinearLayout toolbar;
+    private boolean picking,selected,fitted,host;
+    private String roomId="", chosen="";
+    private int duration;
+    private PermissionRequest permission;
+    private final java.util.List<String> media=new java.util.ArrayList<>();
+    private boolean trusted(){return shell!=null&&START.equals((shell.getUrl()+"").split("#",2)[0]);}
+    private void startShell(){
+        shell=new WebView(this);shell.setBackgroundColor(INK);
+        add(root,shell,-1,0,1,0);
+        WebSettings config=shell.getSettings();
+        config.setJavaScriptEnabled(true);config.setDomStorageEnabled(true);
+        config.setAllowFileAccess(false);config.setAllowContentAccess(false);
+        config.setSupportMultipleWindows(true);config.setMediaPlaybackRequiresUserGesture(false);
+        config.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        shell.setWebViewClient(new WebViewClient(){
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
+                String path=req.getUrl().toString();
+                if(!path.startsWith(ORIGIN+"/trial3/"))return null;
+                String file=path.substring((ORIGIN+"/trial3/").length());
+                if(file.matches("[a-zA-Z0-9_-]+[.](m?js|html|css)")){
+                    String type=file.endsWith(".html")?"text/html":file.endsWith(".css")?"text/css":"text/javascript";
+                    try{return new WebResourceResponse(type,"UTF-8",getAssets().open("shell/"+file));}
+                    catch(IOException ignored){}
+                }
+                return new WebResourceResponse("text/plain","UTF-8",404,"Missing",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){
+                return r.isForMainFrame()&&!START.equals(r.getUrl().toString().split("#",2)[0]);
+            }
+        });
+        shell.setWebChromeClient(new WebChromeClient(){
+            @Override public void onPermissionRequest(PermissionRequest req){
+                if(!trusted()||!ORIGIN.equals(req.getOrigin().toString().replaceAll("/$",""))||permission!=null){req.deny();return;}
+                media.clear();
+                java.util.ArrayList<String> ask=new java.util.ArrayList<>();
+                for(String res:req.getResources()){
+                    String p=PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)?android.Manifest.permission.RECORD_AUDIO:
+                         PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)?android.Manifest.permission.CAMERA:null;
+                    if(p==null)continue;
+                    media.add(res);
+                    if(checkSelfPermission(p)!=android.content.pm.PackageManager.PERMISSION_GRANTED)ask.add(p);
+                }
+                if(media.isEmpty()){req.deny();return;}
+                if(ask.isEmpty()){req.grant(media.toArray(new String[0]));return;}
+                permission=req;requestPermissions(ask.toArray(new String[0]),71);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest req){if(permission==req)permission=null;}
+        });
+        if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+            WebViewCompat.addWebMessageListener(shell,"CayCinema",Collections.singleton(ORIGIN),(v,msg,origin,main,reply)->{
+                if(!main||!trusted())return;
+                try {command(new JSONObject(msg.getData()));} catch(Exception ignored){}
+            });
+        }
+        finishMovie();shell.loadUrl(START);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] p,int[] results){
+        super.onRequestPermissionsResult(code,p,results);
+        if(code!=71||permission==null)return;
+        boolean ok=trusted()&&results.length>0;
+        for(int n:results)if(n!=0)ok=false;
+        if(ok)permission.grant(media.toArray(new String[0]));else permission.deny();
+        permission=null;
+    }
+    private void finishMovie(){
+        roomId="";chosen="";picking=selected=fitted=false;
+        dispose();toolbar.setVisibility(View.GONE);bar.setVisibility(View.GONE);
+        area.setVisibility(View.GONE);progress.setVisibility(View.GONE);shell.setVisibility(View.VISIBLE);shell.requestFocus();
+    }
+    private void compact(boolean small){
+        area.setVisibility(View.VISIBLE);
+        toolbar.setVisibility(picking?View.VISIBLE:View.GONE);
+        if(!picking)bar.setVisibility(View.GONE);
+        shell.setVisibility(picking?View.GONE:View.VISIBLE);
+        area.setLayoutParams(new LinearLayout.LayoutParams(-1,0,picking?1f:small?0.42f:0.9f));
+    }
+    private static String publicPage(String u){
+        if(u==null)return "";
+        String clean=u.split("[?#]",2)[0];
+        if(clean.matches("https://(www[.])?(filmmakinesi[.]to/film|hdfilmcehennemi[.]is)/[a-zA-Z0-9_-]{1,200}/?"))return clean;
+        return "";
+    }
+    private void command(JSONObject o) throws Exception {
+        switch(o.optString("type")){
+            case "browse":
+                if(!roomId.isEmpty())return;
+                picking=true;selected=false;chosen="";home();compact(false);break;
+            case "close":finishMovie();break;
+            case "join":{
+                String page=o.getString("page");
+                if(!page.equals("demo")&&(page.isEmpty()||!page.equals(publicPage(page))))return;
+                boolean reuse=selected && page.equals(chosen) && web!=null;
+                picking=selected=false;fitted=false;roomId=o.getString("rid");host=o.optBoolean("host");duration=o.optInt("dur");
+                if(!reuse)show(page.equals("demo")?DEMO:page,page.equals("demo"));
+                compact(false);break;
+            }
+            case "role":host=o.optBoolean("host");break;
+            case "expand":compact(false);fitted=true;runVideo("unfit");break;
+            case "fit":compact(true);fitted=true;runVideo("fit");break;
+            case "control":
+                if(web==null||roomId.isEmpty())return;
+                if(o.optBoolean("toggle")){runVideo("toggle");return;}
+                double at=o.optDouble("at",-1);
+                if(at>=0&&at<=86400)runVideo("sync:"+at+":"+(o.optBoolean("paused")?"1":"0"));
+                break;
+        }
+    }
+    private void runVideo(String cmd){
+        if(web==null||!ready)return;
+        String fn=frames?"(window.__cxTrial2 || "+probe+")":probe;
+        web.evaluateJavascript(fn+"("+JSONObject.quote(cmd)+")",null);
+    }
+    private void report(JSONObject j,String state) throws Exception {
+        if(!trusted())return;
+        int d=j.optInt("duration",0);
+        double t=j.optDouble("time",0);
+        if(!Double.isFinite(t)||t<0||t>86400||d<0||d>86400)return;
+        JSONObject obj=new JSONObject();
+        if(picking&&state.equals("playing")&&d>0){
+            chosen=local?"demo":publicPage(web.getUrl());
+            if(chosen.isEmpty()||(!local&&d<60)){
+                status.setText("Film səhifəsi gözlənilir");
+                detail.setText("FilmMakinesi və ya HDFilmCehennemi film səhifəsində uzun videonu başlat.");
+                return;
+            }
+            picking=false;selected=true;runVideo("pause");compact(true);
+            obj.put("state","selected").put("page",chosen);
+        }else if(!roomId.isEmpty()){
+            if(!state.matches("playing|paused|buffer|ended|error|frame|none|protected"))return;
+            obj.put("state",state).put("rid",roomId);
+            if(!fitted&&d>0&&Math.abs(duration-d)<=2&&(host||state.equals("playing")||t>0)){
+                fitted=true;compact(true);runVideo("fit");
+            }
+        }else return;
+        obj.put("time",t).put("duration",d).put("seek",j.optBoolean("seek"));
+        shell.evaluateJavascript("window.cxSample?.("+obj+")",null);
     }
     private void home(){
         dispose();addr.setText("");addr.clearFocus();root.setFocusableInTouchMode(true);root.requestFocus();
         progress.setVisibility(View.INVISIBLE);bar.setVisibility(View.GONE);
         ScrollView scroll=new ScrollView(this);area.addView(scroll);
         LinearLayout content=row(true);content.setPadding(dp(21),dp(22),dp(21),dp(22));scroll.addView(content);
-        add(content,label("ÇAYXANA    /    SINAQ 2",13,GOLD,true),-1,-2,0,0);
+        add(content,label("ÇAYXANA    /    KİNO 3",13,GOLD,true),-1,-2,0,0);
         add(content,label("Kino brauzeri",30,TEXT,true),-1,-2,0,9);
         add(content,label("Film səhifəsinin linkini yuxarıya yapışdır. Sayt açılanda videonu başlat.",17,DIM,false),-1,-2,0,10);
         add(content,button("Linki yapışdır və aç",true,v->paste()),-1,-2,0,22);
         add(content,button("Sınaq videosu  ·  Çərçivə  ·  20 san",false,v->show(DEMO,true)),-1,-2,0,10);
-        add(content,label("Nəyi yoxlayırıq?",18,TEXT,true),-1,-2,0,30);
-        add(content,label("Video tanınsa, aşağıda keçən vaxt görünəcək. Dayandır və +5 san düymələrini sına.",15,DIM,false),-1,-2,0,9);
-        add(content,label("Bu versiya yalnız sənin telefonunda işləyir. Otağa qoşulmur və başqa istifadəçilərə məlumat göndərmir.",14,DIM,false),-1,-2,0,18);
+        add(content,label("Birlikdə necə baxaq?",18,TEXT,true),-1,-2,0,30);
+        add(content,label("FilmMakinesi və ya HDFilmCehennemi linkini aç. Video başlayanda otağın giriş qaydasını seç.",15,DIM,false),-1,-2,0,9);
+        add(content,label("Dostun da Çayxana Kino 3 ilə daxil olsun. Otağı açanda film səhifəsinin ünvanı və vaxtı Çayxana bazasına yazılır.",14,DIM,false),-1,-2,0,18);
         add(content,label("Yalnız etibar etdiyin HTTPS linklərini aç. Şifrə və kart məlumatı daxil etmə.",13,DIM,false),-1,-2,0,12);
     }
     private void paste(){
@@ -146,7 +286,7 @@ public final class BrowserActivity extends Activity {
         web=new WebView(this);area.addView(web);web.setBackgroundColor(INK);web.requestFocus();
         WebSettings cfg=web.getSettings();cfg.setJavaScriptEnabled(true);cfg.setDomStorageEnabled(!local);
         cfg.setAllowFileAccess(false);cfg.setAllowContentAccess(false);cfg.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        cfg.setSafeBrowsingEnabled(true);cfg.setMediaPlaybackRequiresUserGesture(true);
+        cfg.setSafeBrowsingEnabled(true);cfg.setMediaPlaybackRequiresUserGesture(picking && !local);
         cfg.setSupportMultipleWindows(true);cfg.setJavaScriptCanOpenWindowsAutomatically(false);
         cfg.setGeolocationEnabled(false);cfg.setBlockNetworkLoads(local);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
@@ -172,7 +312,7 @@ public final class BrowserActivity extends Activity {
                 return !allowed(r.getUrl().toString());
             }
             @Override public void onPageStarted(WebView w,String url,Bitmap b){
-                if(w!=web)return;reset();
+                if(w!=web)return;reset();fitted=false;
                 if(!local&&!addr.hasFocus()){addr.setText(url);addr.setSelection(0);}
                 message("Səhifə açılır…","",false,false,false);
             }
@@ -184,7 +324,7 @@ public final class BrowserActivity extends Activity {
                 if(w==web&&req.isForMainFrame()){reset();message("Səhifə açılmadı","Linki və internet bağlantını yoxla.",false,false,false);}
             }
             @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail d){
-                if(w==web){home();Toast.makeText(BrowserActivity.this,"Səhifə bağlandı",Toast.LENGTH_SHORT).show();}return true;
+                if(w==web){if(picking)home();else finishMovie();Toast.makeText(BrowserActivity.this,"Səhifə bağlandı",Toast.LENGTH_SHORT).show();}return true;
             }
         });
         if(local)web.loadDataWithBaseURL(DEMO,demo,"text/html","UTF-8",null);
@@ -212,7 +352,8 @@ public final class BrowserActivity extends Activity {
             busy=false;
             try{
                 JSONObject j=new JSONObject(raw);String state=j.optString("state");
-                switch(state){
+                report(j,state);
+                if(picking)switch(state){
                     case "playing": case "paused": case "buffer": case "ended":
                         boolean playing=state.equals("playing")||state.equals("buffer");
                         String title=state.equals("ended")?"Video bitdi":state.equals("buffer")?"Video yüklənir":playing?"Video oynayır":"Video dayanıb";
@@ -242,13 +383,16 @@ public final class BrowserActivity extends Activity {
             if(resumed)ui.postDelayed(tick,action.equals("status")?750:180);
         });
     }
-    private void back(){if(web==null)finish();else if(!local&&web.canGoBack())web.goBack();else home();}
+    private void back(){if(picking){
+            if(web!=null&&!local&&web.canGoBack())web.goBack();
+            else {finishMovie();shell.evaluateJavascript("window.cxSample?.({state:'cancel'})",null);}
+        }else if(shell.canGoBack())shell.goBack();else moveTaskToBack(true);}
     @Override public void onBackPressed(){back();}
     private void reset(){pending="";result="";beforeSeek=0;ui.removeCallbacks(tick);ready=false;busy=false;version++;}
     private void dispose(){
         reset();WebView old=web;web=null;area.removeAllViews();if(old!=null)old.destroy();
     }
-    @Override protected void onResume(){super.onResume();resumed=true;if(web!=null){web.onResume();read("status");}}
-    @Override protected void onPause(){resumed=false;ui.removeCallbacks(tick);if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onDestroy(){dispose();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();if(shell!=null)shell.onResume();resumed=true;if(web!=null){web.onResume();read("status");}}
+    @Override protected void onPause(){if(shell!=null)shell.onPause();resumed=false;ui.removeCallbacks(tick);if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onDestroy(){dispose();if(shell!=null){root.removeView(shell);shell.destroy();}super.onDestroy();}
 }

@@ -11,6 +11,7 @@ python3 - <<'PYTHON'
 from pathlib import Path
 Path('build/trialAssets/demo.html').write_text(Path('assets/demo.html').read_text().replace('VIDEO_DATA',Path('clock.b64').read_text().strip()))
 PYTHON
+python3 prepare.py
 export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
 bash ../mobile/android/gradlew -p "$PWD" assembleRelease --no-daemon
 cp build/outputs/apk/release/*-unsigned.apk "$OUT/aligned.apk"
