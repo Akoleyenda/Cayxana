@@ -10,18 +10,33 @@ export const ACC = { all: ['globe', 'Hamıya açıq', 'Hamı otağa qoşula bil�
 export const accOf = (r) => (ACC[r?.cfg?.acc] ? r.cfg.acc : 'all');
 export const members = (r) => Object.entries(r?.members || {}).map(([uid, m]) => ({ uid, ...(typeof m === 'object' ? m : { n: m }) })).sort((a, b) => (a.t || 0) - (b.t || 0));
 export const posOf = (n) => (!n ? 0 : n.paused ? n.pos || 0 : Math.max(0, (now() - n.startAt) / 1000));
+export const canInvite = (r, uid) => !!r?.owner && !r.members?.[uid] && (!r.banned?.[uid] || r.owner === S.uid);
 export const isInvited = (rid) => Object.values(S.inbox).some((x) => x?.inv?.rid === rid);
 export const mayJoin = (rid, r) => r && !r.banned?.[S.uid] && (S.admin || r.owner === S.uid || accOf(r) !== 'friends' || S.friends[r.owner] === 'ok' || isInvited(rid));
 
 let R = null; // açıq otaq
 export const currentRoom = () => R?.rid || null;
 
-export async function createRoom(v) {
-  const r = push(at('rooms'));
-  try {
-    await set(r, { v: 2, name: v.title.slice(0, 80), owner: S.uid, ownerNick: S.me.nick, created: serverTimestamp(), cfg: { acc: 'all', ctl: 'all', add: 'all', auto: true }, now: track(v), members: { [S.uid]: memberRec() } });
-    go('room/' + r.key);
-  } catch (e) { fail(e); }
+export function createRoom(v) {
+  const title = 'Otağa kim qoşula bilər?';
+  const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>
+    <div class="card list">${Object.entries(ACC).map(([key, [icon, label, hint]]) =>
+      `<button class="li" data-access="${key}">${ic(icon)}<span><b>${label}</b><small>${hint}</small></span>${ic('next')}</button>`
+    ).join('')}</div><button class="btn wide ghost" data-a="close">Geri</button>`, { label: title });
+  s.body.onclick = async (e) => {
+    const acc = e.target.closest('[data-access]')?.dataset.access;
+    if (!Object.hasOwn(ACC, acc) || s.body.inert) return;
+    s.body.inert = true;
+    try {
+      const r = push(at('rooms'));
+      await set(r, {
+        v: 2, name: v.title.slice(0, 80), owner: S.uid, ownerNick: S.me.nick, created: serverTimestamp(),
+        cfg: { acc, picked: true, ctl: 'all', add: 'all', auto: true },
+        now: track(v), members: { [S.uid]: memberRec() },
+      });
+      go('room/' + r.key);
+    } catch (e) { s.body.inert = false; fail(e); }
+  };
 }
 const memberRec = (x = {}) => ({ n: S.me.nick, p: S.me.photoId || null, t: serverTimestamp(), ...x });
 const hist = (n) => Object.values(n?.h || {}).filter((x) => isVid(x?.v)); // baza siyahını obyekt kimi qaytara bilər
@@ -36,7 +51,7 @@ export async function enterRoom(rid) {
   const r = (await get(at('rooms/' + rid)).catch(() => null))?.val();
   if (location.hash !== '#room/' + rid) return;
   if (!r?.owner) { toast('Bu otaq artıq bağlanıb'); return go('home'); }
-  if (r.banned?.[S.uid] && !S.admin) { toast('Bu otağa girişin bağlanıb'); return go('home'); }
+  if (r.banned?.[S.uid]) { toast('Yalnız otaq sahibi səni yenidən dəvət edə bilər'); return go('home'); }
   if (!mayJoin(rid, r)) { toast('Bu otaq yalnız sahibinin dostları üçündür'); return go('home'); }
   open(rid, r);
 }
@@ -73,7 +88,9 @@ function open(rid, first) {
     if (X.dead) return; const v = s.val();
     if (!v?.owner) { toast('Otaq bağlandı'); exitRoom(true); if (location.hash === '#room/' + rid) go('home'); return; }
     const old = X.r; X.r = v;
-    if (v.banned?.[S.uid] && !S.admin) { toast('Otaqdan çıxarıldın'); exitRoom(); if (location.hash === '#room/' + rid) go('home'); return; }
+    if (v.banned?.[S.uid]) { toast('Otaqdan qovuldun. Yalnız otaq sahibi səni geri çağıra bilər.'); exitRoom(); if (location.hash === '#room/' + rid) go('home'); return; }
+    // Əvvəlki dəvət qovulandan sonra yenidən dəvətə mane olmasın.
+    X.inv?.forEach((uid) => { if (v.banned?.[uid]) X.inv.delete(uid); });
     const ms = members(v), ids = new Set(ms.map((m) => m.uid));
     if (known) for (const m of ms) if (!known.has(m.uid) && m.uid !== S.uid) X.notes.push({ ts: now(), k: 'join', m });
     known = ids;
@@ -159,10 +176,11 @@ function open(rid, first) {
 
   /* ---- söhbət ---- */
   const mark = (t) => esc(t).replace(/@([\p{L}\d_]{3,15})/gu, (m, n) => `<b class="men ${n === S.me.nick ? 'me' : ''}">${m}</b>`).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
+  const guests = () => friendIds().filter((f) => canInvite(X.r, f))
+    .sort((a, b) => Number(!!S.online[b]) - Number(!!S.online[a]));
   function intro() {
-    const fr = friendIds().filter((f) => !X.r.members?.[f]).sort((a, b) => (S.online[b] ? 1 : 0) - (S.online[a] ? 1 : 0)).slice(0, 12), a = accOf(X.r);
-    // otağın sahibi bir dəfə seçəndən sonra bu sual bir daha görünmür (dəyişmək üçün: aşağıda sağdakı düymə)
-    return `<div class="intro">${X.r.owner === S.uid && !X.r.cfg?.picked ? `<p>${ic(ACC[a][0])}<span>Otağa kim qoşula bilsin?</span></p><div class="acc">${Object.entries(ACC).map(([k, v]) => `<button data-r="acc" data-v="${k}" class="${a === k ? 'on' : ''}" aria-pressed="${a === k}">${ic(v[0])}<span>${v[1]}</span></button>`).join('')}</div>` : ''}
+    const fr = guests().slice(0, 12);
+    return `<div class="intro">
       <p>${ic('addu')}<span>Birlikdə dinləmək üçün dostlarını çağır</span></p>
       <div class="invr">${fr.map((f) => `<button data-r="invite" data-u="${f}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}<button data-r="share"><span class="av m icon">${ic('share')}</span><span>Paylaş</span></button></div></div>`;
   }
@@ -241,11 +259,10 @@ function open(rid, first) {
     img: () => pickFile(async (f) => { try { const img = await shrink(f); tab('chat'); await say('Şəkil', { img }); } catch (e) { if (typeof e === 'string') toast(e); } }),
     inv: () => invSheet(), invite: async (d) => { if (X.inv?.has(d.u)) return; if (await sendInv(d.u)) chat(); },
     share: () => shareLink('Çayxanada birlikdə dinləyək: ' + (X.r.now?.title || ''), `${location.origin}/#room/${rid}`),
-    acc: (d) => setAcc(d.v),
     mic: async () => { if (X.voice.joined) return X.voice.leave(); if (await X.voice.join(false)) toast('Səsdəsən, otaqdakılar səni eşidir'); }, cam: () => X.voice.camera(), mute: () => (X.voice.joined ? X.voice.mute() : null),
   };
   const setAcc = (v) => X.r.owner === S.uid && ACC[v] && update(at(`rooms/${rid}/cfg`), { acc: v, picked: true }).then(() => toast(ACC[v][2]));
-  const sendInv = async (u) => { const ok = await invite(u, rid, X.r.now); if (ok) (X.inv ||= new Set()).add(u); return ok; };
+  const sendInv = async (u) => { const ok = await invite(u, rid, X.r.now); if (ok && !X.r.banned?.[u]) (X.inv ||= new Set()).add(u); return ok; };
   async function add(v, play) {
     try {
       const n = X.r.now;
@@ -262,12 +279,16 @@ function open(rid, first) {
   }
   function whoSheet() {
     const s = sheet('', { cls: 'side', label: 'Otaqdakılar' });
-    liveSheet(s, () => { const ms = members(X.r); s.body.innerHTML = `<h2>Otaqdakılar <em>${ms.length}</em></h2><div class="rows">${ms.map((m) => { const vp = X.voice.peers[m.uid], f = S.friends[m.uid], me = m.uid === S.uid; return `<div class="row"><button class="rowb" data-w="prof" data-u="${esc(m.uid)}">${av(m)}<div><b>${esc(m.n)}${m.uid === X.r.owner ? ic('crown', 'own') : ''}</b><small>${me ? 'Sən' : vp ? (vp.muted ? 'Səsdə, mikrofonu bağlı' : 'Danışır') : 'Dinləyir'}</small></div></button>${me ? '' : f === 'ok' ? '' : f === 'sent' ? `<span class="ib off" title="Təklif göndərilib">${ic('wait')}</span>` : `<button class="ib" data-w="add" data-u="${esc(m.uid)}" data-n="${esc(m.n)}" aria-label="Dost əlavə et">${ic('addu')}</button>`}${!me && owner() ? `<button class="ib" data-w="kick" data-u="${esc(m.uid)}" data-n="${esc(m.n)}" aria-label="Otaqdan çıxar">${ic('out')}</button>` : ''}</div>`; }).join('')}</div><button class="btn wide ghost" data-w="inv">${ic('addu')}Dost dəvət et</button>`; });
-    s.body.onclick = async (e) => { const b = e.target.closest('[data-w]'); if (!b) return; const { w, u, n } = b.dataset; if (w === 'prof') openProfile(u); if (w === 'add') addFriend(u); if (w === 'inv') invSheet(); if (w === 'kick' && await ask(`${n} çıxarılsın?`, 'O, bu otağa yenidən qoşula bilməyəcək.', 'Çıxar', true)) update(at('rooms/' + rid), { [`banned/${u}`]: true, [`members/${u}`]: null }).catch(fail); };
+    liveSheet(s, () => { const ms = members(X.r); s.body.innerHTML = `<h2>Otaqdakılar <em>${ms.length}</em></h2><div class="rows">${ms.map((m) => { const vp = X.voice.peers[m.uid], f = S.friends[m.uid], me = m.uid === S.uid; return `<div class="row"><button class="rowb" data-w="prof" data-u="${esc(m.uid)}">${av(m)}<div><b>${esc(m.n)}${m.uid === X.r.owner ? ic('crown', 'own') : ''}</b><small>${me ? 'Sən' : vp ? (vp.muted ? 'Səsdə, mikrofonu bağlı' : 'Danışır') : 'Dinləyir'}</small></div></button>${me ? '' : f === 'ok' ? '' : f === 'sent' ? `<span class="ib off" title="Təklif göndərilib">${ic('wait')}</span>` : `<button class="ib" data-w="add" data-u="${esc(m.uid)}" data-n="${esc(m.n)}" aria-label="Dost əlavə et">${ic('addu')}</button>`}${!me && owner() ? `<button class="ib" data-w="kick" data-u="${esc(m.uid)}" data-n="${esc(m.n)}" aria-label="Otaqdan qov" title="Otaqdan qov">${ic('out')}</button>` : ''}</div>`; }).join('')}</div><button class="btn wide ghost" data-w="inv">${ic('addu')}Dost dəvət et</button>`; });
+    s.body.onclick = async (e) => { const b = e.target.closest('[data-w]'); if (!b) return; const { w, u, n } = b.dataset; if (w === 'prof') openProfile(u); if (w === 'add') addFriend(u); if (w === 'inv') invSheet();
+      if (w !== 'kick' || !await ask(`${n} otaqdan qovulsun?`, 'Yalnız otaq sahibi yenidən dəvət etsə, bu otağa qayıda bilər.', 'Otaqdan qov', true)) return;
+      if (X.dead || !owner() || !X.r.members?.[u]) return;
+      update(at('rooms/' + rid), { [`banned/${u}`]: true, [`members/${u}`]: null }).catch(fail);
+    };
   }
   function invSheet() {
     const s = sheet('', { label: 'Dost dəvət et' }); 
-    liveSheet(s, () => { const fr = friendIds().filter((f) => !X.r.members?.[f]).sort((a, b) => (S.online[b] ? 1 : 0) - (S.online[a] ? 1 : 0)); s.body.innerHTML = `<h2>Dostlarını çağır</h2><button class="btn wide" data-r3="link">${ic('share')}Otağın linkini göndər</button><div class="rows">${fr.map((f) => { const u = S.online[f] || S.fr?.[f] || { nick: '…' }, d = X.inv?.has(f); return `<div class="row">${av(u, '', S.online[f] ? 'on' : '')}<div><b>${esc(u.nick)}</b><small>${S.online[f] ? 'Onlayn' : 'Oflayn'}</small></div><button class="btn sm ${d ? 'ghost' : ''}" data-r3="inv" data-u="${esc(f)}" ${d ? 'disabled' : ''}>${d ? 'Göndərildi' : 'Dəvət et'}</button></div>`; }).join('') || '<p class="empty">Burada dostların görünəcək. Hələlik linki WhatsApp-da paylaşa bilərsən.</p>'}</div>`; });
+    liveSheet(s, () => { const fr = guests(); s.body.innerHTML = `<h2>Dostlarını çağır</h2><button class="btn wide" data-r3="link">${ic('share')}Otağın linkini göndər</button><div class="rows">${fr.map((f) => { const u = S.online[f] || S.fr?.[f] || { nick: '…' }, d = X.inv?.has(f); return `<div class="row">${av(u, '', S.online[f] ? 'on' : '')}<div><b>${esc(u.nick)}</b><small>${S.online[f] ? 'Onlayn' : 'Oflayn'}</small></div><button class="btn sm ${d ? 'ghost' : ''}" data-r3="inv" data-u="${esc(f)}" ${d ? 'disabled' : ''}>${d ? 'Göndərildi' : X.r.banned?.[f] ? 'Yenidən dəvət et' : 'Dəvət et'}</button></div>`; }).join('') || '<p class="empty">Burada dostların görünəcək. Hələlik linki WhatsApp-da paylaşa bilərsən.</p>'}</div>`; });
     s.body.onclick = async (e) => { const b = e.target.closest('[data-r3]'); if (!b) return; if (b.dataset.r3 === 'link') return H.share(); b.disabled = true; if (await sendInv(b.dataset.u)) emit('roomx'); else b.disabled = false; };
   }
   function setSheet() {

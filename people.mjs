@@ -1,7 +1,7 @@
 // Dostlar, rastlaşdıqların, bloklananlar, şəxsi yazışma, profil pəncərəsi, qalereya.
 import { S, on, emit, now, at, get, set, update, push, remove, onValue, serverTimestamp, query, limitToLast, increment, $, $$, esc, clean, ago, toast, fail, prefs, setPref, ic, av, hues, pic, picTag, getUser, api, shrink, isImg, pickFile, sheet, go, ask, errText, thumb, isVid, A, auth, token, fly, store, flag, country } from './core.mjs';
 import { sendPush, pushState, enablePush, disablePush } from './push.mjs';
-import { currentRoom, createRoom, mayJoin, members, posOf } from './room.mjs';
+import { currentRoom, createRoom, canInvite, mayJoin, members, posOf } from './room.mjs';
 
 const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
 const when = (t) => { const d = new Date(t), h = d.toTimeString().slice(0, 5); return d.toDateString() === new Date().toDateString() ? 'Bu gün ' + h : `${d.getDate()} ${MON[d.getMonth()]}, ${h}`; };
@@ -22,10 +22,30 @@ async function report(u, nick) { const s = sheet(`<h2>Şikayət et</h2><p class=
 /* ---------- mesaj və dəvət ---------- */
 async function sendDm(o, text, x = {}, prev = text) {
   if (S.friends[o] !== 'ok') throw 'Yalnız dostlarına yaza bilərsən';
-  await push(at(`dm/${cidOf(o)}/msgs`), { from: S.uid, text, ts: serverTimestamp(), ...x });
+  const path = `dm/${cidOf(o)}/msgs`;
+  const msg = { from: S.uid, text, ts: serverTimestamp(), ...x };
+  if (!x.inv) await push(at(path), msg);
   const nick = (await getUser(o))?.nick || '?';
-  update(at('/'), { [`inbox/${S.uid}/${o}/nick`]: nick, [`inbox/${S.uid}/${o}/last`]: 'Sən: ' + prev, [`inbox/${S.uid}/${o}/ts`]: serverTimestamp(), [`inbox/${S.uid}/${o}/unread`]: 0,
-    [`inbox/${o}/${S.uid}/nick`]: S.me.nick, [`inbox/${o}/${S.uid}/last`]: prev, [`inbox/${o}/${S.uid}/ts`]: serverTimestamp(), [`inbox/${o}/${S.uid}/unread`]: increment(1), ...(x.inv ? { [`inbox/${o}/${S.uid}/inv`]: { ...x.inv, ts: serverTimestamp() } } : {}) }).then(() => sendPush(o, x.inv ? 'inv' : 'dm')).catch((e) => console.warn(e));
+  const from = `inbox/${S.uid}/${o}`, to = `inbox/${o}/${S.uid}`;
+  const changes = {
+    [from + '/nick']: nick, [from + '/last']: 'Sən: ' + prev, [from + '/ts']: serverTimestamp(), [from + '/unread']: 0,
+    [to + '/nick']: S.me.nick, [to + '/last']: prev, [to + '/ts']: serverTimestamp(), [to + '/unread']: increment(1),
+  };
+  if (x.inv) {
+    const { rid } = x.inv;
+    const room = S.rooms?.[rid];
+    if (!rid || rid !== currentRoom() || !room?.owner) throw 'Otaq bağlanıb';
+    if (room.members?.[o]) throw 'Artıq otaqdadır';
+    if (!canInvite(room, o)) throw 'Bu adamı yalnız otaq sahibi geri çağıra bilər';
+    changes[path + '/' + push(at(path)).key] = msg;
+    changes[to + '/inv'] = { ...x.inv, ts: serverTimestamp() };
+    // Dəvət və yalnız bu otaqdakı qadağanın silinməsi birlikdə təsdiqlənir.
+    if (room.owner === S.uid && room.banned?.[o]) changes[`rooms/${rid}/banned/${o}`] = null;
+    await update(at('/'), changes);
+    sendPush(o, 'inv');
+  } else {
+    update(at('/'), changes).then(() => sendPush(o, 'dm')).catch((e) => console.warn(e));
+  }
 }
 export async function invite(u, rid, n) {
   try { await sendDm(u, 'Otağa dəvət: ' + (n?.title || 'birlikdə dinləyək').slice(0, 120), { inv: { rid, title: (n?.title || '').slice(0, 120), vid: n?.vid || null } }, 'Səni otağa dəvət edir'); toast('Dəvət göndərildi'); return true; }
@@ -186,7 +206,7 @@ export function openProfile(u) {
   const draw = () => {
     if (!x) return; const o = S.online[u], f = S.friends[u], r = o?.room && S.rooms?.[o.room], mine = currentRoom(); backdrop(s, x);
     s.body.innerHTML = `${head(x, o?.c, o ? 'Onlayn' : '')}<div class="pact">${f === 'ok' ? `<button class="btn" data-p="chat">${ic('chat')}Yaz</button>` : f === 'sent' ? `<button class="btn ghost" data-p="cancel">${ic('wait')}Təklifi geri götür</button>` : f === 'got' ? `<button class="btn" data-p="yes">${ic('check')}Dostluğu qəbul et</button>` : `<button class="btn" data-p="add">${ic('addu')}Dost əlavə et</button>`}
-      ${f === 'ok' && mine && S.rooms?.[mine] && !S.rooms[mine].members?.[u] ? `<button class="btn ghost" data-p="inv">${ic('play')}Otağa çağır</button>` : ''}</div>
+      ${f === 'ok' && mine && canInvite(S.rooms?.[mine], u) ? `<button class="btn ghost" data-p="inv">${ic('play')}Otağa çağır</button>` : ''}</div>
       ${r && o.room !== mine && mayJoin(o.room, r) ? `<button class="nowc" data-p="room"><img src="${thumb(r.now?.vid)}" alt=""><div><small>İndi dinləyir</small><b class="t2">${esc(r.now?.title || 'Otaqdadır')}</b></div><span class="btn sm">Qoşul</span></button>` : ''}
       ${sections(x, u, ph, fr, { all: true })}
       <div class="card list"><button class="li" data-p="rep"><span><b>Şikayət et</b></span>${ic('flag')}</button>${f === 'ok' ? `<button class="li" data-p="unf"><span><b>Dostluqdan çıxar</b></span>${ic('x')}</button>` : ''}<button class="li red" data-p="${S.ignore[u] ? 'unblock' : 'block'}"><span><b>${S.ignore[u] ? 'Blokdan çıxar' : 'Blokla'}</b></span>${ic('block')}</button></div>`;
