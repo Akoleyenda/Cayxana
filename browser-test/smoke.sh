@@ -20,7 +20,7 @@ for i in $(seq 1 60); do
 done
 adb shell input keyevent 82
 adb install Cayxana_Sinaq.apk
-adb shell am start -W -n az.cayxana.browsertrial/.BrowserActivity
+adb shell am start -W -n az.cayxana.browsertrial2/.BrowserActivity
 mkdir -p screenshots
 python3 - <<'PY'
 import subprocess as sp, time, re, xml.etree.ElementTree as ET

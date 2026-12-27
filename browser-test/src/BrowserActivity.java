@@ -1,4 +1,9 @@
-package az.cayxana.browsertrial;
+package az.cayxana.browsertrial2;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.util.Collections;
+import java.util.UUID;
 
 import android.app.Activity;
 import android.content.*;
@@ -28,6 +33,10 @@ public final class BrowserActivity extends Activity {
     private TextView status, detail, toggle, forward;
     private ProgressBar progress;
     private String probe, demo;
+    private boolean frames;
+    private int beforeSeek;
+    private String pending="", result="";
+    private long deadline;
     private boolean resumed, ready, busy, local;
     private long version;
     private final Runnable tick=()->read("status");
@@ -100,11 +109,11 @@ public final class BrowserActivity extends Activity {
         progress.setVisibility(View.INVISIBLE);bar.setVisibility(View.GONE);
         ScrollView scroll=new ScrollView(this);area.addView(scroll);
         LinearLayout content=row(true);content.setPadding(dp(21),dp(22),dp(21),dp(22));scroll.addView(content);
-        add(content,label("ÇAYXANA    /    SINAQ",13,GOLD,true),-1,-2,0,0);
+        add(content,label("ÇAYXANA    /    SINAQ 2",13,GOLD,true),-1,-2,0,0);
         add(content,label("Kino brauzeri",30,TEXT,true),-1,-2,0,9);
         add(content,label("Film səhifəsinin linkini yuxarıya yapışdır. Sayt açılanda videonu başlat.",17,DIM,false),-1,-2,0,10);
         add(content,button("Linki yapışdır və aç",true,v->paste()),-1,-2,0,22);
-        add(content,button("Sınaq videosu  ·  20 san",false,v->show(DEMO,true)),-1,-2,0,10);
+        add(content,button("Sınaq videosu  ·  Çərçivə  ·  20 san",false,v->show(DEMO,true)),-1,-2,0,10);
         add(content,label("Nəyi yoxlayırıq?",18,TEXT,true),-1,-2,0,30);
         add(content,label("Video tanınsa, aşağıda keçən vaxt görünəcək. Dayandır və +5 san düymələrini sına.",15,DIM,false),-1,-2,0,9);
         add(content,label("Bu versiya yalnız sənin telefonunda işləyir. Otağa qoşulmur və başqa istifadəçilərə məlumat göndərmir.",14,DIM,false),-1,-2,0,18);
@@ -141,6 +150,14 @@ public final class BrowserActivity extends Activity {
         cfg.setSupportMultipleWindows(true);cfg.setJavaScriptCanOpenWindowsAutomatically(false);
         cfg.setGeolocationEnabled(false);cfg.setBlockNetworkLoads(local);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        frames=false;
+        if(!local && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
+            String script=asset("frames.js").replace("__CX_SESSION__",UUID.randomUUID().toString())+"("+probe+");";
+            try{
+                WebViewCompat.addDocumentStartJavaScript(web,script,Collections.singleton("*"));
+                frames=true;
+            }catch(RuntimeException ignored){ frames=false; }
+        }
         web.setDownloadListener((a,b,c,d,e)->Toast.makeText(this,"Sınaq brauzeri fayl yükləmir",Toast.LENGTH_SHORT).show());
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView w,int n){
@@ -149,7 +166,8 @@ public final class BrowserActivity extends Activity {
         });
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
-                if(w!=web||local)return true;
+                if(w!=web)return true;
+                if(local)return r.isForMainFrame()||!"about".equals(r.getUrl().getScheme());
                 if(!r.isForMainFrame())return !"https".equalsIgnoreCase(r.getUrl().getScheme());
                 return !allowed(r.getUrl().toString());
             }
@@ -183,7 +201,13 @@ public final class BrowserActivity extends Activity {
     private void read(String action){
         if(!resumed||web==null||!ready||busy)return;
         ui.removeCallbacks(tick);busy=true;long id=version;
-        web.evaluateJavascript(probe+"("+JSONObject.quote(action)+")",raw->{
+        if(!action.equals("status")){
+            pending=action.equals("forward")?"seek":toggle.getText().toString().equals("Dayandır")?"pause":"play";
+            deadline=SystemClock.elapsedRealtime()+3000;
+            result="Yoxlanılır…";
+        }
+        String fn=frames?"(window.__cxTrial2 || "+probe+")":probe;
+        web.evaluateJavascript(fn+"("+JSONObject.quote(action)+")",raw->{
             if(id!=version)return;
             busy=false;
             try{
@@ -192,10 +216,25 @@ public final class BrowserActivity extends Activity {
                     case "playing": case "paused": case "buffer": case "ended":
                         boolean playing=state.equals("playing")||state.equals("buffer");
                         String title=state.equals("ended")?"Video bitdi":state.equals("buffer")?"Video yüklənir":playing?"Video oynayır":"Video dayanıb";
-                        int duration=j.optInt("duration");
-                        message(title+"  ·  "+clock(j.optInt("time"))+(duration>0?" / "+clock(duration):""),
-                            j.optBoolean("seek")?"":"İrəli keçid hazır deyil.",true,playing,j.optBoolean("seek"));break;
-                    case "frame":message("Video hələ tanınmadı","Pleyer ayrıca çərçivədə ola bilər. Səhifədə videonu başlat.",false,false,false);break;
+                        int duration=j.optInt("duration"), now=j.optInt("time");
+                        if(!pending.isEmpty()){
+                            boolean success=pending.equals("seek")?now>=beforeSeek+4 || (duration>0 && now>=duration-1 && now>beforeSeek)
+                                :pending.equals("play")?state.equals("playing"):state.equals("paused");
+                            if(success){
+                                result=pending.equals("seek")?"İrəli keçdi":pending.equals("pause")?"Dayandı":"Başladı";
+                                pending="";
+                            }else if(SystemClock.elapsedRealtime()>deadline){
+                                result="Əmr təsdiqlənmədi. Videoya toxun.";
+                                pending="";
+                            }
+                        }
+                        if(pending.isEmpty())beforeSeek=now;
+                        String source=j.optBoolean("embedded")?"Çərçivə":"Səhifə";
+                        String info=result.isEmpty()?(j.optBoolean("seek")?"İdarəetməni sına":"İrəli keçid hazır deyil"):result;
+                        message(title+"  ·  "+clock(now)+(duration>0?" / "+clock(duration):""),
+                            source+"  ·  "+info,true,playing,j.optBoolean("seek"));break;
+                    case "frame":message("Çərçivə tapıldı",frames?"Görünən video cavab vermir. Saytda Play bas.":"Çərçivə dəstəyi yoxdur. Android System WebView-i yenilə.",false,false,false);break;
+                    case "protected":message("Qorunan video","İdarəetmə sınağı mövcud deyil.",false,false,false);break;
                     case "error":message("Video xətası","Saytdakı pleyeri yoxla.",false,false,false);break;
                     default:message("Video gözlənilir","Səhifədə videonu başlat.",false,false,false);
                 }
@@ -205,7 +244,7 @@ public final class BrowserActivity extends Activity {
     }
     private void back(){if(web==null)finish();else if(!local&&web.canGoBack())web.goBack();else home();}
     @Override public void onBackPressed(){back();}
-    private void reset(){ui.removeCallbacks(tick);ready=false;busy=false;version++;}
+    private void reset(){pending="";result="";beforeSeek=0;ui.removeCallbacks(tick);ready=false;busy=false;version++;}
     private void dispose(){
         reset();WebView old=web;web=null;area.removeAllViews();if(old!=null)old.destroy();
     }
