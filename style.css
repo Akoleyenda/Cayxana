@@ -163,3 +163,9 @@ footer.rbar .ib{width:37px;height:42px}.mics{display:flex;align-items:center;mar
 #room.webfilm.filmwide:not(.min):not(.dom) .vid{height:62dvh;max-height:62dvh;aspect-ratio:auto}
 #room.webfilm:not(.min):not(.dom) .vid:has(iframe){height:42dvh;max-height:52dvh;aspect-ratio:auto}
 #room.webfilm.filmwide:not(.min):not(.dom) .vid:has(iframe){height:65dvh;max-height:65dvh}
+#room.externalfilm:not(.min):not(.dom) .vid{aspect-ratio:auto;height:auto;max-height:none}
+.externalfilm .filmopen{position:relative;gap:9px;padding:15px 16px 5px;text-align:center}
+.externalfilm .filmopen b{text-transform:capitalize}
+.externalfilm .filmopen small{color:var(--txt);opacity:.8;line-height:1.4;max-width:34ch}
+.externalfilm .filmopen a{min-height:42px}
+#room.externalfilm.min .vid,#room.externalfilm.dom .vid{display:none}

@@ -1,4 +1,4 @@
-import {S,$,sheet,ic,esc,at,update,now,mmss,fail} from './core.mjs';
+import {S,$,sheet,ic,esc,copy,at,update,now,mmss,fail} from './core.mjs';
 import {source,snapshot} from './sync.mjs';
 
 export function directVideo(value){
@@ -19,7 +19,7 @@ export function webMode(c){
 export function browse(create){
   const s=sheet(`<h2>Brauzer</h2><form class="filmform">
     <label class="find">${ic('globe')}<input type="url" inputmode="url" aria-label="Film linki" placeholder="Film linkini yapışdır" required maxlength="1024" autocomplete="off"></label>
-    <p class="hint">FilmMakinesi və HDFilmCehennemi üçün ortaq geri sayım var. Videonu hər kəs özü başladır.</p>
+    <p class="hint">FilmMakinesi ayrıca vərəqdə açılır. FilmMakinesi və HDFilmCehennemi üçün ortaq geri sayım var. Videonu hər kəs özü başladır.</p>
     <p class="hint">Avtomatik sinxron üçün açıq MP4 və ya WebM linki daxil et. Link otaqda paylaşılacaq.</p>
     <p role="alert" hidden></p><button class="btn wide">Davam et</button></form>`,{label:'Brauzer'});
   const input=s.body.querySelector('input');
@@ -43,6 +43,8 @@ export function browse(create){
 export function mountWeb(X){
   const box=$('#room'),slot=box.querySelector('.vid'),controls=box.querySelector('.nowline');
   const c=X.r.cinema,page=movieUrl(c),file=c.mode==='file',url=new URL(page);
+  // FilmMakinesi rejects embedded navigation. Open it only on a user tap.
+  const separate=!file && /^(www\.)?filmmakinesi\.to$/.test(url.hostname);
   const host=()=>X.r.owner===S.uid;
   const time=m=>m.paused || m.resumeAt>now()?m.pos:Math.max(0,(now()-m.startAt)/1000);
   const write=patch=>{
@@ -86,15 +88,16 @@ export function mountWeb(X){
       follow();
       status.textContent=error?'Video açılmadı. Linki yoxla.':!opened?'Videonu aç':blocked?'Videoda ▶ bas':host()?'Sən idarə edirsən':m.paused?'Otaqda dayandırılıb':'Otaqla sinxron';
     }else{
-      clock.textContent=m.paused?'3 san say':'Vaxtı saxla';
+      clock.textContent=m.paused?(separate?'10 san say':'3 san say'):'Vaxtı saxla';
       status.textContent=left>0?'Sıfırda videonu başlat':m.paused?'Ortaq vaxt dayanıb · Pleyer əl ilə':'Ortaq vaxt · Pleyer əl ilə';
+      if(separate && left>0)status.textContent='Başlama vaxtı · '+new Date(m.resumeAt||m.startAt).toTimeString().slice(0,8);
     }
   }
   clock.onclick=()=>{
     const m=X.r.cinema;
     if(!host()||file||!m)return;
     const pos=time(m);
-    const resumeAt=now()+(m.paused?3000:0);
+    const resumeAt=now()+(m.paused?(separate?10000:3000):0);
     write({paused:!m.paused,pos,resumeAt,startAt:resumeAt-pos*1000});
   };
   function open(){
@@ -119,18 +122,30 @@ export function mountWeb(X){
     }
     draw();
   }
-  slot.innerHTML=`<div class="filmopen"><b>${esc(url.hostname)}</b><button class="btn sm">${ic('play')} ${file?'Videonu aç':'Filmi otaqda aç'}</button></div>`;
-  slot.querySelector('button').onclick=open;
-  const link=document.createElement('button');link.className='filmlink';
-  link.textContent=file?'Videonu ayrıca aç':'Səhifə açılmır? Ayrıca vərəqdə aç ↗';
-  link.onclick=openPage;
-  box.querySelector('.nowrap').append(link);
-  if(!file&&host()&&c.mode==='clock')open();
+  if(separate){
+    expand.hidden=true;
+    box.classList.add('externalfilm');
+    slot.innerHTML=`<div class="filmopen">
+      <b>${esc(c.title || 'FilmMakinesi')}</b>
+      <small>FilmMakinesi ayrıca vərəqdə açılır. Filmi hər kəs özü başladır.</small>
+      <a class="btn sm" href="${esc(page)}" target="_blank" rel="noopener noreferrer">${ic('play')} Filmi aç ↗</a>
+      <button class="filmlink">Linki kopyala</button>
+    </div>`;
+    slot.querySelector('button').onclick=()=>copy(page);
+  }else{
+    slot.innerHTML=`<div class="filmopen"><b>${esc(url.hostname)}</b><button class="btn sm">${ic('play')} ${file?'Videonu aç':'Filmi otaqda aç'}</button></div>`;
+    slot.querySelector('button').onclick=open;
+    const link=document.createElement('button');link.className='filmlink';
+    link.textContent=file?'Videonu ayrıca aç':'Səhifə açılmır? Ayrıca vərəqdə aç ↗';
+    link.onclick=openPage;
+    box.querySelector('.nowrap').append(link);
+    if(!file&&host()&&c.mode==='clock')open();
+  }
   draw();
   const timer=setInterval(draw,450);
   return ()=>{
     clearInterval(timer);
     if(video){video.pause();video.removeAttribute('src');video.load();}
-    slot.innerHTML='';box.classList.remove('film','webfilm','filmwide');
+    slot.innerHTML='';box.classList.remove('film','webfilm','filmwide','externalfilm');
   };
 }
