@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "650573407531",
+    "firebase_url": "https://cayxana-50e94-default-rtdb.europe-west1.firebasedatabase.app",
+    "project_id": "cayxana-50e94",
+    "storage_bucket": "cayxana-50e94.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:650573407531:android:e95773795a46ceb367116e",
+        "android_client_info": {
+          "package_name": "az.cayxana.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0HYPy7Hn3HhEhooQ_ao_LwaKhe-uOFBI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
