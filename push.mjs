@@ -1,5 +1,5 @@
 // Telefona bildiriş: brauzer və PWA-da Web Push, Android tətbiqində FCM.
-import { S, on, emit, api, prefs, store, toast, go } from './core.mjs';
+import { S, emit, api, store, toast, go } from './core.mjs';
 
 const native = () => window.Capacitor?.Plugins?.PushNotifications || null; // yalnız bildirişli APK-da olur
 const webOk = () => !window.Capacitor?.isNativePlatform?.() && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
@@ -11,7 +11,7 @@ export function pushState() { // on | off | ask | denied | none
   if (!webOk()) return 'none';
   return Notification.permission === 'denied' ? 'denied' : Notification.permission !== 'granted' ? 'ask' : off() ? 'off' : 'on';
 }
-const save = async (d) => { dev = d; const k = S.uid + JSON.stringify(d).slice(-60) + prefs.onlyFriends, l = store.get('cx_push', {}); if (l.k === k && Date.now() - l.t < 864e5) return; await api('/api/push', { action: 'reg', of: prefs.onlyFriends, ...d }); store.set('cx_push', { k, t: Date.now() }); };
+const save = async (d) => { dev = d; const k = S.uid + JSON.stringify(d).slice(-60), l = store.get('cx_push', {}); if (l.k === k && Date.now() - l.t < 864e5) return; await api('/api/push', { action: 'reg', ...d }); store.set('cx_push', { k, t: Date.now() }); };
 function wire(p) {
   if (wired) return; wired = true;
   p.addListener('registration', (t) => S.uid && save({ token: t.value }).catch((e) => console.warn('push', e)));
@@ -49,4 +49,3 @@ export async function disablePush(keep = false) {
   dev = null; emit('home');
 }
 export const sendPush = (to, kind) => api('/api/push', { action: 'send', to, kind }).catch(() => {});
-on('prefs', (k) => { if (k === 'onlyFriends' && pushState() === 'on' && dev) save(dev).catch(() => {}); });

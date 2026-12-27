@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
       if (prev && prev !== uid) up[`pushTokens/${prev}/${id}`] = null; // eyni telefonda başqa hesaba keçilib
       const mine = Object.entries(await val('pushTokens/' + uid) || {}).filter(([k]) => k !== id).sort((x, y) => (x[1].at || 0) - (y[1].at || 0));
       while (mine.length >= 8) { const [k] = mine.shift(); up[`pushTokens/${uid}/${k}`] = null; up[`pushOwner/${k}`] = null; }
-      up[`pushOwner/${id}`] = uid; up[`pushTokens/${uid}/${id}`] = { at: Date.now(), of: !!b.of, ...(web ? { sub: { endpoint: b.sub.endpoint, keys: { p256dh: b.sub.keys.p256dh, auth: b.sub.keys.auth } } } : { token: b.token }) };
+      up[`pushOwner/${id}`] = uid; up[`pushTokens/${uid}/${id}`] = { at: Date.now(), ...(web ? { sub: { endpoint: b.sub.endpoint, keys: { p256dh: b.sub.keys.p256dh, auth: b.sub.keys.auth } } } : { token: b.token }) };
       await db.ref().update(up); return res.json({ ok: true });
     }
 
@@ -44,8 +44,8 @@ module.exports = async (req, res) => {
     if (!user?.nick || user.banned || user.muted || blocked) return res.status(403).json({ error: 'İcazə yoxdur' });
     if (!list) return res.json({ sent: 0 });
     const now = Date.now(), nick = cut(user.nick, 20); let m = null;
-    if (b.kind === 'dm' && now - (box?.ts || 0) < FRESH && box.unread) m = { title: nick, body: cut(box.last, 140), hash: 'chat/' + uid };
-    if (b.kind === 'inv' && now - (box?.inv?.ts || 0) < FRESH && KEY.test(box.inv.rid || '')) m = { title: nick + ' səni otağa çağırır', body: cut(box.inv.title, 120) || 'Birlikdə dinləyək', hash: 'room/' + box.inv.rid };
+    if (b.kind === 'dm' && fr === 'ok' && now - (box?.ts || 0) < FRESH && box.unread) m = { title: nick, body: cut(box.last, 140), hash: 'chat/' + uid };
+    if (b.kind === 'inv' && fr === 'ok' && now - (box?.inv?.ts || 0) < FRESH && KEY.test(box.inv.rid || '')) m = { title: nick + ' səni otağa çağırır', body: cut(box.inv.title, 120) || 'Birlikdə dinləyək', hash: 'room/' + box.inv.rid };
     if (b.kind === 'fr' && fr === 'got') m = { title: 'Yeni dostluq təklifi', body: nick + ' səninlə dost olmaq istəyir', hash: 'friends' };
     if (b.kind === 'fok' && fr === 'ok') m = { title: 'Artıq dostsunuz', body: nick + ' dostluğunu qəbul etdi', hash: 'chat/' + uid };
     if (!m) return res.json({ sent: 0 });
@@ -54,7 +54,7 @@ module.exports = async (req, res) => {
     const r1 = await db.ref(`pushRate/${uid}/${b.to}_${b.kind}`).transaction((v) => (Number(v) > now - gap ? undefined : now)); if (!r1.committed) return res.json({ sent: 0 });
     const r2 = await db.ref(`pushRate/${uid}/_all`).transaction((v) => (!v || v.t < now - 60e3 ? { t: now, n: 1 } : v.n >= 30 ? undefined : { t: v.t, n: v.n + 1 })); if (!r2.committed) return res.status(429).json({ error: 'Bir az gözlə' });
 
-    const dev = Object.entries(list).filter(([, d]) => !(b.kind === 'inv' && d.of && fr !== 'ok')), dead = []; let sent = 0;
+    const dev = Object.entries(list), dead = []; let sent = 0;
     const web = dev.filter(([, d]) => d.sub), fcm = dev.filter(([, d]) => d.token);
     if (web.length) {
       const k = await vapid(), opt = { TTL: b.kind === 'inv' ? 3600 : 86400, urgency: 'high', timeout: 6000, vapidDetails: { subject: 'https://cayxana-beta.vercel.app', publicKey: k.publicKey, privateKey: k.privateKey } };

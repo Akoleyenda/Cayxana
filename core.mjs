@@ -46,7 +46,7 @@ export function toast(msg) { const el = $('#toast'); el.textContent = msg; el.cl
 export const fail = (e) => { console.warn(e); toast(errText(e)); };
 
 /* ---------- cihazdakı seçimlər ---------- */
-const PDEF = { react: '❤️', onlyFriends: false, hideWhere: false, sfx: true, motion: true, vol: 100, hear: true, ghost: false };
+const PDEF = { react: '❤️', hideWhere: false, sfx: true, motion: true, vol: 100, hear: true, ghost: false };
 export const prefs = { ...PDEF };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('cx2') || '{}')); } catch (e) {}
 export function setPref(k, v) { prefs[k] = v; try { localStorage.setItem('cx2', JSON.stringify(prefs)); } catch (e) {} emit('prefs', k); }
@@ -133,9 +133,10 @@ customElements.define('cx-pic', class extends HTMLElement {
 });
 export const picTag = (k, u) => (urls.has(k) ? `<cx-pic><img src="${urls.get(k)}" alt=""></cx-pic>` : `<cx-pic data-k="${esc(k)}" data-u="${esc(u)}"></cx-pic>`);
 const HUES = [[338, 14], [22, 40], [172, 200], [262, 300], [200, 230], [48, 20], [312, 345], [150, 178]];
+export const hues = (u) => HUES[[...String(u?.nick || u?.n || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 export function av(u, cls = '', dot = '') {
   const n = String(u?.nick || u?.n || '?'), ph = u?.photoId || u?.ph || u?.p;
-  const h = HUES[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
+  const h = hues(u);
   return `<span class="av ${cls}" style="--h1:${h[0]};--h2:${h[1]}"><em>${esc([...n][0].toLocaleUpperCase('az'))}</em>${ph && /^[\w-]+:[\w-]+$/.test(ph) ? picTag('p:' + ph, '/api/photo?id=' + encodeURIComponent(ph)) : ''}${dot ? `<i class="dot ${dot}"></i>` : ''}</span>`;
 }
 const users = new Map();

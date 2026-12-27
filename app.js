@@ -78,7 +78,7 @@ function ready(uid, w) {
   let t0 = null; w('inbox/' + uid, (v) => {
     const old = S.inbox; S.inbox = v || {};
     if (t0) for (const [k, x] of Object.entries(S.inbox)) {
-      if (S.ignore[k]) continue;
+      if (S.ignore[k] || !okInv(k)) continue;
       if (x.inv?.ts > (old[k]?.inv?.ts || t0) && okInv(k)) { invBanner(k, x); notify(x.nick + ' səni çağırır', x.inv.title || 'Birlikdə dinləyək', 'room/' + x.inv.rid); }
       else if ((x.unread || 0) > (old[k]?.unread || 0) && location.hash !== '#chat/' + k) { if (!currentRoom()) toast(`${x.nick}: ${String(x.last || '').slice(0, 60)}`); notify(x.nick, x.last, 'chat/' + k); }
     }
@@ -90,7 +90,7 @@ function ready(uid, w) {
 on('prefs', (k) => { if (k === 'hideWhere' && S.uid) update(at('online/' + S.uid), { c: prefs.hideWhere ? null : country() }).catch(() => {}); });
 // sahibi internetdən qəfil düşmüş boş otaqları yığışdır
 function sweep() { for (const [id, r] of Object.entries(S.rooms)) if (r?.v === 2 && !Object.keys(r.members || {}).length && now() - (r.created || 0) > 120e3 && id !== currentRoom() && location.hash !== '#room/' + id && (r.owner === S.uid || S.admin)) wipe(id).catch(() => {}); }
-const okInv = (k) => !prefs.onlyFriends || S.friends[k] === 'ok';
+const okInv = (k) => S.friends[k] === 'ok'; // dəvət və mesaj yalnız dostlardan
 let bt; function invBanner(k, x) {
   $('.invb')?.remove(); const e = document.createElement('div'); e.className = 'invb'; e.setAttribute('role', 'alert');
   e.innerHTML = `${isVid(x.inv.vid) ? `<img src="${thumb(x.inv.vid)}" alt="">` : ''}<div><b>${esc(x.nick)} səni otağa çağırır</b><small class="cut">${esc(x.inv.title)}</small></div><button class="btn sm">Qoşul</button><button class="ib" aria-label="Bağla">${ic('x')}</button>`;
@@ -124,7 +124,7 @@ function home() {
   };
   function draw() {
     if (!S.me) return; const nv = newViewers(); $('#hme').innerHTML = av(S.me, 'ring') + (nv ? `<b class="bdg">${nv > 99 ? '99+' : nv}</b>` : '');
-    const un = Object.entries(S.inbox).reduce((a, [k, x]) => a + (S.ignore[k] ? 0 : x.unread || 0), 0) + Object.values(S.friends).filter((x) => x === 'got').length; $('#hun').textContent = un > 99 ? '99+' : un || '';
+    const un = Object.entries(S.inbox).reduce((a, [k, x]) => a + (S.ignore[k] || !okInv(k) ? 0 : x.unread || 0), 0) + Object.values(S.friends).filter((x) => x === 'got').length; $('#hun').textContent = un > 99 ? '99+' : un || '';
     let h = '';
     if (!S.rooms) h = '<div class="skel rcsk"></div>'.repeat(4);
     else {
@@ -171,7 +171,22 @@ function preview(id) {
 }
 
 /* ---------- ümumi ---------- */
-const sky = () => { document.body.classList.toggle('still', !prefs.motion); }; on('prefs', sky); sky();
+// Fon: kiçik kətan (CSS-lə böyüdülür). Böyük animasiyalı qatlar bəzi telefonlarda parçalanırdı.
+{
+  const c = $('#sky'), g = c.getContext('2d', { alpha: false }), calm = matchMedia('(prefers-reduced-motion: reduce)'); let W, H, t0 = 0;
+  const blob = (x, y, r, rgb, a, b) => { const q = g.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * H); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(0.45, `rgba(${rgb},${b})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(0, 0, W, H); };
+  const line = (st) => { const q = g.createLinearGradient(0, 0, 0, H); st.forEach(([p, k]) => q.addColorStop(p, k)); g.fillStyle = q; g.fillRect(0, 0, W, H); };
+  const paint = () => {
+    const s = (p, k) => Math.sin(t0 / p + k);
+    line([[0, '#1c0b1c'], [0.26, '#4a1130'], [0.6, '#54213a'], [1, '#160a14']]);
+    blob(-0.04 + s(9, 0) * 0.07, 0.44 + s(11, 1) * 0.06, 0.47, '205,28,68', 0.86, 0.5); blob(1.05 + s(10, 2) * 0.06, 0.47 + s(12, 0) * 0.07, 0.45, '15,152,151', 0.86, 0.46); blob(0.5 + s(8, 3) * 0.07, 0.6 + s(9, 2) * 0.06, 0.26, '240,140,52', 0.68, 0.34);
+    line([[0, 'rgba(22,10,20,.82)'], [0.26, 'rgba(22,10,20,0)'], [0.66, 'rgba(22,10,20,0)'], [1, 'rgba(22,10,20,.9)']]);
+  };
+  const size = () => { const k = Math.min(1, 220 / Math.max(innerWidth, innerHeight)); W = c.width = Math.max(40, Math.round(innerWidth * k)); H = c.height = Math.max(40, Math.round(innerHeight * k)); paint(); };
+  addEventListener('resize', size); size();
+  setInterval(() => { if (document.hidden || !prefs.motion || calm.matches || document.body.classList.contains('inroom')) return; t0 += 0.1; paint(); }, 100);
+  const still = () => document.body.classList.toggle('still', !prefs.motion); on('prefs', still); still();
+}
 { const d = new Date(), m = d.getMonth(), n = d.getDate(); if ((m === 11 && n >= 15) || (m === 0 && n <= 10)) { document.body.classList.add('snow'); const w = document.createElement('div'); w.className = 'flakes'; w.setAttribute('aria-hidden', 'true'); w.innerHTML = Array.from({ length: 16 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;--s:${(2 + Math.random() * 4).toFixed(1)}px;--d:${(9 + Math.random() * 10).toFixed(1)}s;--w:-${(Math.random() * 18).toFixed(1)}s;--x:${(Math.random() * 60 - 30).toFixed(0)}px"></i>`).join(''); $('#sky').after(w); } }
 document.addEventListener('click', (e) => { if (e.target.closest('.sheet [data-a=close]')) { closeSheet(); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetOpen()) closeSheet(); });
