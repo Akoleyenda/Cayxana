@@ -16,6 +16,17 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // CI-də sabit açarla imzala ki, yeni versiya köhnənin üstünə qurulsun
+    if (System.getenv('CX_KEYSTORE')) {
+        signingConfigs {
+            debug {
+                storeFile file(System.getenv('CX_KEYSTORE'))
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

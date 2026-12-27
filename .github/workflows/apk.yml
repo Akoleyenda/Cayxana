@@ -35,7 +35,7 @@ jobs:
           # Eyni imza ilə yığılsın ki, yeni versiya köhnəni silmədən üstünə qurulsun.
           # Açar qaralama (draft) buraxılışda saxlanır, onu yalnız repo sahibi görür.
           set -euo pipefail
-          mkdir -p ~/.android; KS=~/.android/debug.keystore; rm -f "$KS"
+          KS="$RUNNER_TEMP/debug.keystore"; rm -f "$KS"; echo "CX_KEYSTORE=$KS" >> "$GITHUB_ENV"
           ID=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" -q '[.[]|select(.draft and .name=="Signing key")][0].assets[0].id // empty')
           if [ -n "$ID" ]; then gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$ID" > "$KS"
           else
@@ -54,6 +54,13 @@ jobs:
           if [ $code -ne 0 ]; then grep -E "What went wrong|error:|Error|Could not|failed|>" build.log | grep -v "^\s*at " | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; fi
           set -e
           cp app/build/outputs/apk/debug/app-debug.apk ../../Cayxana.apk
+      - name: Check signature
+        run: |
+          set -euo pipefail
+          AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          A=$("$AS" verify --print-certs Cayxana.apk | grep -m1 -i "SHA-256" | awk '{print tolower($NF)}')
+          K=$(keytool -exportcert -keystore "$CX_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          echo "apk $A / key $K"; [ "$A" = "$K" ] || { echo "::error::APK başqa açarla imzalanıb"; exit 1; }
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
