@@ -32,7 +32,7 @@
     port.onmessage = event => {
       const s=event.data;
       if (!s || !['playing','paused','buffer','ended','error','protected'].includes(s.state)) {sources.delete(port);return;}
-      if (sources.size<32 || sources.has(port)) sources.set(port,{s,stamp:Date.now()});
+      if (sources.size<32 || sources.has(port)) sources.set(port,{s,owner:e.source,stamp:Date.now()});
     };
   });
   const score=s=>({playing:8,buffer:6,paused:4,ended:2,error:1,protected:1}[s.state]||0);
@@ -45,7 +45,7 @@
       }
     }
     if(!selected) return action==='status'?best:inspect(action);
-    if(action==='fit'||action==='unfit')return inspect(action);
+    if(action==='fit'||action==='unfit')return inspect(action,sources.get(selected).owner);
     if(typeof action==='string' && /^(toggle|forward|pause|sync:[0-9.]+:[01])$/.test(action)) selected.postMessage(action);
     return {...best,embedded:true};
   };

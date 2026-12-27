@@ -1,4 +1,4 @@
-package az.cayxana.browsertrial3;
+package az.cayxana.browsertrial4;
 
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -249,14 +249,14 @@ public final class BrowserActivity extends Activity {
         progress.setVisibility(View.INVISIBLE);bar.setVisibility(View.GONE);
         ScrollView scroll=new ScrollView(this);area.addView(scroll);
         LinearLayout content=row(true);content.setPadding(dp(21),dp(22),dp(21),dp(22));scroll.addView(content);
-        add(content,label("ÇAYXANA    /    KİNO 3",13,GOLD,true),-1,-2,0,0);
+        add(content,label("ÇAYXANA    /    KİNO 4",13,GOLD,true),-1,-2,0,0);
         add(content,label("Kino brauzeri",30,TEXT,true),-1,-2,0,9);
         add(content,label("Film səhifəsinin linkini yuxarıya yapışdır. Sayt açılanda videonu başlat.",17,DIM,false),-1,-2,0,10);
         add(content,button("Linki yapışdır və aç",true,v->paste()),-1,-2,0,22);
         add(content,button("Sınaq videosu  ·  Çərçivə  ·  20 san",false,v->show(DEMO,true)),-1,-2,0,10);
         add(content,label("Birlikdə necə baxaq?",18,TEXT,true),-1,-2,0,30);
         add(content,label("FilmMakinesi və ya HDFilmCehennemi linkini aç. Video başlayanda otağın giriş qaydasını seç.",15,DIM,false),-1,-2,0,9);
-        add(content,label("Dostun da Çayxana Kino 3 ilə daxil olsun. Otağı açanda film səhifəsinin ünvanı və vaxtı Çayxana bazasına yazılır.",14,DIM,false),-1,-2,0,18);
+        add(content,label("Dostun da Çayxana Kino 4 ilə daxil olsun. Otağı açanda film səhifəsinin ünvanı və vaxtı Çayxana bazasına yazılır.",14,DIM,false),-1,-2,0,18);
         add(content,label("Yalnız etibar etdiyin HTTPS linklərini aç. Şifrə və kart məlumatı daxil etmə.",13,DIM,false),-1,-2,0,12);
     }
     private void paste(){

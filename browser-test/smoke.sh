@@ -20,7 +20,7 @@ for i in $(seq 1 60); do
 done
 adb shell input keyevent 82
 adb install Cayxana_Sinaq.apk
-adb shell am start -W -n az.cayxana.browsertrial3/.BrowserActivity
+adb shell am start -W -n az.cayxana.browsertrial4/.BrowserActivity
 mkdir -p screenshots
 python3 - <<'PY'
 import subprocess as sp, time, re, xml.etree.ElementTree as ET
@@ -45,5 +45,5 @@ def wait_for(text,tap=False):
     raise Exception('No '+text)
 wait_for('Giriş')
 snap('login')
-print('Kino 3 login screen loaded')
+print('Kino 4 login screen loaded')
 PY

@@ -1,17 +1,46 @@
 // Only a local playback snapshot. Never read media URLs, cookies or the page's text.
-(function (action) {
+(function (action, playerWindow) {
   if (location.protocol !== 'https:') return {state:'none'};
   if(action==='unfit'||action==='fit'){
     const old=document.querySelector('style[data-cx-focus]');
     if(old)old.remove();
+    for(const e of document.querySelectorAll('[data-cx-main],[data-cx-path]')){
+      e.removeAttribute('data-cx-main');
+      e.removeAttribute('data-cx-path');
+    }
     if(action==='fit'){
       const area=e=>e.clientWidth*e.clientHeight;
-      const el=[...document.querySelectorAll('iframe,video')].sort((a,b)=>area(b)-area(a))[0];
-      if(el&&area(el)>9000){
-        for(const e of document.querySelectorAll('[data-cx-main]'))e.removeAttribute('data-cx-main');
+      const candidates=[...document.querySelectorAll('iframe,video')].filter(e=>area(e)>9000);
+      // Map a nested player's window to the outer frame without navigating it.
+      let owner=playerWindow;
+      try {
+        for(let i=0;owner && owner.parent!==window && i<8;i++)owner=owner.parent;
+      } catch(_){owner=null;}
+      const el=candidates.find(e=>owner && e.contentWindow===owner) ||
+        candidates.find(e=>e.tagName==='VIDEO' && !e.paused && !e.ended) ||
+        candidates.sort((a,b)=>area(b)-area(a))[0];
+      if(el){
         el.setAttribute('data-cx-main','');
+        for(let p=el.parentElement;p;p=p.parentElement)p.setAttribute('data-cx-path','');
         const css=document.createElement('style');css.setAttribute('data-cx-focus','');
-        css.textContent='html,body{margin:0!important;overflow:hidden!important;background:black!important} *:has([data-cx-main]){transform:none!important;overflow:visible!important;contain:none!important;filter:none!important} [data-cx-main]{position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;max-height:none!important;max-width:none!important;z-index:2147483646!important;object-fit:contain!important;background:black!important}';
+        css.textContent=`
+          html[data-cx-path],body[data-cx-path]{margin:0!important;overflow:hidden!important;background:black!important}
+          [data-cx-path]>:not([data-cx-path],[data-cx-main],head,style),
+          [data-cx-path]::before,[data-cx-path]::after{display:none!important}
+          [data-cx-path],[data-cx-main]{
+            transform:none!important;translate:none!important;scale:none!important;rotate:none!important;
+            filter:none!important;backdrop-filter:none!important;perspective:none!important;
+            contain:none!important;will-change:auto!important;content-visibility:visible!important;
+            clip-path:none!important;clip:auto!important;mask:none!important;border-radius:0!important;
+            transition:none!important;animation:none!important
+          }
+          [data-cx-path]:not(html,body){position:static!important;overflow:visible!important}
+          [data-cx-main]{
+            position:fixed!important;inset:0!important;margin:0!important;padding:0!important;border:0!important;
+            width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;
+            min-height:0!important;min-width:0!important;z-index:2147483647!important;
+            object-fit:contain!important;object-position:center!important;background:black!important
+          }`;
         document.documentElement.appendChild(css);
       }
     }
