@@ -8,19 +8,23 @@
     "errorPath": "offline.html"
   },
   "android": {
-    "backgroundColor": "#0d1017",
+    "backgroundColor": "#160a14",
     "allowMixedContent": false
   },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 1200,
-      "backgroundColor": "#0d1017",
+      "backgroundColor": "#160a14",
       "showSpinner": false
     },
     "StatusBar": {
-      "backgroundColor": "#0d1017",
+      "backgroundColor": "#160a14",
       "style": "DARK",
       "overlaysWebView": false
+    },
+    "PushNotifications": {
+      "presentationOptions": []
     }
-  }
+  },
+  "backgroundColor": "#160a14"
 }

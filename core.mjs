@@ -46,7 +46,7 @@ export function toast(msg) { const el = $('#toast'); el.textContent = msg; el.cl
 export const fail = (e) => { console.warn(e); toast(errText(e)); };
 
 /* ---------- cihazdakı seçimlər ---------- */
-const PDEF = { react: '❤️', onlyFriends: false, hideWhere: false, sfx: true, motion: true, vol: 100 };
+const PDEF = { react: '❤️', onlyFriends: false, hideWhere: false, sfx: true, motion: true, vol: 100, hear: true, ghost: false };
 export const prefs = { ...PDEF };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('cx2') || '{}')); } catch (e) {}
 export function setPref(k, v) { prefs[k] = v; try { localStorage.setItem('cx2', JSON.stringify(prefs)); } catch (e) {} emit('prefs', k); }
@@ -100,6 +100,10 @@ const P = {
   spark: '<path class="f" d="M12 2.500l2.200 7.300 7.300 2.200-7.300 2.200L12 21.500l-2.200-7.300L2.500 12l7.300-2.200z"/>',
   shield: '<path d="M12 3l7.500 2.800v5.700c0 4.700-3.200 7.900-7.500 9.500-4.300-1.600-7.500-4.800-7.500-9.500V5.800z"/><path d="M8.800 12l2.200 2.200 4.200-4.400"/>',
   crown: '<path class="f" d="M3 7.500l4.500 4L12 5l4.500 6.500 4.500-4-1.800 11H4.800z"/>',
+  up: '<path d="M12 19V6M6 11.500 12 5.500l6 6"/>',
+  grip: '<path d="M4 9.500h16M4 14.500h16"/>',
+  quote: '<path d="M4 6.500h9M4 11h6M4 15.500h5"/><circle cx="16.500" cy="10" r="2.800" class="f"/><path class="f" d="M11 20c0-3 2.200-4.800 5.500-4.800S22 17 22 20z"/>',
+  note: '<path d="M9 17.500V5.500l11-2v12"/><circle cx="6.500" cy="17.500" r="2.500" class="f"/><circle cx="17.500" cy="15.500" r="2.500" class="f"/>',
   check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
 };
 export const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
@@ -222,3 +226,8 @@ export async function notify(title, body, hash) {
   if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
   try { const r = await navigator.serviceWorker?.ready; r?.showNotification(title, { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { hash }, tag: hash }); } catch (e) {}
 }
+
+/* ---------- ölkə bayrağı: telefonun vaxt qurşağına görə ---------- */
+const TZ = { 'Asia/Baku': 'AZ', 'Europe/Istanbul': 'TR', 'Asia/Istanbul': 'TR', 'Asia/Tbilisi': 'GE', 'Europe/Moscow': 'RU', 'Europe/Samara': 'RU', 'Asia/Yekaterinburg': 'RU', 'Asia/Novosibirsk': 'RU', 'Europe/Kiev': 'UA', 'Europe/Kyiv': 'UA', 'Europe/Minsk': 'BY', 'Asia/Almaty': 'KZ', 'Asia/Tashkent': 'UZ', 'Asia/Ashgabat': 'TM', 'Asia/Bishkek': 'KG', 'Asia/Tehran': 'IR', 'Asia/Dubai': 'AE', 'Europe/Berlin': 'DE', 'Europe/London': 'GB', 'Europe/Paris': 'FR', 'Europe/Amsterdam': 'NL', 'Europe/Warsaw': 'PL', 'Europe/Vienna': 'AT', 'Europe/Rome': 'IT', 'Europe/Madrid': 'ES', 'Asia/Jerusalem': 'IL', 'America/New_York': 'US', 'America/Chicago': 'US', 'America/Los_Angeles': 'US', 'America/Toronto': 'CA' };
+export const country = () => { try { return TZ[Intl.DateTimeFormat().resolvedOptions().timeZone] || null; } catch (e) { return null; } };
+export const flag = (c) => (/^[A-Z]{2}$/.test(c || '') ? `<span class="flag" aria-hidden="true">${String.fromCodePoint(...[...c].map((x) => 127397 + x.charCodeAt(0)))}</span>` : '');

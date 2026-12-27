@@ -5,7 +5,7 @@ import { findNick } from './people.mjs';
 
 export function adminPage(root, sub) {
   let tab = 'users', users = {}, reps = {}, req = {}, one = null;
-  const OLD = ['rooms', 'room_create', 'room_music', 'room_chat', 'room_voice', 'room_fav', 'games', 'tables', 'table_create', 'game_domino', 'friends', 'msgs', 'dm_react', 'profile_song'];
+  const OLD = ['rooms', 'room_create', 'room_music', 'room_chat', 'room_voice', 'room_fav', 'games', 'tables', 'table_create', 'game_domino', 'friends', 'msgs', 'dm_react', 'profile_song', 'profile_cover'];
   root.innerHTML = `<div class="page"><header class="chead"><button class="ib" data-q="back" aria-label="Geri">${ic('back')}</button><h1>Admin</h1></header><div class="chips" id="at"></div><div id="ab"></div></div>`;
   const uRow = (id, u) => `<div class="row"><button class="rowb" data-q="user" data-id="${esc(id)}">${av(u, '', S.online[id] ? 'on' : '')}<div><b>${esc(u.nick)}</b><small>${u.banned ? 'Bağlanıb · ' : ''}${u.muted ? 'Susdurulub · ' : ''}${u.age || ''} yaş · ${ago(u.created)}</small></div></button></div>`;
   function draw() {

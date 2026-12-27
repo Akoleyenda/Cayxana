@@ -1,6 +1,7 @@
 // Dostlar, rastlaşdıqların, bloklananlar, şəxsi yazışma, profil pəncərəsi, qalereya.
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, serverTimestamp, query, limitToLast, increment, $, $$, esc, clean, ago, toast, fail, prefs, setPref, ic, av, picTag, getUser, api, shrink, isImg, pickFile, sheet, go, ask, errText, thumb, isVid, A, auth, token, fly } from './core.mjs';
-import { currentRoom, mayJoin, members, posOf } from './room.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, serverTimestamp, query, limitToLast, increment, $, $$, esc, clean, ago, toast, fail, prefs, setPref, ic, av, picTag, getUser, api, shrink, isImg, pickFile, sheet, go, ask, errText, thumb, isVid, A, auth, token, fly, store, flag, country } from './core.mjs';
+import { sendPush, pushState, enablePush, disablePush } from './push.mjs';
+import { currentRoom, createRoom, mayJoin, members, posOf } from './room.mjs';
 
 const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
 const when = (t) => { const d = new Date(t), h = d.toTimeString().slice(0, 5); return d.toDateString() === new Date().toDateString() ? 'Bu gün ' + h : `${d.getDate()} ${MON[d.getMonth()]}, ${h}`; };
@@ -11,8 +12,8 @@ const info = (u) => S.online[u] || S.fr[u] || { nick: S.inbox[u]?.nick || S.met[
 export function need(ids) { ids.forEach((u) => { if (S.fr[u] === undefined) { S.fr[u] = null; getUser(u).then((x) => { S.fr[u] = x || undefined; if (x) emit('people'); }); } }); }
 
 /* ---------- dostluq ---------- */
-export async function addFriend(u) { try { if (S.friends[u] === 'got') return acceptFriend(u); await update(at('/'), { [`friends/${S.uid}/${u}`]: 'sent', [`friends/${u}/${S.uid}`]: 'got' }); toast('Dostluq təklifi göndərildi'); } catch (e) { fail(e); } }
-async function acceptFriend(u) { try { await update(at('/'), { [`friends/${S.uid}/${u}`]: 'ok', [`friends/${u}/${S.uid}`]: 'ok' }); toast('Artıq dostsunuz'); } catch (e) { fail(e); } }
+export async function addFriend(u) { try { if (S.friends[u] === 'got') return acceptFriend(u); await update(at('/'), { [`friends/${S.uid}/${u}`]: 'sent', [`friends/${u}/${S.uid}`]: 'got' }); toast('Dostluq təklifi göndərildi'); sendPush(u, 'fr'); } catch (e) { fail(e); } }
+async function acceptFriend(u) { try { await update(at('/'), { [`friends/${S.uid}/${u}`]: 'ok', [`friends/${u}/${S.uid}`]: 'ok' }); toast('Artıq dostsunuz'); sendPush(u, 'fok'); } catch (e) { fail(e); } }
 async function dropFriend(u) { try { await update(at('/'), { [`friends/${S.uid}/${u}`]: null, [`friends/${u}/${S.uid}`]: null }); } catch (e) { fail(e); } }
 async function block(u, nick) { if (!(await ask(`${nick} bloklansın?`, 'Sənə yaza bilməyəcək, mesajlarını və otaqlarını görməyəcəksən.', 'Blokla', true))) return; try { await set(at(`ignore/${S.uid}/${u}`), nick || true); await dropFriend(u); toast('Bloklandı'); } catch (e) { fail(e); } }
 const unblock = (u) => set(at(`ignore/${S.uid}/${u}`), null).then(() => toast('Blokdan çıxarıldı')).catch(fail);
@@ -23,7 +24,7 @@ async function sendDm(o, text, x = {}, prev = text) {
   await push(at(`dm/${cidOf(o)}/msgs`), { from: S.uid, text, ts: serverTimestamp(), ...x });
   const nick = (await getUser(o))?.nick || '?';
   update(at('/'), { [`inbox/${S.uid}/${o}/nick`]: nick, [`inbox/${S.uid}/${o}/last`]: 'Sən: ' + prev, [`inbox/${S.uid}/${o}/ts`]: serverTimestamp(), [`inbox/${S.uid}/${o}/unread`]: 0,
-    [`inbox/${o}/${S.uid}/nick`]: S.me.nick, [`inbox/${o}/${S.uid}/last`]: prev, [`inbox/${o}/${S.uid}/ts`]: serverTimestamp(), [`inbox/${o}/${S.uid}/unread`]: increment(1), ...(x.inv ? { [`inbox/${o}/${S.uid}/inv`]: { ...x.inv, ts: serverTimestamp() } } : {}) }).catch((e) => console.warn(e));
+    [`inbox/${o}/${S.uid}/nick`]: S.me.nick, [`inbox/${o}/${S.uid}/last`]: prev, [`inbox/${o}/${S.uid}/ts`]: serverTimestamp(), [`inbox/${o}/${S.uid}/unread`]: increment(1), ...(x.inv ? { [`inbox/${o}/${S.uid}/inv`]: { ...x.inv, ts: serverTimestamp() } } : {}) }).then(() => sendPush(o, x.inv ? 'inv' : 'dm')).catch((e) => console.warn(e));
 }
 export async function invite(u, rid, n) {
   try { await sendDm(u, 'Otağa dəvət: ' + (n?.title || 'birlikdə dinləyək').slice(0, 120), { inv: { rid, title: (n?.title || '').slice(0, 120), vid: n?.vid || null } }, 'Səni otağa dəvət edir'); toast('Dəvət göndərildi'); return true; }
@@ -114,61 +115,123 @@ const galPic = (o, p) => picTag('g:' + p.id, `/api/album?owner=${encodeURICompon
 const album = async (o) => { const r = await fetch('/api/album?owner=' + encodeURIComponent(o), { headers: { Authorization: 'Bearer ' + await token() }, cache: 'no-store' }); if (!r.ok) throw new Error('Qalereya açılmadı'); return (await r.json()).photos || []; };
 const viewPic = (o, p) => sheet(`<div class="full">${galPic(o, p)}</div>`, { cls: 'viewer', label: 'Şəkil' });
 
+/* ---------- profilə baxanlar ---------- */
+let lastView = {};
+function recordView(u) { // "Gizli bax" açıqdırsa iz qalmır (əvəzində özün də baxanları görmürsən)
+  if (prefs.ghost || u === S.uid || S.ignore[u] || Date.now() - (lastView[u] || 0) < 600e3) return; lastView[u] = Date.now();
+  update(at(`visits/${u}/${S.uid}`), { nick: S.me.nick, ph: S.me.photoId || null, seen: serverTimestamp(), n: increment(1) }).catch(() => {});
+}
+const seenAt = (x) => x?.seen || (!x?.m && x?.ts) || 0; // köhnə qeydlərdə yalnız ts var
+const viewers = () => (prefs.ghost ? [] : Object.entries(S.met).filter(([u, x]) => seenAt(x) && !S.ignore[u] && u !== S.uid).map(([u, x]) => ({ u, at: seenAt(x), n: x.n || 1 })).sort((a, b) => b.at - a.at).slice(0, 100));
+export const newViewers = () => { const t = store.get('cx_vseen', 0); return viewers().filter((v) => v.at > t).length; };
+function viewersSheet() {
+  const t0 = store.get('cx_vseen', 0), s = sheet('', { label: 'Profilinə baxanlar' });
+  const draw = () => { const l = viewers(); need(l.slice(0, 40).map((v) => v.u)); s.body.innerHTML = `<h2>Profilinə baxanlar <em>${l.length || ''}</em></h2><div class="rows">${l.map((v) => `<div class="row"><button class="rowb" data-u="${esc(v.u)}">${av(info(v.u), '', S.online[v.u] ? 'on' : '')}<div><b>${esc(info(v.u).nick)}${v.at > t0 ? '<i class="newt">yeni</i>' : ''}</b><small>${ago(v.at)}${v.at > now() - 6e4 ? '' : ' əvvəl'}${v.n > 1 ? ` · ${v.n} dəfə baxıb` : ''}</small></div></button>${S.friends[v.u] ? '' : `<button class="ib" data-add="${esc(v.u)}" aria-label="Dost əlavə et">${ic('addu')}</button>`}</div>`).join('') || `<p class="empty">${prefs.ghost ? 'Gizli baxış açıqdır, ona görə siyahı görünmür. Ayarlardan söndürə bilərsən.' : 'Hələ heç kim baxmayıb. Kimsə profilini açanda burada görünəcək.'}</p>`}</div>`; };
+  s.sub(on('people', draw)); draw(); store.set('cx_vseen', now()); emit('people');
+  s.body.onclick = (e) => { const b = e.target.closest('[data-u]'), d = e.target.closest('[data-add]'); if (d) return addFriend(d.dataset.add); if (b) openProfile(b.dataset.u); };
+}
+
+/* ---------- profil görünüşü ---------- */
+// bölmələrin sırası və gizlədilənlər users/{uid}/cover sahəsində saxlanır: "~bgfsd-s"
+const SECS = { b: ['quote', 'Haqqında'], g: ['img', 'Qalereya'], f: ['people', 'Dostlar'], s: ['note', 'Sevimli mahnı'], d: ['tile', 'Domino'] };
+function plan(x) { const m = /^~([bgfsd]{1,5})(?:-([bgfsd]{0,5}))?$/.exec(x?.cover || ''), o = [...new Set(m ? m[1] : '')]; for (const k of 'bgfsd') if (!o.includes(k)) o.push(k); return { o, h: new Set(m?.[2] || '') }; }
+const photoOf = (x) => x?.photoId || x?.ph;
+function backdrop(s, x) { let e = $('.pbg', s.el); if (!e) { e = document.createElement('div'); e.className = 'pbg'; e.setAttribute('aria-hidden', 'true'); $('.panel', s.el).prepend(e); } const k = photoOf(x) || x.nick; if (e.dataset.k !== k) { e.dataset.k = k; e.innerHTML = av(x); } }
+const head = (x, c, live, own) => `<div class="phead">${own ? `<button class="avb ph" data-p="photo" aria-label="Profil şəklini dəyiş">${av(x, 'xl ring')}<span class="pen">${ic('plus')}</span></button>` : photoOf(x) ? `<button class="avb" data-p="face" aria-label="Şəkli böyüt">${av(x, 'xl ring')}</button>` : av(x, 'xl ring')}<div><h2>${esc(x.nick)}</h2><small>@${esc(x.id || '')}${flag(c)}${x.city ? `<span>${esc(x.city)}</span>` : ''}</small><p class="${live ? 'on' : ''}"><i></i>${live || 'Oflayn'}</p></div></div>`;
+const face = (x) => sheet(`<div class="full">${picTag('p:' + photoOf(x), '/api/photo?id=' + encodeURIComponent(photoOf(x)))}</div>`, { cls: 'viewer', label: 'Şəkil' });
+const pals = (l) => `<div class="pals">${l.map((u) => `<button data-p="pal" data-u="${esc(u)}">${av(info(u), 'l', S.online[u] ? 'on' : '')}<span>${esc(info(u).nick)}</span></button>`).join('')}</div>`;
+// own: redaktə görünüşü (göz və tutacaqla); başqa halda gizli və boş bölmələr göstərilmir
+function sections(x, u, ph, fr, { own = false, all = false, ftab = 'near' } = {}) {
+  const p = plan(x);
+  return `<div class="secs">${p.o.map((k) => {
+    const hid = p.h.has(k); if (hid && !own) return ''; let body = '', extra = '', n = '';
+    if (k === 'b') body = x.bio ? `<${own ? 'button data-p="bio"' : 'p'} class="biot">“${esc(x.bio)}”</${own ? 'button' : 'p'}>` : own ? '<button class="biot dim" data-p="bio">Özün haqqında bir-iki söz yaz</button>' : '';
+    if (k === 'g') { const l = own || all ? ph || [] : (ph || []).filter((q) => !q.fr); n = l.length || ''; if (l.length || own) body = `<div class="strip">${own ? `<button class="addp" data-p="addpic" aria-label="Şəkil əlavə et">${ic('plus')}</button>` : ''}${l.map((q) => `<button data-p="pic" data-id="${esc(q.id)}" aria-label="Şəkli böyüt">${galPic(u, q)}${own && q.fr ? `<i class="gh">${ic('eyeoff')}</i>` : ''}</button>`).join('')}</div>`; if (own) extra = `<button class="ib" data-p="tab" data-v="gal" aria-label="Qalereyanı düzəlt">${ic('gear')}</button>`; }
+    if (k === 'f') { n = own ? friendIds().length || '' : fr?.length || ''; const l = own ? friendIds().filter((f) => ftab !== 'on' || S.online[f]).sort((a, b) => (S.inbox[b]?.ts || 0) - (S.inbox[a]?.ts || 0)).slice(0, 20) : (fr || []).slice(0, 20); need(l); if (own) extra = `<div class="seg mini"><button class="seg-b ${ftab === 'near' ? 'on' : ''}" data-p="ftab" data-v="near">Yaxınlar</button><button class="seg-b ${ftab === 'on' ? 'on' : ''}" data-p="ftab" data-v="on">Onlayn</button></div>`; body = l.length ? pals(l) : own ? `<p class="dimt">${ftab === 'on' ? 'Hazırda onlayn dostun yoxdur.' : 'Dostların burada görünəcək.'}</p>` : ''; }
+    if (k === 's') { const ok = isVid(x.song?.vid), r = ok ? `<img src="${thumb(x.song.vid)}" alt=""><b class="t2">${esc(x.song.title)}</b>` : `<span class="noth">${ic('plus')}</span><b>Sevimli mahnını seç</b>`; if (ok || own) body = `<button class="songc" data-p="${own ? 'song' : 'play'}">${r}${own ? '' : `<span class="btn sm">Dinlə</span>`}</button>`; }
+    if (k === 'd' && (x.wins || own)) body = `<p class="winl"><b>${+x.wins || 0}</b> qələbə</p>`;
+    if (!body) return '';
+    return `<section class="ps ${hid ? 'hid' : ''}" data-s="${k}"><header>${ic(SECS[k][0])}<h4>${SECS[k][1]}${n ? ` (${n})` : ''}</h4>${extra}${own ? `<button class="ib" data-p="eye" data-v="${k}" aria-pressed="${!hid}" aria-label="${SECS[k][1]}: ${hid ? 'göstər' : 'gizlət'}">${ic(hid ? 'eyeoff' : 'eye')}</button><button class="ib hd" aria-label="${SECS[k][1]} bölməsinin yerini dəyiş">${ic('grip')}</button>` : ''}</header>${body}</section>`;
+  }).join('')}</div>`;
+}
+// bölməni tutacaqdan tutub yuxarı-aşağı aparmaq
+function sortable(body, done) {
+  body.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest('.hd'); if (!h) return; e.preventDefault(); const el = h.closest('.ps'), box = el.parentElement; let y0 = e.clientY, moved = false;
+    h.setPointerCapture(e.pointerId); el.classList.add('drag');
+    const mv = (v) => {
+      const p = el.previousElementSibling, n = el.nextElementSibling, y = v.clientY; const swap = (f) => { const t = el.offsetTop; f(); y0 += el.offsetTop - t; moved = true; navigator.vibrate?.(8); };
+      if (p && y < p.getBoundingClientRect().top + p.offsetHeight / 2) swap(() => box.insertBefore(p, el.nextSibling)); else if (n && y > n.getBoundingClientRect().top + n.offsetHeight / 2) swap(() => box.insertBefore(n, el));
+      el.style.transform = `translateY(${y - y0}px)`;
+    };
+    const end = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', end); h.removeEventListener('pointercancel', end); el.classList.remove('drag'); el.style.transform = ''; if (moved) done($$('.ps', box).map((q) => q.dataset.s)); };
+    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+  });
+}
+
 /* ---------- başqasının profili ---------- */
 export function openProfile(u) {
   if (u === S.uid) return openMe();
-  const s = sheet('<div class="skel big"></div>', { cls: 'prof', label: 'Profil' }); let x = null, ph = [];
+  const s = sheet('<div class="skel big"></div>', { cls: 'prof', label: 'Profil' }); let x = null, ph = [], fr = null;
   const draw = () => {
-    if (!x) return; const o = S.online[u], f = S.friends[u], r = o?.room && S.rooms?.[o.room], mine = currentRoom();
-    s.body.innerHTML = `${card(x, u, o)}<div class="pact">${f === 'ok' ? `<button class="btn" data-p="chat">${ic('chat')}Yaz</button>` : f === 'sent' ? `<button class="btn ghost" data-p="cancel">${ic('wait')}Təklifi geri götür</button>` : f === 'got' ? `<button class="btn" data-p="yes">${ic('check')}Dostluğu qəbul et</button>` : `<button class="btn" data-p="add">${ic('addu')}Dost əlavə et</button>`}
+    if (!x) return; const o = S.online[u], f = S.friends[u], r = o?.room && S.rooms?.[o.room], mine = currentRoom(); backdrop(s, x);
+    s.body.innerHTML = `${head(x, o?.c, o ? 'Onlayn' : '')}<div class="pact">${f === 'ok' ? `<button class="btn" data-p="chat">${ic('chat')}Yaz</button>` : f === 'sent' ? `<button class="btn ghost" data-p="cancel">${ic('wait')}Təklifi geri götür</button>` : f === 'got' ? `<button class="btn" data-p="yes">${ic('check')}Dostluğu qəbul et</button>` : `<button class="btn" data-p="add">${ic('addu')}Dost əlavə et</button>`}
       ${f === 'ok' ? '' : `<button class="btn ghost" data-p="chat">${ic('chat')}Yaz</button>`}${mine && S.rooms?.[mine] && !S.rooms[mine].members?.[u] ? `<button class="btn ghost" data-p="inv">${ic('play')}Otağa çağır</button>` : ''}</div>
       ${r && o.room !== mine && mayJoin(o.room, r) ? `<button class="nowc" data-p="room"><img src="${thumb(r.now?.vid)}" alt=""><div><small>İndi dinləyir</small><b class="t2">${esc(r.now?.title || 'Otaqdadır')}</b></div><span class="btn sm">Qoşul</span></button>` : ''}
-      ${about(x)}${ph.length ? `<h3>Qalereya</h3><div class="gal">${ph.map((p, i) => `<button data-p="pic" data-i="${i}" aria-label="Şəkli böyüt">${galPic(u, p)}</button>`).join('')}</div>` : ''}
+      ${sections(x, u, ph, fr, { all: true })}
       <div class="card list"><button class="li" data-p="rep"><span><b>Şikayət et</b></span>${ic('flag')}</button>${f === 'ok' ? `<button class="li" data-p="unf"><span><b>Dostluqdan çıxar</b></span>${ic('x')}</button>` : ''}<button class="li red" data-p="${S.ignore[u] ? 'unblock' : 'block'}"><span><b>${S.ignore[u] ? 'Blokdan çıxar' : 'Blokla'}</b></span>${ic('block')}</button></div>`;
   };
-  getUser(u, true).then((v) => { if (!v) { s.body.innerHTML = '<p class="empty">Bu profil silinib.</p>'; return; } x = v; draw(); });
+  getUser(u, true).then((v) => { if (!v) { s.body.innerHTML = '<p class="empty">Bu profil silinib.</p>'; return; } x = v; draw(); recordView(u); });
   album(u).then((p) => { ph = p; draw(); }).catch(() => {});
+  get(at('friends/' + u)).then((v) => { const m = new Set(friendIds()); fr = Object.entries(v.val() || {}).filter(([k, t]) => t === 'ok' && k !== S.uid && !S.ignore[k]).map(([k]) => k).sort((a, b) => m.has(b) - m.has(a) || !!S.online[b] - !!S.online[a]); draw(); }).catch(() => {});
   s.sub(on('people', draw));
-  s.body.onclick = async (e) => { const b = e.target.closest('[data-p]'); if (!b) return; ({ chat: () => go('chat/' + u), add: () => addFriend(u), yes: () => acceptFriend(u), cancel: () => dropFriend(u), unf: async () => { if (await ask(`${x.nick} dostluqdan çıxarılsın?`, '', 'Çıxar', true)) dropFriend(u); }, inv: () => invite(u, currentRoom(), S.rooms[currentRoom()]?.now), room: () => go('room/' + S.online[u]?.room), rep: () => report(u, x.nick), block: () => block(u, x.nick), unblock: () => unblock(u), pic: () => viewPic(u, ph[b.dataset.i]) })[b.dataset.p]?.(); };
+  s.body.onclick = async (e) => { const b = e.target.closest('[data-p]'); if (!b) return; ({ chat: () => go('chat/' + u), add: () => addFriend(u), yes: () => acceptFriend(u), cancel: () => dropFriend(u), unf: async () => { if (await ask(`${x.nick} dostluqdan çıxarılsın?`, '', 'Çıxar', true)) dropFriend(u); }, inv: () => invite(u, currentRoom(), S.rooms[currentRoom()]?.now), room: () => go('room/' + S.online[u]?.room), rep: () => report(u, x.nick), block: () => block(u, x.nick), unblock: () => unblock(u), face: () => face(x), pal: () => openProfile(b.dataset.u), play: () => playSong(x.song), pic: () => { const q = ph.find((y) => y.id === b.dataset.id); if (q) viewPic(u, q); } })[b.dataset.p]?.(); };
 }
-const card = (x, u, o) => `<div class="phead">${av(x, 'xl ring')}<div><h2>${esc(x.nick)}</h2><small>@${esc(x.id || '')}${x.city ? ' · ' + esc(x.city) : ''}</small><p class="${o ? 'on' : ''}"><i></i>${o ? 'Onlayn' : 'Oflayn'}</p></div></div>`;
-const about = (x) => `${x.bio ? `<h3>Haqqında</h3><p class="bio">${esc(x.bio)}</p>` : ''}${isVid(x.song?.vid) ? `<h3>Sevimli mahnı</h3><div class="row"><img class="th" src="${thumb(x.song.vid)}" alt=""><div><b class="t2">${esc(x.song.title)}</b></div></div>` : ''}${x.wins ? `<p class="hint">${ic('tile')}Dominoda ${+x.wins} qələbə</p>` : ''}`;
+const playSong = (v) => (currentRoom() ? emit('addsong', v) : createRoom({ vid: v.vid, title: v.title }));
 
 /* ---------- öz profilim ---------- */
 export function openMe(tab = 'prof') {
-  const s = sheet('', { cls: 'prof', label: 'Profilim' }); let ph = null, as = null;
+  const s = sheet('', { cls: 'prof me', label: 'Profilim' }); let ph = null, as = null, ftab = 'near', html = '';
   const load = () => album(S.uid).then((p) => { ph = p; draw(); }).catch(() => { ph = []; draw(); });
   const sw = (k, t, d) => `<label class="li"><span><b>${t}</b><small>${d}</small></span><input type="checkbox" class="sw" data-k="${k}" ${prefs[k] ? 'checked' : ''}></label>`;
   function draw() {
-    const m = S.me; if (!m) return; const vis = (ph || []).filter((p) => as !== 'yad' || !p.fr);
-    if (as) { s.body.innerHTML = `<div class="asbar">${ic('eye')}<span>${as === 'dost' ? 'Dostların səni belə görür' : 'Yad adamlar səni belə görür'}</span><button class="btn sm ghost" data-p="asoff">Bağla</button></div>${card(m, S.uid, true)}${about(m)}${vis.length ? `<h3>Qalereya</h3><div class="gal">${vis.map((p) => `<button data-p="pic" data-i="${ph.indexOf(p)}" aria-label="Şəkli böyüt">${galPic(S.uid, p)}</button>`).join('')}</div>` : '<p class="empty">Görünən şəkil yoxdur.</p>'}`; return; }
-    const T = [['set', 'gear', 'Ayarlar'], ['gal', 'img', 'Qalereya'], ['prof', 'user', 'Profil']];
-    s.body.innerHTML = `<div class="phead"><button class="avb ph" data-p="photo" aria-label="Profil şəklini dəyiş">${av(m, 'xl ring')}<span class="pen">${ic('plus')}</span></button><div><h2>${esc(m.nick)}</h2><small>@${esc(m.id || '')}${m.city ? ' · ' + esc(m.city) : ''}</small><p class="on"><i></i>Onlayn</p></div></div>
-      <div class="seg tabs3">${T.map(([k, i, l]) => `<button class="seg-b ${tab === k ? 'on' : ''}" data-p="tab" data-v="${k}" aria-pressed="${tab === k}">${ic(i)}${l}${k === 'gal' && ph?.length ? ` <em>${ph.length}</em>` : ''}</button>`).join('')}</div>
-      ${tab === 'prof' ? `<form class="col" id="pf"><label>Haqqında<textarea name="bio" rows="2" maxlength="160" placeholder="Özün haqqında bir-iki söz">${esc(m.bio || '')}</textarea></label><label>Şəhər<input name="city" maxlength="30" value="${esc(m.city || '')}" placeholder="Məsələn, Sumqayıt"></label><button class="btn wide">Yadda saxla</button></form>
-        <h3>Profilin necə görünür?</h3><div class="card list"><button class="li" data-p="as" data-v="dost"><span><b>Dost kimi bax</b></span>${ic('next')}</button><button class="li" data-p="as" data-v="yad"><span><b>Yad adam kimi bax</b></span>${ic('next')}</button></div>
-        <h3>Sevimli mahnı</h3><div class="card list"><button class="li" data-p="song"><span><b class="t2">${esc(m.song?.title || 'Mahnı seç')}</b><small>Profilində görünəcək</small></span>${ic('next')}</button></div>${m.photoId ? '<button class="btn ghost wide" data-p="nophoto">Profil şəklini sil</button>' : ''}`
-      : tab === 'gal' ? `<p class="hint">Gözə bassan, şəkli yalnız dostların görəcək.</p><div class="gal"><button class="addp" data-p="addpic" aria-label="Şəkil əlavə et">${ic('plus')}</button>${(ph || []).map((p, i) => `<div class="gp"><button data-p="pic" data-i="${i}" aria-label="Şəkli böyüt">${galPic(S.uid, p)}</button><button class="gi l ${p.fr ? 'on' : ''}" data-p="vis" data-i="${i}" aria-label="${p.fr ? 'Hamıya göstər' : 'Yalnız dostlara göstər'}">${ic(p.fr ? 'eyeoff' : 'eye')}</button><button class="gi" data-p="delpic" data-i="${i}" aria-label="Şəkli sil">${ic('trash')}</button></div>`).join('')}</div>${ph === null ? '<div class="skel"></div>' : ''}`
-      : `<h3>Hesabım</h3><div class="card list"><div class="li"><span><b>${esc(m.nick)}</b><small>Nick dəyişdirilmir</small></span>${ic('check')}</div><button class="li" data-p="pass"><span><b>Şifrəni dəyiş</b></span>${ic('key')}</button></div>
-        <h3>Seçimlər</h3><div class="card list"><button class="li" data-p="emo"><span><b>Sürətli reaksiya</b><small>Söhbətə iki dəfə toxunanda uçur</small></span><i class="emo">${esc(prefs.react)}</i></button>${sw('sfx', 'Domino səsləri', 'Daş və qarışdırma səsi')}${sw('motion', 'Canlı fon', 'Söndürsən, batareyaya qənaət edir')}</div>
-        <h3>Məxfilik</h3><div class="card list">${sw('onlyFriends', 'Yalnız dostlar dəvət etsin', 'Başqalarının otaq dəvəti gizlənir')}${sw('hideWhere', 'Hansı otaqda olduğumu gizlət', 'Dostlar siyahısında görünməsin')}</div>
-        <div class="card list">${'Notification' in window && Notification.permission === 'default' ? `<button class="li" data-p="notif"><span><b>Bildirişləri aç</b><small>Dəvət və mesaj gələndə xəbər ver</small></span>${ic('bell')}</button>` : ''}<a class="li" href="https://github.com/Akoleyenda/Cayxana/releases/latest/download/Cayxana.apk"><span><b>Android tətbiqini yüklə</b></span>${ic('phone')}</a>${S.admin ? `<button class="li" data-p="admin"><span><b>Admin paneli</b></span>${ic('shield')}</button>` : ''}<button class="li red" data-p="out"><span><b>Hesabdan çıx</b></span>${ic('out')}</button></div>`}`;
-    const pf = $('#pf', s.el); if (pf) pf.onsubmit = async (e) => { e.preventDefault(); try { await update(at('users/' + S.uid), { bio: clean(pf.bio.value, 160), city: clean(pf.city.value, 30) }); toast('Yadda saxlanıldı'); } catch (x) { fail(x); } };
+    const m = S.me; if (!m || $('.ps.drag', s.el)) return; backdrop(s, m); let h;
+    if (as) h = `<div class="asbar">${ic('eye')}<span>${as === 'dost' ? 'Dostların səni belə görür' : 'Yad adamlar səni belə görür'}</span><button class="btn sm ghost" data-p="asoff">Bağla</button></div>${head(m, country(), 'Onlayn')}${sections(m, S.uid, ph, friendIds(), { all: as === 'dost' })}`;
+    else {
+      const T = [['set', 'gear', 'Ayarlar'], ['gal', 'img', 'Qalereya'], ['prof', 'user', 'Profil']], vs = viewers(), nv = newViewers(), ps = pushState();
+      if (tab === 'prof') need(vs.slice(0, 4).map((v) => v.u));
+      h = `${head(m, prefs.hideWhere ? null : country(), 'Onlayn', true)}<div class="seg tabs3">${T.map(([k, i, l]) => `<button class="seg-b ${tab === k ? 'on' : ''}" data-p="tab" data-v="${k}" aria-pressed="${tab === k}">${k === 'gal' && ph?.length ? `<i class="cnt">${ph.length}</i>` : ic(i)}${l}</button>`).join('')}</div>`
+      + (tab === 'prof' ? `<div class="card list"><button class="li" data-p="views">${ic('eye')}<span><b>Profilinə baxanlar</b><small>${prefs.ghost ? 'Gizli baxış açıqdır' : vs.length ? (nv ? `${nv} yeni baxış` : 'Son baxan: ' + ago(vs[0].at) + (vs[0].at > now() - 6e4 ? '' : ' əvvəl')) : 'Hələ heç kim baxmayıb'}</small></span>${vs.length ? `<span class="stk">${vs.slice(0, 4).map((v) => av(info(v.u), 'xs')).join('')}</span>` : ''}${nv ? `<b class="un">${nv}</b>` : ic('next')}</button></div>
+        <h3 class="up">${ic('eye')}Profilinə kənardan bax</h3><div class="card list"><button class="li" data-p="as" data-v="dost">${ic('user')}<span><b>Dost kimi bax</b></span>${ic('next')}</button><button class="li" data-p="as" data-v="yad">${ic('eye')}<span><b>Yad adam kimi bax</b></span>${ic('next')}</button></div>
+        ${sections(m, S.uid, ph, null, { own: true, ftab })}<p class="hint mid">Gözə bassan, bölmə gizlənir. İki xətdən tutub yerini dəyişə bilərsən.</p>`
+      : tab === 'gal' ? `<p class="hint">Gözə bassan, şəkli yalnız dostların görəcək.</p><div class="gal"><button class="addp" data-p="addpic" aria-label="Şəkil əlavə et">${ic('plus')}</button>${(ph || []).map((p, i) => `<div class="gp"><button data-p="pic" data-id="${esc(p.id)}" aria-label="Şəkli böyüt">${galPic(S.uid, p)}</button><button class="gi l ${p.fr ? 'on' : ''}" data-p="vis" data-i="${i}" aria-label="${p.fr ? 'Hamıya göstər' : 'Yalnız dostlara göstər'}">${ic(p.fr ? 'eyeoff' : 'eye')}</button><button class="gi" data-p="delpic" data-i="${i}" aria-label="Şəkli sil">${ic('trash')}</button></div>`).join('')}</div>${ph === null ? '<div class="skel"></div>' : ''}`
+      : `<h3 class="up">${ic('user')}Hesabım</h3><div class="card list"><div class="li"><span><b>${esc(m.nick)}</b><small>Nick dəyişdirilmir</small></span>${ic('check')}</div><button class="li" data-p="bio"><span><b>Haqqında və şəhər</b><small>${esc(m.city || 'Şəhərini yaz')}</small></span>${ic('next')}</button><button class="li" data-p="pass"><span><b>Şifrəni dəyiş</b></span>${ic('key')}</button>${m.photoId ? `<button class="li" data-p="nophoto"><span><b>Profil şəklini sil</b></span>${ic('trash')}</button>` : ''}</div>
+        ${ps === 'none' ? '' : `<h3 class="up">${ic('bell')}Bildirişlər</h3><div class="card list">${ps === 'denied' ? `<div class="li"><span><b>Bildirişlər bağlıdır</b><small>Telefonun ayarlarından Çayxanaya icazə ver</small></span>${ic('bell')}</div>` : `<label class="li"><span><b>Telefona bildiriş gəlsin</b><small>Dəvət, mesaj və dostluq təklifi</small></span><input type="checkbox" class="sw" data-push ${ps === 'on' ? 'checked' : ''}></label>`}</div>`}
+        <h3 class="up">${ic('spark')}Seçimlər</h3><div class="card list"><button class="li" data-p="emo"><span><b>Sürətli reaksiya</b><small>Söhbətə iki dəfə toxunanda uçur</small></span><i class="emo">${esc(prefs.react)}</i></button>${sw('sfx', 'Domino səsləri', 'Daş və qarışdırma səsi')}${sw('motion', 'Canlı fon', 'Söndürsən, batareyaya qənaət edir')}</div>
+        <h3 class="up">${ic('lock')}Məxfilik</h3><div class="card list">${sw('onlyFriends', 'Yalnız dostlar dəvət etsin', 'Başqalarının otaq dəvəti gizlənir')}${sw('hideWhere', 'Harada olduğumu gizlət', 'Otağın və bayrağın görünmür')}${sw('ghost', 'Profillərə gizli bax', 'Açıq olsa, sən də baxanları görmürsən')}</div>
+        <div class="card list"><a class="li" href="https://github.com/Akoleyenda/Cayxana/releases/latest/download/Cayxana.apk"><span><b>${window.Capacitor?.isNativePlatform?.() ? 'Tətbiqi yenilə' : 'Android tətbiqini yüklə'}</b></span>${ic('phone')}</a>${S.admin ? `<button class="li" data-p="admin"><span><b>Admin paneli</b></span>${ic('shield')}</button>` : ''}<button class="li red" data-p="out"><span><b>Hesabdan çıx</b></span>${ic('out')}</button></div>`);
+    }
+    if (h === html) return; const y = s.body.scrollTop, sx = $('.strip', s.body)?.scrollLeft; s.body.innerHTML = html = h; s.body.scrollTop = y; if (sx) $('.strip', s.body).scrollLeft = sx;
   }
-  s.body.onchange = (e) => { const k = e.target.dataset.k; if (k) setPref(k, e.target.checked); };
-  s.sub(on('me', () => { if (!s.body.contains(document.activeElement) || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) draw(); }));
+  s.body.onchange = async (e) => { const k = e.target.dataset.k; if (k) { setPref(k, e.target.checked); draw(); } if (e.target.dataset.push !== undefined) { if (e.target.checked) await enablePush(); else await disablePush(); html = ''; draw(); } };
+  for (const ev of ['me', 'people']) s.sub(on(ev, draw));
+  const saveCover = (o, hid) => set(at(`users/${S.uid}/cover`), '~' + o.join('') + (hid.size ? '-' + [...hid].join('') : '')).catch(fail);
+  sortable(s.body, (o) => { const p = plan(S.me); for (const k of p.o) if (!o.includes(k)) o.push(k); html = ''; saveCover(o, p.h); });
   const H = {
-    tab: (d) => { tab = d.v; draw(); }, as: (d) => { as = d.v; draw(); s.el.querySelector('.pbody').scrollTop = 0; }, asoff: () => { as = null; draw(); },
+    tab: (d) => { tab = d.v; draw(); s.body.scrollTop = 0; }, ftab: (d) => { ftab = d.v; draw(); }, as: (d) => { as = d.v; draw(); s.body.scrollTop = 0; }, asoff: () => { as = null; draw(); s.body.scrollTop = 0; },
+    views: viewersSheet, eye: (d) => { const p = plan(S.me); if (p.h.has(d.v)) p.h.delete(d.v); else p.h.add(d.v); toast(SECS[d.v][1] + (p.h.has(d.v) ? ': gizlədildi' : ': görünür')); return saveCover(p.o, p.h); },
+    pal: (d) => openProfile(d.u), face: () => face(S.me), play: () => {},
+    bio: () => { const q = sheet(`<h2>Haqqında</h2><form class="col"><label>Özün haqqında<textarea name="bio" rows="3" maxlength="160" placeholder="Bir-iki söz, ya da sevdiyin deyim">${esc(S.me.bio || '')}</textarea></label><label>Şəhər<input name="city" maxlength="30" value="${esc(S.me.city || '')}" placeholder="Məsələn, Sumqayıt"></label><button class="btn wide">Yadda saxla</button></form>`, { label: 'Haqqında' }); $('form', q.el).onsubmit = async (e) => { e.preventDefault(); const f = e.target; try { await update(at('users/' + S.uid), { bio: clean(f.bio.value, 160), city: clean(f.city.value, 30) }); q.close(); toast('Yadda saxlanıldı'); } catch (x) { fail(x); } }; },
     photo: () => pickFile(async (f) => { try { toast('Şəkil yüklənir…'); const img = await square(f); await api('/api/photo', { image: img.split(',')[1] }); const id = (await get(at(`users/${S.uid}/photoId`))).val(); update(at('online/' + S.uid), { photoId: id }).catch(() => {}); if (currentRoom()) update(at(`rooms/${currentRoom()}/members/${S.uid}`), { p: id }).catch(() => {}); toast('Profil şəkli yeniləndi'); } catch (e) { fail(e); } }),
     nophoto: async () => { try { await api('/api/photo', null, 'DELETE'); update(at('online/' + S.uid), { photoId: null }).catch(() => {}); toast('Şəkil silindi'); } catch (e) { fail(e); } },
     addpic: () => pickFile(async (f) => { try { toast('Şəkil yüklənir…'); await api('/api/album', { photo: await shrink(f, 900, 0.72, 105000) }); await load(); toast('Qalereyaya əlavə olundu'); } catch (e) { fail(e); } }),
     vis: async (d) => { const p = ph[d.i]; p.fr = !p.fr; draw(); try { await api('/api/album', { id: p.id, fr: p.fr }, 'PATCH'); toast(p.fr ? 'Yalnız dostların görəcək' : 'Hamı görəcək'); } catch (e) { p.fr = !p.fr; draw(); fail(e); } },
     delpic: async (d) => { const p = ph[d.i]; if (!(await ask('Şəkil silinsin?', '', 'Sil', true))) return; try { await api('/api/album', { id: p.id }, 'DELETE'); ph = ph.filter((x) => x !== p); draw(); } catch (e) { fail(e); } },
-    pic: (d) => viewPic(S.uid, ph[d.i]),
+    pic: (d) => { const q = ph.find((y) => y.id === d.id); if (q) viewPic(S.uid, q); },
     song: async () => { const { openPicker } = await import('./picker.mjs'); const p = openPicker({ title: 'Sevimli mahnını seç', onPick: async (v) => { try { await set(at(`users/${S.uid}/song`), { vid: v.vid, title: v.title.slice(0, 120) }); p.close(); toast('Yadda saxlanıldı'); } catch (e) { fail(e); } } }); },
     emo: () => { const L = ['❤️', '😂', '🔥', '👏', '😍', '😮', '😢', '💃', '🎉', '☕', '👍', '🌹'], q = sheet(`<h2>Sürətli reaksiyanı seç</h2><div class="emos">${L.map((x) => `<button data-e="${x}">${x}</button>`).join('')}</div>`, { label: 'Reaksiya' }); q.body.onclick = (e) => { const b = e.target.closest('[data-e]'); if (b) { setPref('react', b.dataset.e); q.close(); draw(); } }; },
     pass: () => { const q = sheet(`<h2>Şifrəni dəyiş</h2><form class="col"><label>Hazırkı şifrə<input name="a" type="password" autocomplete="current-password" required></label><label>Yeni şifrə<input name="b" type="password" minlength="6" autocomplete="new-password" required></label><p class="err" role="alert"></p><button class="btn wide">Dəyiş</button></form>`, { label: 'Şifrə' }); $('form', q.el).onsubmit = async (e) => { e.preventDefault(); const f = e.target, er = $('.err', q.el); try { const us = auth.currentUser; await A.reauthenticateWithCredential(us, A.EmailAuthProvider.credential(us.email, f.a.value)); await A.updatePassword(us, f.b.value); q.close(); toast('Şifrə dəyişdirildi'); } catch (x) { er.textContent = /credential|wrong/.test(x?.code || '') ? 'Hazırkı şifrə səhvdir' : errText(x); } }; },
-    notif: async () => { await Notification.requestPermission(); draw(); emit('home'); }, admin: () => go('admin'), out: async () => { if (await ask('Hesabdan çıxırsan?', '', 'Çıx')) emit('logout'); },
+    admin: () => go('admin'), out: async () => { if (await ask('Hesabdan çıxırsan?', '', 'Çıx')) emit('logout'); },
   };
   s.body.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) H[b.dataset.p]?.(b.dataset); };
   draw(); load();

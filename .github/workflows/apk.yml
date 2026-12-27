@@ -25,7 +25,25 @@ jobs:
         working-directory: mobile
         run: |
           npm install --no-audit --no-fund
+          # Bildirişlər: Firebase faylı olanda FCM əlavə olunur (faylsız tətbiq açılmaz)
+          if [ -f android/app/google-services.json ]; then npm install --no-audit --no-fund @capacitor/push-notifications@^7; fi
           npx cap sync android
+      - name: Signing key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Eyni imza ilə yığılsın ki, yeni versiya köhnəni silmədən üstünə qurulsun.
+          # Açar qaralama (draft) buraxılışda saxlanır, onu yalnız repo sahibi görür.
+          set -euo pipefail
+          mkdir -p ~/.android; KS=~/.android/debug.keystore; rm -f "$KS"
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" -q '[.[]|select(.draft and .name=="Signing key")][0].assets[0].id // empty')
+          if [ -n "$ID" ]; then gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$ID" > "$KS"
+          else
+            keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Cayxana"
+            gh release create signing-key "$KS" --draft --title "Signing key" --notes "Tətbiqin imza açarı. Silmə və dərc etmə." -R "$GITHUB_REPOSITORY"
+          fi
+          keytool -list -keystore "$KS" -storepass android | tail -2
+          sed -i "s/versionCode [0-9]*/versionCode $((100 + GITHUB_RUN_NUMBER))/" mobile/android/app/build.gradle
       - name: Build APK
         working-directory: mobile/android
         run: |
