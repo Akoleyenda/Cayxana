@@ -26,3 +26,14 @@ jobs:
           path: browser-test/Cayxana_Sinaq.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Check local demo if emulator acceleration is available
+        working-directory: browser-test
+        timeout-minutes: 5
+        run: bash smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial-ui
+          path: browser-test/screenshots/
+          if-no-files-found: ignore
+          retention-days: 2
