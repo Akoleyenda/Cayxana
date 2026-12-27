@@ -1,16 +1,16 @@
+import {browse,webMode,mountWeb} from './webcinema.mjs';
 import {S,$,sheet,ic,esc,toast,at,update,now,mmss,fail} from './core.mjs';
 import {reconcile,source,snapshot} from './sync.mjs';
 const send=(type,extra={})=>window.CayCinema?.postMessage(JSON.stringify({type,...extra}));
 let select=null, active=null;
 export function choose(yt,create){
-  if(!window.CayCinema)return yt();
   const s=sheet(`<h2>Yeni otaq</h2><div class="card list"><button class="li" data-source="yt">${ic('play')}<span><b>YouTube</b><small>Mahnı və video seç</small></span></button><button class="li" data-source="film">${ic('globe')}<span><b>Brauzer</b><small>Birlikdə film izlə</small></span></button></div>`,{label:'Yeni otaq'});
   s.body.onclick=e=>{
     const key=e.target.closest('[data-source]')?.dataset.source;
     if(!key)return;
     if(key==='yt'){s.close();yt();return;}
     if(active)return toast('Əvvəl hazırkı kino otağından çıx');
-    if(!window.CayCinema)return toast('Android System WebView-i yenilə');
+    if(!window.CayCinema){s.close();return browse(create);}
     s.close();select=create;send('browse');
   };
 }
@@ -29,6 +29,7 @@ window.cxSample=s=>{
 export function abandon(){if(!active)send('close');}
 export function cinemaRoom(r){if(r?.cinema)r.now=r.cinema;return r;}
 export function mountCinema(X){
+  if(webMode(X.r.cinema)){active={sample:()=>{}};const stop=mountWeb(X);return ()=>{active=null;stop();};}
   const page=source(X.r.cinema.page);
   const box=$('#room');box.classList.add('film');
   const controls=box.querySelector('.nowline');

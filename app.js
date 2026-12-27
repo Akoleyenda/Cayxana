@@ -70,7 +70,7 @@ function ready(uid, w) {
   root.onclick = null;
   w('.info/connected', async (v) => { if (v !== true) return; const o = at('online/' + uid); await onDisconnect(o).remove().catch(() => {}); set(o, { nick: S.me.nick, sex: S.me.sex || 'K', photoId: S.me.photoId || null, ts: serverTimestamp(), room: prefs.hideWhere ? null : currentRoom(), c: prefs.hideWhere ? null : country() }).catch(() => {}); });
   w('settings', (v) => { S.settings = v || {}; });
-  w('rooms', (v) => { const f = !S.rooms; S.rooms = v || {}; if(window.CayCinema) Object.values(S.rooms).forEach(cinemaRoom); if (f) sweep(); emit('home'); });
+  w('rooms', (v) => { const f = !S.rooms; S.rooms = v || {}; Object.values(S.rooms).forEach(cinemaRoom); if (f) sweep(); emit('home'); });
   w('online', (v) => { S.online = v || {}; emit('people'); emit('home'); });
   w('friends/' + uid, (v) => { const old = S.friends; S.friends = v || {}; if (S.friendsReady) for (const k in S.friends) if (S.friends[k] === 'got' && !old[k]) toast('Yeni dostluq təklifi gəldi'); S.friendsReady = true; need(friendIds()); emit('people'); emit('home'); });
   w('ignore/' + uid, (v) => { S.ignore = v || {}; emit('people'); emit('home'); });

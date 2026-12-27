@@ -1,5 +1,5 @@
 import {abandon,mountCinema,cinemaRoom} from './cinema.mjs';
-import {source} from './sync.mjs';
+import {movieUrl,webMode} from './webcinema.mjs';
 // Otaq: birgə YouTube, söhbət, səs, domino. Otaqdan çıxmadan başqa səhifələrə keçmək olur (kiçik pleyer).
 import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify } from './core.mjs';
 import { mountDomino } from './domino.mjs';
@@ -55,8 +55,8 @@ export async function enterRoom(rid) {
   if (!r?.owner) { toast('Bu otaq artıq bağlanıb'); return go('home'); }
   if (r.banned?.[S.uid]) { toast('Yalnız otaq sahibi səni yenidən dəvət edə bilər'); return go('home'); }
   if (!mayJoin(rid, r)) { toast('Bu otaq yalnız sahibinin dostları üçündür'); return go('home'); }
-  if(r.cinema && !window.CayCinema){toast('Kino otağı üçün Çayxananın son Android versiyasını aç');return go('home');}
-  if(r.cinema && !source(r.cinema.page)) {toast('Film səhifəsi uyğun deyil');return go('home');}
+  if(r.cinema?.page==='demo' && webMode(r.cinema)){toast('Bu sınaq videosu yalnız tətbiqdədir');return go('home');}
+  if(r.cinema && !movieUrl(r.cinema)) {toast('Film səhifəsi uyğun deyil');return go('home');}
   open(rid, cinemaRoom(r));
 }
 
@@ -311,7 +311,7 @@ function open(rid, first) {
     s.body.addEventListener('change', (e) => { if (e.target.dataset.c === 'hear') setPref('hear', e.target.checked); if (e.target.dataset.c === 'auto') set(at(`rooms/${rid}/cfg/auto`), e.target.checked).catch(fail); });
     s.body.addEventListener('click', async (e) => { const b = e.target.closest('button[data-c]'); if (!b) return; const { c, v } = b.dataset; if (c === 'acc') return setAcc(v)?.catch(fail); if (c === 'kill') { if (await ask('Otaq bağlansın?', 'Hamı otaqdan çıxacaq, söhbət silinəcək.', 'Bağla', true)) { await wipe(rid); } return; } set(at(`rooms/${rid}/cfg/${c}`), v).catch(fail); });
   }
-  if(first.cinema){
+  if(first.cinema && !webMode(first.cinema)){
     const slot=box.querySelector('.vid'); slot.hidden=true;
     for(const k of ['song','queue']){const b=box.querySelector('.rhead [data-r="'+k+'"]');b.dataset.r=k==='song'?'browser':'focus';b.innerHTML=ic(k==='song'?'globe':'play');b.setAttribute('aria-label',k==='song'?'Saytı göstər':'Videonu göstər');}
     H.browser=()=>window.CayCinema.postMessage('{"type":"expand"}');
