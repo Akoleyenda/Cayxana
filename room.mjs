@@ -1,3 +1,5 @@
+import {abandon,mountCinema,cinemaRoom} from './cinema.mjs';
+import {source} from './sync.mjs';
 // Otaq: birgə YouTube, söhbət, səs, domino. Otaqdan çıxmadan başqa səhifələrə keçmək olur (kiçik pleyer).
 import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify } from './core.mjs';
 import { mountDomino } from './domino.mjs';
@@ -19,10 +21,10 @@ export const currentRoom = () => R?.rid || null;
 
 export function createRoom(v) {
   const title = 'Otağa kim qoşula bilər?';
-  const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>
+  let created=false; const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>${v.movie ? `<p class="hint">Səhifə ünvanı otaqda paylaşılacaq. ${esc(v.movie.page)}</p>` : ""}
     <div class="card list">${Object.entries(ACC).map(([key, [icon, label, hint]]) =>
       `<button class="li" data-access="${key}">${ic(icon)}<span><b>${label}</b><small>${hint}</small></span>${ic('next')}</button>`
-    ).join('')}</div><button class="btn wide ghost" data-a="close">Geri</button>`, { label: title });
+    ).join('')}</div><button class="btn wide ghost" data-a="close">Geri</button>`, { label: title, onClose:()=>{if(v.movie&&!created)abandon();} });
   s.body.onclick = async (e) => {
     const acc = e.target.closest('[data-access]')?.dataset.access;
     if (!Object.hasOwn(ACC, acc) || s.body.inert) return;
@@ -32,9 +34,9 @@ export function createRoom(v) {
       await set(r, {
         v: 2, name: v.title.slice(0, 80), owner: S.uid, ownerNick: S.me.nick, created: serverTimestamp(),
         cfg: { acc, picked: true, ctl: 'all', add: 'all', auto: true },
-        now: track(v), members: { [S.uid]: memberRec() },
+        ...(v.movie ? {cinema:v.movie} : {now:track(v)}), members: { [S.uid]: memberRec() },
       });
-      go('room/' + r.key);
+      created=true; go('room/' + r.key);
     } catch (e) { s.body.inert = false; fail(e); }
   };
 }
@@ -53,7 +55,9 @@ export async function enterRoom(rid) {
   if (!r?.owner) { toast('Bu otaq artıq bağlanıb'); return go('home'); }
   if (r.banned?.[S.uid]) { toast('Yalnız otaq sahibi səni yenidən dəvət edə bilər'); return go('home'); }
   if (!mayJoin(rid, r)) { toast('Bu otaq yalnız sahibinin dostları üçündür'); return go('home'); }
-  open(rid, r);
+  if(r.cinema && !window.CayCinema){toast('Kino otağı üçün Çayxananın son Android versiyasını aç');return go('home');}
+  if(r.cinema && !source(r.cinema.page)) {toast('Film səhifəsi uyğun deyil');return go('home');}
+  open(rid, cinemaRoom(r));
 }
 
 function open(rid, first) {
@@ -61,7 +65,7 @@ function open(rid, first) {
   const sub = (f) => X.subs.push(f), mref = at(`rooms/${rid}/members/${S.uid}`);
   const owner = () => X.r.owner === S.uid || S.admin, here = () => !!X.r.members?.[X.r.owner];
   const canCtl = () => owner() || X.r.cfg?.ctl !== 'owner' || !here();
-  const canAdd = () => owner() || X.r.cfg?.add !== 'owner' || !here();
+  const canAdd = () => !first.cinema && (owner() || X.r.cfg?.add !== 'owner' || !here());
   box.hidden = false; box.className = ''; document.body.classList.add('inroom'); document.body.classList.remove('hasmini');
   box.innerHTML = `
   <header class="rhead"><button class="ib" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button><button class="ib" data-r="queue" aria-label="Mahnı növbəsi">${ic('list')}<b class="bdg" id="rqn"></b></button>
@@ -85,7 +89,7 @@ function open(rid, first) {
 
   let known = null; const metNow = new Set();
   sub(onValue(at('rooms/' + rid), (s) => {
-    if (X.dead) return; const v = s.val();
+    if (X.dead) return; const v = cinemaRoom(s.val());
     if (!v?.owner) { toast('Otaq bağlandı'); exitRoom(true); if (location.hash === '#room/' + rid) go('home'); return; }
     const old = X.r; X.r = v;
     if (v.banned?.[S.uid]) { toast('Otaqdan qovuldun. Yalnız otaq sahibi səni geri çağıra bilər.'); exitRoom(); if (location.hash === '#room/' + rid) go('home'); return; }
@@ -116,6 +120,7 @@ function open(rid, first) {
 
   /* ---- başlıq və pleyer sətri ---- */
   function head() {
+    if(first.cinema){$('#rn').textContent=members(X.r).length;return;}
     const n = X.r.now, q = queue(), ms = members(X.r);
     $('#rqn').textContent = q.length || ''; $('#rn').textContent = ms.length; $('#cun').textContent = X.unread || '';
     $('#ridle').hidden = !!n; $('#rt').textContent = n?.title || 'Mahnı yoxdur';
@@ -158,7 +163,7 @@ function open(rid, first) {
       if (tx.committed && nx?.key) { await remove(at(`rooms/${rid}/queue/${nx.key}`)); remove(at(`roomlive/${rid}/votes/${nx.key}`)).catch(() => {}); }
     } catch (e) { console.warn(e); } finally { setTimeout(() => { if (advancing === from) advancing = null; }, 1500); }
   }
-  loadYT().then(() => {
+  if (!first.cinema) loadYT().then(() => {
     if (X.dead) return;
     pl = X.pl = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1, autoplay: 1, origin: location.origin }, events: {
       onReady: () => { X.ready = true; volume(); sync(); setTimeout(() => { const n = X.r.now; if (!X.dead && n && !n.paused && !playedOnce) $('#runlock').hidden = false; }, 3500); },
@@ -172,6 +177,7 @@ function open(rid, first) {
       onError: () => { const n = X.r.now; if (n) { toast('Bu video burada açılmır, növbətiyə keçilir'); setTimeout(() => advance(n.vid), 1500); } },
     } });
   });
+  if(first.cinema)sub(mountCinema(X));
   const tick = setInterval(() => { sync(); const n = X.r.now, d = n?.dur || X.dur; $('#rbar').style.width = n && d ? Math.min(100, posOf(n) / d * 100) + '%' : '0'; }, 1500); sub(() => clearInterval(tick));
 
   /* ---- söhbət ---- */
@@ -181,7 +187,7 @@ function open(rid, first) {
   function intro() {
     const fr = guests().slice(0, 12);
     return `<div class="intro">
-      <p>${ic('addu')}<span>Birlikdə dinləmək üçün dostlarını çağır</span></p>
+      <p>${ic('addu')}<span>${first.cinema?'Birlikdə film izləmək':'Birlikdə dinləmək'} üçün dostlarını çağır</span></p>
       <div class="invr">${fr.map((f) => `<button data-r="invite" data-u="${f}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}<button data-r="share"><span class="av m icon">${ic('share')}</span><span>Paylaş</span></button></div></div>`;
   }
   function chat() {
@@ -258,7 +264,7 @@ function open(rid, first) {
     mention: () => { const ms = members(X.r).filter((m) => m.uid !== S.uid); if (!ms.length) return toast('Otaqda hələ səndən başqa heç kim yoxdur'); const s = sheet(`<h2>Kimi qeyd edək?</h2><div class="rows">${ms.map((m) => `<button class="row" data-n="${esc(m.n)}">${av(m)}<b>${esc(m.n)}</b></button>`).join('')}</div>`, { label: 'Qeyd et' }); s.body.onclick = (e) => { const b = e.target.closest('[data-n]'); if (!b) return; s.close(); form.t.value = (form.t.value + ' @' + b.dataset.n + ' ').trimStart(); setTimeout(() => form.t.focus(), 60); }; },
     img: () => pickFile(async (f) => { try { const img = await shrink(f); tab('chat'); await say('Şəkil', { img }); } catch (e) { if (typeof e === 'string') toast(e); } }),
     inv: () => invSheet(), invite: async (d) => { if (X.inv?.has(d.u)) return; if (await sendInv(d.u)) chat(); },
-    share: () => shareLink('Çayxanada birlikdə dinləyək: ' + (X.r.now?.title || ''), `${location.origin}/#room/${rid}`),
+    share: () => shareLink((first.cinema?'Çayxanada birlikdə film izləyək: ':'Çayxanada birlikdə dinləyək: ') + (X.r.now?.title || ''), `${location.origin}/#room/${rid}`),
     mic: async () => { if (X.voice.joined) return X.voice.leave(); if (await X.voice.join(false)) toast('Səsdəsən, otaqdakılar səni eşidir'); }, cam: () => X.voice.camera(), mute: () => (X.voice.joined ? X.voice.mute() : null),
   };
   const setAcc = (v) => X.r.owner === S.uid && ACC[v] && update(at(`rooms/${rid}/cfg`), { acc: v, picked: true }).then(() => toast(ACC[v][2]));
@@ -304,6 +310,12 @@ function open(rid, first) {
     s.body.addEventListener('input', (e) => { if (e.target.dataset.c === 'vol') { setPref('vol', +e.target.value); volume(); } });
     s.body.addEventListener('change', (e) => { if (e.target.dataset.c === 'hear') setPref('hear', e.target.checked); if (e.target.dataset.c === 'auto') set(at(`rooms/${rid}/cfg/auto`), e.target.checked).catch(fail); });
     s.body.addEventListener('click', async (e) => { const b = e.target.closest('button[data-c]'); if (!b) return; const { c, v } = b.dataset; if (c === 'acc') return setAcc(v)?.catch(fail); if (c === 'kill') { if (await ask('Otaq bağlansın?', 'Hamı otaqdan çıxacaq, söhbət silinəcək.', 'Bağla', true)) { await wipe(rid); } return; } set(at(`rooms/${rid}/cfg/${c}`), v).catch(fail); });
+  }
+  if(first.cinema){
+    const slot=box.querySelector('.vid'); slot.hidden=true;
+    for(const k of ['song','queue']){const b=box.querySelector('.rhead [data-r="'+k+'"]');b.dataset.r=k==='song'?'browser':'focus';b.innerHTML=ic(k==='song'?'globe':'play');b.setAttribute('aria-label',k==='song'?'Saytı göstər':'Videonu göstər');}
+    H.browser=()=>window.CayCinema.postMessage('{"type":"expand"}');
+    H.focus=()=>window.CayCinema.postMessage('{"type":"fit"}');
   }
   box.onclick = async (e) => { if (box.classList.contains('min') && !e.target.closest('.ib')) return H.max(); const b = e.target.closest('[data-r]'); if (!b) return; try { await H[b.dataset.r]?.(b.dataset, b); } catch (x) { fail(x); } };
   box.onmousedown = (e) => { if (e.target.closest('[data-keep]')) e.preventDefault(); };

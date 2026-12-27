@@ -144,3 +144,11 @@ footer.rbar .ib{width:37px;height:42px}.mics{display:flex;align-items:center;mar
 @media (max-height:640px){#room:not(.dom):not(.min) .vid{max-height:30dvh}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}.flakes{display:none}}
 @media (max-width:385px){.dscore{gap:4px}.dscore .av{display:none}.dscore>div{padding:3px 7px}.dscore em{font-size:12px}.dscore em i{font-size:11.5px}.dscore b{font-size:20px}}
+
+#room.film .vid,#room.film .nxl,#room.film .bar{display:none!important}
+#room.film .nowline .ib{font-size:15px;width:40px}
+#room.film .rhead{height:42px}
+#room.film .nowline .nt{min-width:0;flex:1}
+#room.film .nt small{font-size:12px;white-space:normal}
+#room.film .nowline{padding-top:0}
+#room.film .nowline .ib[hidden]{display:none!important}

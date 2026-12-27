@@ -1,3 +1,4 @@
+import {choose,cinemaRoom} from './cinema.mjs';
 // Çayxana: giriş, sessiya, ana səhifə, yönləndirmə.
 import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, auth, A, $, $$, esc, thumb, isVid, toast, fail, errText, prefs, store, ic, LOGO, GLASS, av, sheet, go, sheetOpen, closeSheet, mmss, clean, notify, ytId, country } from './core.mjs';
 import { initPush, enablePush, disablePush, pushState, takeLater } from './push.mjs';
@@ -69,7 +70,7 @@ function ready(uid, w) {
   root.onclick = null;
   w('.info/connected', async (v) => { if (v !== true) return; const o = at('online/' + uid); await onDisconnect(o).remove().catch(() => {}); set(o, { nick: S.me.nick, sex: S.me.sex || 'K', photoId: S.me.photoId || null, ts: serverTimestamp(), room: prefs.hideWhere ? null : currentRoom(), c: prefs.hideWhere ? null : country() }).catch(() => {}); });
   w('settings', (v) => { S.settings = v || {}; });
-  w('rooms', (v) => { const f = !S.rooms; S.rooms = v || {}; if (f) sweep(); emit('home'); });
+  w('rooms', (v) => { const f = !S.rooms; S.rooms = v || {}; if(window.CayCinema) Object.values(S.rooms).forEach(cinemaRoom); if (f) sweep(); emit('home'); });
   w('online', (v) => { S.online = v || {}; emit('people'); emit('home'); });
   w('friends/' + uid, (v) => { const old = S.friends; S.friends = v || {}; if (S.friendsReady) for (const k in S.friends) if (S.friends[k] === 'got' && !old[k]) toast('Yeni dostluq təklifi gəldi'); S.friendsReady = true; need(friendIds()); emit('people'); emit('home'); });
   w('ignore/' + uid, (v) => { S.ignore = v || {}; emit('people'); emit('home'); });
@@ -152,7 +153,7 @@ function home() {
   const fresh = (x) => { const p = openPicker({ title: 'Nə dinləyirik?', q: x, onPick: (v) => createRoom(v) }); return p; };
   inp.onkeydown = (e) => { if (e.key === 'Enter' && inp.value.trim()) { inp.blur(); fresh(inp.value.trim()); } };
   const H = {
-    me: () => openMe(), new: () => fresh(''), yt: () => fresh(inp.value.trim()), prof: openProfile, open: (id) => preview(id),
+    me: () => openMe(), new: () => choose(() => fresh(''), createRoom), yt: () => fresh(inp.value.trim()), prof: openProfile, open: (id) => preview(id),
     rnd: () => { const a = Object.entries(S.rooms || {}).filter(([id, r]) => r?.now && Object.keys(r.members || {}).length && accOf(r) === 'all' && mayJoin(id, r) && !S.ignore[r.owner] && id !== currentRoom()); if (!a.length) return toast('Hazırda açıq otaq yoxdur. Özün aç!'); go('room/' + a[Math.floor(Math.random() * a.length)][0]); },
     noinv: (k) => remove(at(`inbox/${S.uid}/${k}/inv`)).catch(fail), notif: () => enablePush().then(draw), nonotif: () => { store.set('cx_nonotif2', 1); draw(); },
   };
@@ -163,7 +164,7 @@ function home() {
 function preview(id) {
   const s = sheet('', { cls: 'pv', label: 'Otaq' });
   const draw = () => { const r = S.rooms?.[id], ms = members(r); if (!r?.owner || !ms.length) { s.body.innerHTML = '<p class="empty">Bu otaq bağlandı.</p>'; return; } const n = r.now, a = accOf(r);
-    const h = `<div class="pvth">${isVid(n?.vid) ? `<img src="${thumb(n.vid, 'hqdefault')}" alt="">` : ''}</div><h2 class="t2">${esc(n?.title || r.name)}</h2><p class="hint">${esc(n?.ch || '')}</p><p class="hint" ><span id="pvt"></span> · ${ACC[a][1]}</p><button class="btn wide" data-v="join">Otağa qoşul</button><h3>Otaqdakılar <em>${ms.length}</em></h3><div class="rows">${ms.map((m) => `<div class="row"><button class="rowb" data-v="prof" data-id="${esc(m.uid)}">${av(m)}<div><b>${esc(m.n)}${m.uid === r.owner ? ic('crown', 'own') : ''}</b>${S.friends[m.uid] === 'ok' ? '<small>Dostun</small>' : ''}</div></button></div>`).join('')}</div><button class="link" data-v="rep">${ic('flag')}Otaqdan şikayət et</button>`;
+    const h = `<div class="pvth">${isVid(n?.vid) ? `<img src="${thumb(n.vid, 'hqdefault')}" alt="">` : ''}</div><h2 class="t2">${esc(n?.title || r.name)}</h2><p class="hint">${r.cinema ? esc(n.page==='demo'?'Sınaq videosu':n.page) : esc(n?.ch || '')}</p><p class="hint" ><span id="pvt"></span> · ${ACC[a][1]}</p><button class="btn wide" data-v="join">Otağa qoşul</button><h3>Otaqdakılar <em>${ms.length}</em></h3><div class="rows">${ms.map((m) => `<div class="row"><button class="rowb" data-v="prof" data-id="${esc(m.uid)}">${av(m)}<div><b>${esc(m.n)}${m.uid === r.owner ? ic('crown', 'own') : ''}</b>${S.friends[m.uid] === 'ok' ? '<small>Dostun</small>' : ''}</div></button></div>`).join('')}</div><button class="link" data-v="rep">${ic('flag')}Otaqdan şikayət et</button>`;
     if (s.h !== h) s.body.innerHTML = s.h = h; tick(); };
   const tick = () => { const n = S.rooms?.[id]?.now, e = $('#pvt', s.el); if (e) e.textContent = !n ? 'Mahnı yoxdur' : (n.paused ? 'Dayandırılıb' : 'Oxunur') + ' ' + mmss(n.dur ? Math.min(n.dur, posOf(n)) : posOf(n)) + (n.dur ? ' / ' + mmss(n.dur) : ''); };
   const t = setInterval(tick, 1000); s.sub(() => clearInterval(t)); s.sub(on('home', draw)); draw();
