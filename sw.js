@@ -1,5 +1,5 @@
 // Çayxana service worker: tətbiq qabığı yaddaşda, yeni versiya həmişə internetdən.
-const CACHE = 'cayxana-v40';
+const CACHE = 'cayxana-v41';
 const SHELL = ['/', '/style.css', '/app.js', '/core.mjs', '/room.mjs', '/cinema.mjs', '/webcinema.mjs', '/beam.mjs', '/sync.mjs', '/people.mjs', '/picker.mjs', '/domino.mjs', '/dboard.mjs', '/voice.mjs', '/push.mjs', '/admin.mjs', '/config.js', '/manifest.webmanifest', '/fonts/onest-latin.woff2', '/fonts/onest-latin-ext.woff2', '/fonts/unbounded-latin.woff2', '/fonts/unbounded-latin-ext.woff2', '/icons/logo.webp', '/icons/glass.webp', '/icons/icon-192.png', '/icons/icon-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== CACHE && x !== 'cx-photos').map((x) => caches.delete(x)))).then(() => self.clients.claim())));

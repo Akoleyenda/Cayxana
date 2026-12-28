@@ -72,7 +72,38 @@ module.exports = async (req,res) => {
     }
     if(callback){
       if(session.page!==page||session.owner!==room.owner)return deny();
+      // Bind the controller to the provider's authenticated callback, never a client-supplied ID.
+      if(owner && typeof b.user_id==='string' && id.test(b.user_id)){
+        const ticket=b.userdata.ticket;
+        const linked=await root.transaction(old=>{
+          if(!old)return null;
+          if(old.sid!==session.sid||old.tickets?.[ticket]?.uid!==uid)return;
+          old.tickets[ticket].peer=b.user_id;
+          return old;
+        });
+        if(!linked.committed||!linked.snapshot.val())return deny();
+      }
       return res.json({authorized:true,permissions:{control_disabled:!owner}});
+    }
+    if(b.action==='control'){
+      if(!owner || !session?.sid || session.owner!==uid || session.page!==page ||
+          session.until<Date.now() || typeof b.ticket!=='string' || !/^[a-f0-9]{48}$/.test(b.ticket))return deny();
+      const access=session.tickets?.[b.ticket];
+      if(access?.uid!==uid || access.until<Date.now())return deny();
+      if(!access.peer)return res.json({pending:true});
+      const info=await api(key,'/'+encodeURIComponent(session.sid));
+      if(!info.ok)throw Error();
+      const vm=await info.json();
+      if(vm.session_id!==session.sid || vm.termination_date || !vm.admin_token)throw Error();
+      const url=new URL(session.url);
+      if(url.protocol!=='https:' || !url.hostname.endsWith('.hyperbeam.com'))throw Error();
+      url.search='';url.hash='';
+      url.pathname=url.pathname.replace(/\/$/,'')+'/addRoles';
+      const grant=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+        headers:{Authorization:'Bearer '+vm.admin_token,'Content-Type':'application/json'},
+        body:JSON.stringify([[access.peer],['control'],false])});
+      if(!grant.ok)throw Error();
+      return res.json({control:true});
     }
     // The pilot can only be started by an admin who owns this room.
     if(session?.sid && session.until>Date.now() && session.page===page && session.owner===room.owner){

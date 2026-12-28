@@ -37,13 +37,32 @@ export function mountBeam(X,slot,controls,box,restart){
     retry.hidden=true;
     if(restart)restart.disabled=true;
     hint.textContent=fresh?'Brauzer yenidən açılır…':second?'Görüntü gəlmədi. Yenidən qoşulursan…':'Brauzerə qoşulursan…';
-    let waiting=false;
+    let waiting=false,granting=false,granted=false,ticket;
+    async function enableControl(){
+      if(granting||granted||!owner()||!ticket)return;
+      granting=true;
+      try{
+        for(let i=0;i<3;i++){
+          if(dead||current!==attempt||!owner())return;
+          const r=await api('/api/hyperbeam',{rid:X.rid,action:'control',ticket});
+          if(dead||current!==attempt)return;
+          if(r.control){granted=true;break;}
+          if(!r.pending)break;
+          await new Promise(resolve=>setTimeout(resolve,650));
+        }
+      }catch{}finally{
+        granting=false;
+        if(!dead&&current===attempt&&!waiting&&owner())
+          hint.textContent=granted?'İdarəetmə aktivdir':'İdarəetmə alınmadı · Yenilə';
+      }
+    }
     function state(e){
       if(dead||current!==attempt)return;
       if(e.state==='playing'){
         clearTimeout(timeout);
         waiting=false;
-        hint.textContent=owner()?'Ortaq ekran · Sən idarə edirsən':'Otaq sahibi idarə edir';
+        hint.textContent=owner()?(granted?'İdarəetmə aktivdir':'İdarəetmə açılır…'):'Otaq sahibi idarə edir';
+        enableControl();
         return;
       }
       if(waiting)return;
@@ -63,8 +82,9 @@ export function mountBeam(X,slot,controls,box,restart){
       const data=await api('/api/hyperbeam',{rid:X.rid,action:fresh?'restart':'join'});
       if(dead||current!==attempt)return;
       if(!data.enabled)return promptUser('Virtual brauzer aktiv deyil.');
+      ticket=data.ticket;
       const screen=document.createElement('div');
-      screen.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+      screen.style.cssText='position:absolute;inset:0;width:100%;height:100%;touch-action:none;pointer-events:auto';
       slot.append(screen);
       state({state:'connecting'});
       const hb=await Hyperbeam(screen,data.url,{
