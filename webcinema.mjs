@@ -75,7 +75,7 @@ export function mountWeb(X){
   external.onclick=openPage;
   if(c.mode==='beam'){
     external.hidden=true;
-    return mountBeam(X,slot,controls,box);
+    return mountBeam(X,slot,controls,box,external);
   }
   let video=null,blocked=false,error=false,opened=false;
   const publish=()=>{

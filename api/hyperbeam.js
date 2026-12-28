@@ -80,6 +80,10 @@ module.exports = async (req,res) => {
       if(!check.ok && check.status!==404)throw Error();
       if(check.status===404||(await check.json()).termination_date)session=null;
     }else session=null;
+    const restart=b.action==='restart';
+    if(restart && (!owner||await read('admins/'+uid)!==true))return deny();
+    const previous=restart?session:null;
+    if(restart)session=null;
     if(!session){
       if(!owner)return error(409,'Əvvəl otaq sahibi filmi açmalıdır');
       if(await read('admins/'+uid)!==true)return deny();
@@ -88,6 +92,12 @@ module.exports = async (req,res) => {
           {pending:ts+25000,secret});
       if(!lock.committed)return error(409,'Brauzer hazırlanır. Bir az sonra yenidən yoxla.');
       try{
+        if(previous){
+          const ended=await fetch(endpoint+'/'+encodeURIComponent(previous.sid),{
+            method:'DELETE',headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(8000)
+          });
+          if(!ended.ok && ended.status!==404)throw Error();
+        }
         const r=await api(key,'',{start_url:page,region:'EU',kiosk:true,width:1280,height:720,fps:30,
           default_roles:[],control_disable_default:true,timeout:{absolute:10800,offline:90},
           auth:{type:'webhook',value:{url:'https://cayxana-beta.vercel.app/api/hyperbeam?callback=1&room='+rid,bearer:secret}}});
@@ -98,7 +108,7 @@ module.exports = async (req,res) => {
         const saved=await root.transaction(old=>!old?null:old.secret===secret?session:undefined);
         if(!saved.committed||!saved.snapshot.val())throw Error();
       }catch(e){
-        await root.transaction(old=>!old||old.secret===secret?null:undefined);
+        await root.transaction(old=>!old||old.secret===secret?previous:undefined);
         throw e;
       }
     }
