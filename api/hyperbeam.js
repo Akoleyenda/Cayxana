@@ -88,7 +88,7 @@ module.exports = async (req,res) => {
           {pending:ts+25000,secret});
       if(!lock.committed)return error(409,'Brauzer hazırlanır. Bir az sonra yenidən yoxla.');
       try{
-        const r=await api(key,'',{start_url:page,kiosk:true,width:1280,height:720,fps:30,
+        const r=await api(key,'',{start_url:page,region:'EU',kiosk:true,width:1280,height:720,fps:30,
           default_roles:[],control_disable_default:true,timeout:{absolute:10800,offline:90},
           auth:{type:'webhook',value:{url:'https://cayxana-beta.vercel.app/api/hyperbeam?callback=1&room='+rid,bearer:secret}}});
         if(!r.ok)throw Error();
