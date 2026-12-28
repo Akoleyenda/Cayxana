@@ -39,3 +39,40 @@ assert.equal(elements.input.value,'');
 assert.equal(created.movie.page,'personal');
 assert(!JSON.stringify(created).includes('local-only'));
 console.log('PASS private room payload and signed playlist isolation');
+
+const {detectMedia}=await import('../../hls-text.mjs');
+const opaque='https://media.example.org/m3u/sample==?s=local-only';
+assert.equal(directVideo(opaque),'');
+assert.equal(personalSource(opaque),opaque);
+const original=globalThis.fetch;
+let reply;
+try{
+  globalThis.fetch=async (address,options)=>{
+    assert.equal(address,opaque);
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.referrerPolicy,'no-referrer');
+    assert.equal(options.cache,'no-store');
+    return reply;
+  };
+  reply=new Response(master);
+  assert.deepEqual(await detectMedia(opaque),{kind:'HLS',text:master});
+  reply=new Response(null,{status:403});
+  await assert.rejects(detectMedia(opaque),/403/);
+  for(const invalid of ['<html>Film</html>','ftyp',text('#EXT-X-KEY:METHOD=AES-128,URI="k"\n'+vod),master.replace('stream.txt','//other.example.org/a'),'x'.repeat(1048577)]){
+    reply=new Response(invalid);
+    await assert.rejects(detectMedia(opaque));
+  }
+  for(const [kind,header] of [['MP4',[0,0,0,24,102,116,121,112]],['WebM',[26,69,223,163]]]){
+    const bytes=new Uint8Array(16);
+    bytes.set(header);
+    let stopped=false;
+    reply=new Response(new ReadableStream({
+      start(c){c.enqueue(bytes.slice(0,3));c.enqueue(bytes.slice(3))},
+      cancel(){stopped=true}
+    }));
+    assert.deepEqual(await detectMedia(opaque),{kind});
+    assert(stopped);
+  }
+}finally{globalThis.fetch=original}
+console.log('PASS extensionless media, private requests, bounded reads and source errors');

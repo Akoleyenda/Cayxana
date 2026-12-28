@@ -1,4 +1,4 @@
-import {textOptions,personalSource} from './hls-text.mjs';
+import {textOptions,personalSource,detectMedia} from './hls-text.mjs';
 import {S,api,at,onValue,update,now,mmss,ic,toast} from './core.mjs';
 import {position} from './sync.mjs';
 import {controller} from './film-role.mjs';
@@ -8,7 +8,7 @@ import {controller} from './film-role.mjs';
 export function mountPlayer(X,slot,controls,box,page){
   const movie=()=>X.r.cinema;
   const personal=page==='personal';
-  let localURL='',entry;
+  let localURL='',entry,probe;
   const textHls=personal||/\.txt$/i.test(page),isHls=textHls||/\.m3u8$/i.test(page);
   const host=()=>X.r.owner===S.uid;
   const canDrive=()=>online&&controller(X.r)===S.uid;
@@ -24,7 +24,7 @@ export function mountPlayer(X,slot,controls,box,page){
   if(personal){
     entry=document.createElement('input');
     entry.type='url';entry.autocomplete='off';entry.spellcheck=false;entry.maxLength=4096;
-    entry.placeholder='Şəxsi HLS linkini yapışdır';
+    entry.placeholder='Şəxsi video linkini yapışdır';
     entry.setAttribute('aria-label',entry.placeholder);
     entry.style.cssText='width:min(90%,340px);padding:9px;border-radius:10px;background:#231821;color:white;font-size:16px';
     entry.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();open.click();}};
@@ -118,6 +118,7 @@ export function mountPlayer(X,slot,controls,box,page){
   }
   function release(){
     clearTimeout(timeout);
+    probe?.abort();probe=null;
     const old=video;
     video=null;ready=loading=playing=blocked=false;
     hls?.destroy();hls=null;
@@ -151,16 +152,27 @@ export function mountPlayer(X,slot,controls,box,page){
     };
     draw();
     try{
-      if(!isHls||!textHls&&v.canPlayType('application/vnd.apple.mpegurl')){
-        v.src=page;
+      const media=personal?localURL:page;
+      let detected;
+      if(personal){
+        probe=new AbortController();
+        try{detected=await detectMedia(media,probe.signal);}
+        catch(e){
+          return problemAt(v,e.name==='Error'?e.message:'Linkə qoşulmaq alınmadı. Mənbənin icazəsini və bağlantını yoxla.');
+        }
+        if(!valid()||v!==video)return;
+      }
+      if(personal?detected.kind!=='HLS':(!isHls||!textHls&&v.canPlayType('application/vnd.apple.mpegurl'))){
+        if(personal)v.crossOrigin='anonymous';
+        v.src=media;
         if(start||!movie().paused)play();
       }else{
         const {default:Hls}=await import('https://cdn.jsdelivr.net/npm/hls.js@1.6.18/dist/hls.mjs');
         if(!valid()||v!==video)return;
         if(!Hls.isSupported())return problemAt(v,'Bu brauzerdə HLS siyahısı dəstəklənmir.');
-        const media=personal?localURL:page;
-        hls=new Hls({maxBufferLength:25,...(textHls?textOptions(Hls,media,personal):{})});
+        hls=new Hls({maxBufferLength:25,...(textHls?textOptions(Hls,media,personal,detected?.text):{})});
         hls.on(Hls.Events.ERROR,(_,e)=>{if(!e.fatal)return;
+          if(personal&&e.response?.code===422)return problemAt(v,'Bu yayımın siyahısı dəstəklənmir.');
           if(personal&&[401,403].includes(e.response?.code))return problemAt(v,'Mənbə girişi rədd etdi. Öz etibarlı linkini daxil et.');
           fail();});
         hls.on(Hls.Events.LEVEL_LOADED,(_,e)=>{
@@ -173,7 +185,7 @@ export function mountPlayer(X,slot,controls,box,page){
   open.onclick=()=>{
     if(personal&&!ready&&!loading){
       localURL=personalSource(entry.value.trim());
-      if(!localURL){problem='HTTPS .txt və ya .m3u8 linki daxil et.';draw();return;}
+      if(!localURL){problem='Birbaşa HTTPS video linki daxil et.';draw();return;}
       entry.value='';
     }
     if(!ready)return load();
