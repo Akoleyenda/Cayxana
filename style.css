@@ -223,3 +223,12 @@ footer.rbar .micb{position:absolute;right:-3px;bottom:32.5px;width:32.5px;height
 
 /* telefonun öz şrifti; ölçülər 14% kiçikdir ki, ekrana çox şey sığsın */
 button,input,textarea,select{font-family:inherit}
+/* tək səs: video nazik zolağa yığılır */
+.audi,#room.dom .rtabs .audb,#room:not(.yt) .audb{display:none}
+#room.yt:not(.dom) .rtabs [data-v=domino]{right:52px}#room:not(.dom) .rtabs .audb{width:34px;padding:0}
+#room.yt .lnk{padding-right:140px}
+#room.yt.aud:not(.min):not(.dom) .stagev{position:relative;display:flex;align-items:center;gap:4px;min-height:66px;padding:0 10px;background:#0000004d}
+.aud:not(.min):not(.dom) .audi{display:flex;align-items:center;justify-content:center;gap:5px;width:50px;height:50px;flex:none;border-radius:16px;background:#ffffff24}.audi .ic{width:22px;height:22px}.audi .eq i{background:#fff}.audi.off .eq i{animation:none;transform:scaleY(.25)}
+#room.yt.aud:not(.min):not(.dom) .vid{order:3;width:80px;height:45px;margin:0;flex:none;border-radius:9px;overflow:hidden}
+#room.yt.aud:not(.min):not(.dom) .nowrap{flex:1;min-width:0}#room.yt.aud:not(.min):not(.dom) .nowline{display:flex;padding:0 2px 0 7px}.aud:not(.min):not(.dom) .nowline .ib{width:32px}
+.aud:not(.min):not(.dom) .bar{position:absolute;left:0;right:0;bottom:0}.aud:not(.min):not(.dom) .unlock{inset:0;width:100%;min-height:0;border-radius:0;justify-content:center}.aud:not(.min):not(.dom) .unlock span,.aud .nowr .ib{display:none}

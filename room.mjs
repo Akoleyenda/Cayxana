@@ -70,11 +70,11 @@ function open(rid, first) {
   box.innerHTML = `<div class="rbg" id="rbg" aria-hidden="true"></div>
   <header class="rhead"><button class="ib" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button><button class="ib" data-r="queue" aria-label="Mahnı növbəsi">${ic('list')}<b class="bdg" id="rqn"></b></button>
     ${LOGO}<button class="ib" data-r="song" aria-label="Mahnı axtar">${ic('search')}</button><button class="ib" data-r="who" aria-label="Otaqdakılar">${ic('people')}<b class="bdg lite" id="rn"></b></button></header>
-  <div class="stagev"><div class="vid"><div id="yt"></div><div class="idle" id="ridle"><p>Hələ mahnı seçilməyib</p><button class="btn" data-r="song">Mahnı seç</button></div><button class="unlock" id="runlock" data-r="unlock" hidden>${ic('sound')}<span>Səsi aç</span></button></div>
+  <div class="stagev"><button class="audi" data-r="audio" id="audi" aria-label="Videonu aç">${ic('sound')}<span class="eq"><i></i><i></i><i></i></span></button><div class="vid"><div id="yt"></div><div class="idle" id="ridle"><p>Hələ mahnı seçilməyib</p><button class="btn" data-r="song">Mahnı seç</button></div><button class="unlock" id="runlock" data-r="unlock" hidden>${ic('sound')}<span>Səsi aç</span></button></div>
     <div class="nowrap"><i class="bar"><b id="rbar"></b></i><div class="nowline"><div class="nt" data-r="max"><strong id="rt"></strong><small id="rs"></small></div>
       <button class="ib" data-r="fav" id="rfav" aria-label="Sevimlilərə əlavə et">${ic('heart')}</button><button class="ib" data-r="play" id="rplay" aria-label="Dayandır">${ic('pause')}</button><button class="ib" data-r="next" id="rnext" aria-label="Növbəti mahnı">${ic('skip')}</button><button class="ib onlymin" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button></div><div class="nxl" id="rnx" data-r="queue" hidden></div></div></div>
   <div class="vstage" id="vst"></div>
-  <nav class="rtabs" role="tablist"><button role="tab" data-r="tab" data-v="chat" class="on">${ic('chat')}Söhbət<b class="bdg" id="cun"></b></button><button role="tab" data-r="tab" data-v="domino">${ic('tile')}Domino<b class="live" id="dlive" hidden></b></button></nav>
+  <nav class="rtabs" role="tablist"><button role="tab" data-r="tab" data-v="chat" class="on">${ic('chat')}Söhbət<b class="bdg" id="cun"></b></button><button role="tab" data-r="tab" data-v="domino">${ic('tile')}Domino<b class="live" id="dlive" hidden></b></button><button class="audb" data-r="audio" id="audb"></button></nav>
   <div class="rmain"><div class="rchat" id="rch"></div><div class="rdom" id="rdom" hidden></div></div>
   <button class="peek" id="peek" data-r="tab" data-v="chat" hidden></button>
   <footer class="rbar"><div class="mics"><button class="camb" data-r="cam" id="camb" aria-label="Kameranı aç">${ic('camoff')}</button><button class="micb" data-r="mic" id="micb" aria-label="Səsli söhbətə qoşul">${ic('micoff')}</button></div>
@@ -125,6 +125,8 @@ function open(rid, first) {
   }
   function head() {
     backdrop();
+    const au = !first.cinema && prefs.audio && !!X.r.now; box.classList.toggle('aud', au); $('#audi').classList.toggle('off', !!X.r.now?.paused);
+    if ($('#audb')._k !== au) { $('#audb')._k = au; $('#audb').innerHTML = ic(au ? 'cam' : 'sound'); $('#audb').setAttribute('aria-label', au ? 'Videonu aç' : 'Videonu yığ, tək səs qalsın'); }
     if(first.cinema){$('#rn').textContent=members(X.r).length;return;}
     const n = X.r.now, q = queue(), ms = members(X.r);
     $('#rqn').textContent = q.length || ''; $('#rn').textContent = ms.length; $('#cun').textContent = X.unread || '';
@@ -247,7 +249,7 @@ function open(rid, first) {
     onState: (d) => { const l = $('#dlive'); l.hidden = !d.open; l.classList.toggle('turn', d.myTurn && X.tab !== 'domino'); if (d.myTurn && X.tab !== 'domino' && !X.turn) toast('Dominoda sənin növbəndir'); X.turn = d.myTurn; },
   });
   function tab(v) {
-    X.tab = v; $$('.rtabs button').forEach((b) => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', b.dataset.v === v); });
+    X.tab = v; $$('.rtabs [data-v]').forEach((b) => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', b.dataset.v === v); });
     $('#rch').hidden = v !== 'chat'; $('#rdom').hidden = v !== 'domino'; box.classList.toggle('dom', v === 'domino'); $('#peek').hidden = true;
     if (v === 'chat') { X.unread = 0; chat.done = false; chat.html = ''; chat(); head(); } else requestAnimationFrame(() => X.dom.fit());
   }
@@ -258,6 +260,7 @@ function open(rid, first) {
     exit: async () => { if (X.dom.playing() && !(await ask('Otaqdan çıxırsan?', 'Domino oyunu gedir. Çıxsan, yerinə bot oynayacaq.', 'Çıx'))) return; await exitRoom(); if (location.hash === '#room/' + rid) go('home'); },
     max: () => box.classList.contains('min') && go('room/' + rid),
     tab: (d) => { if (box.classList.contains('min')) go('room/' + rid); tab(d.v); },
+    audio: () => { setPref('audio', !prefs.audio); head(); chat.done = false; chat(); },
     unlock: () => { $('#runlock').hidden = true; try { pl.unMute(); quiet(); pl.playVideo(); } catch (e) {} },
     play: () => ctl(() => { const n = X.r.now; if (!n) return; return update(at(`rooms/${rid}/now`), n.paused ? { paused: false, startAt: now() - (n.pos || 0) * 1000 } : { paused: true, pos: posOf(n) }); }),
     next: () => ctl(() => X.r.now && advance(X.r.now.vid)),

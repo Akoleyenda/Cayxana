@@ -48,7 +48,7 @@ export function toast(msg) { const el = $('#toast'); el.textContent = msg; el.cl
 export const fail = (e) => { console.warn(e); toast(errText(e)); };
 
 /* ---------- cihazdakı seçimlər ---------- */
-const PDEF = { react: '❤️', hideWhere: false, sfx: true, motion: true, vol: 100, hear: true, ghost: false };
+const PDEF = { react: '❤️', hideWhere: false, sfx: true, motion: true, vol: 100, hear: true, ghost: false, audio: false };
 export const prefs = { ...PDEF };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('cx2') || '{}')); } catch (e) {}
 export function setPref(k, v) { prefs[k] = v; try { localStorage.setItem('cx2', JSON.stringify(prefs)); } catch (e) {} emit('prefs', k); }
