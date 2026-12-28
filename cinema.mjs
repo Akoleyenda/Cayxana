@@ -1,3 +1,4 @@
+import {publishMovie,watchMovie} from './live.mjs';
 import {browse,webMode,mountWeb} from './webcinema.mjs';
 import {S,$,sheet,ic,esc,toast,at,update,now,mmss,fail} from './core.mjs';
 import {reconcile,source,snapshot} from './sync.mjs';
@@ -21,7 +22,7 @@ window.cxSample=s=>{
     const page=source(s.page);
     if(!page||!s.duration){send('close');return toast('Bu film linki dəstəklənmir');}
     const title=page==='demo'?'Sınaq videosu':new URL(page).pathname.split('/').filter(Boolean).pop().replaceAll('-',' ');
-    create({title:'Kino · '+title,movie:{page,dur:s.duration,title:'Kino · '+title,...snapshot({...s,state:'paused'},now())}});
+    create({title:'Kino · '+title,movie:{...(window.CayCast?{mode:'live',sender:S.uid}:{}),page,dur:s.duration,title:'Kino · '+title,...snapshot({...s,state:'paused'},now())}});
     return;
   }
   active?.sample(s);
@@ -29,11 +30,12 @@ window.cxSample=s=>{
 export function abandon(){if(!active)send('close');}
 export function cinemaRoom(r){if(r?.cinema)r.now=r.cinema;return r;}
 export function mountCinema(X){
-  if(webMode(X.r.cinema)){active={sample:()=>{}};const stop=mountWeb(X);return ()=>{active=null;stop();};}
+  if(webMode(X.r.cinema)){active={sample:()=>{}};const stop=X.r.cinema.mode==='live'?watchMovie(X):mountWeb(X);return ()=>{active=null;stop();};}
   const page=source(X.r.cinema.page);
   const box=$('#room');box.classList.add('film');
   const controls=box.querySelector('.nowline');
   controls.innerHTML='<div class="nt" data-r="max"><strong id="rt"></strong><small id="rs"></small></div><button class="ib" data-mv="-10">−10</button><button class="ib" data-mv="toggle"></button><button class="ib" data-mv="10">+10</button><button class="ib" data-mv="sync" aria-label="Yenidən uyğunlaşdır">↻</button><button class="ib onlymin" data-r="exit">×</button>';
+  const stopLive=X.r.cinema.mode==='live'?publishMovie(X,controls):null;
   const buttons=controls.querySelectorAll('[data-mv]');
   let current=null,waiting=0,lastCommand=0,writing=false,lastRole=null;
   const host=()=>X.r.owner===S.uid;
@@ -75,5 +77,5 @@ export function mountCinema(X){
   };
   active={sample};draw('Saytda Play bas');
   send('join',{page,rid:X.rid,host:host(),dur:X.r.cinema.dur});
-  return ()=>{active=null;send('close');box.classList.remove('film');};
+  return ()=>{stopLive?.();active=null;send('close');box.classList.remove('film');};
 }

@@ -44,7 +44,7 @@
         document.documentElement.appendChild(css);
       }
     }
-    return {state:'layout'};
+    return {state:'layout',focused:!!document.querySelector('[data-cx-main]')};
   }
   const videos = [], nested = new Set();
   let embedded = false;

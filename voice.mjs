@@ -3,7 +3,7 @@ import { S, on, at, set, push, remove, onValue, onChildAdded, onDisconnect, serv
 
 export const MAX_VOICE = 6, MAX_ALL = 40;
 let ice = null, iceAt = 0;
-async function getIce() {
+export async function getIce() {
   if (ice && Date.now() - iceAt < 6 * 3600e3) return ice;
   const def = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
   try { const j = await (await fetch('/api/turn', { headers: { Authorization: 'Bearer ' + await token() } })).json(); ice = j.iceServers?.length ? j.iceServers : def; } catch (e) { ice = def; }
@@ -12,6 +12,7 @@ async function getIce() {
 export const speaks = (p) => !!p && p.spk !== false;
 export function mountVoice(rid, { onChange = () => {}, sink }) {
   const base = `voice/${rid}`;
+  let cinemaMuted=false;
   let peers = {}, pcs = {}, wait = {}, tries = {}, local = null, mode = '', muted = false, cam = false, sid = null, servers = [], offSig = null, busy = false, loud = {}, lt = null, dead = false, up = false, again = null;
   const change = () => { if (!dead) onChange(api); };
   const send = (to, type, data) => push(at(`${base}/sig/${to}`), { from: S.uid, sid, type, data: JSON.parse(JSON.stringify(data)), ts: serverTimestamp() }).catch(() => {});
@@ -25,7 +26,7 @@ export function mountVoice(rid, { onChange = () => {}, sink }) {
     pc.onicecandidate = (e) => e.candidate && send(id, 'ice', e.candidate.toJSON());
     pc.ontrack = (e) => {
       p.stream ||= new MediaStream(); if (!p.stream.getTracks().includes(e.track)) p.stream.addTrack(e.track);
-      if (e.track.kind === 'audio') { p.audio ||= Object.assign(document.createElement('audio'), { autoplay: true }); p.audio.srcObject = new MediaStream([e.track]); sink.append(p.audio); p.audio.play().catch(() => {}); }
+      if (e.track.kind === 'audio') { p.audio ||= Object.assign(document.createElement('audio'), { autoplay: true, muted: cinemaMuted }); p.audio.srcObject = new MediaStream([e.track]); sink.append(p.audio); p.audio.play().catch(() => {}); }
       change();
     };
     pc.onconnectionstatechange = () => {
@@ -98,6 +99,10 @@ export function mountVoice(rid, { onChange = () => {}, sink }) {
   const off = onValue(at(`${base}/peers`), (s) => { peers = s.val() || {}; Object.keys(pcs).forEach((id) => { if (!peers[id] || (peers[id].sid && peers[id].sid !== pcs[id].sid)) drop(id); }); call(); change(); clearTimeout(again); again = setTimeout(auto, 120); }, () => {});
   const offP = on('prefs', (k) => k === 'hear' && auto());
   const api = {
+    cinemaMute(value) {
+      cinemaMuted=value;
+      for(const p of Object.values(pcs))if(p.audio)p.audio.muted=value;
+    },
     get joined() { return mode === 'talk'; }, get linked() { return !!mode; }, get muted() { return muted; }, get cam() { return cam; }, get busy() { return busy; },
     get peers() { return Object.fromEntries(Object.entries(peers).filter(([, p]) => speaks(p))); }, // yalnız danışanlar
     talking: (id) => (loud[id] || 0) > Date.now(), get anyTalking() { return Object.values(loud).some((t) => t > Date.now()); },

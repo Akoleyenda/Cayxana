@@ -15,6 +15,7 @@ export function movieUrl(c){
   return c?.mode==='file'?directVideo(c.page):source(c?.page);
 }
 export function webMode(c){
+  if(c.mode==='live')return c.sender!==S.uid||!window.CayCast;
   return c.mode==='beam'||!window.CayCinema||c.mode==='file'||c.mode==='clock';
 }
 export function browse(create){

@@ -21,7 +21,7 @@ export const currentRoom = () => R?.rid || null;
 
 export function createRoom(v) {
   const title = 'Otağa kim qoşula bilər?';
-  let created=false; const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>${v.movie ? `<p class="hint">Səhifə ünvanı otaqda paylaşılacaq. ${esc(v.movie.page)}</p>` : ""}
+  let created=false; const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>${v.movie ? `<p class="hint">${v.movie.mode==='live'?'Yayımı başladanda otağa qoşulanlar pleyeri görəcək. Otaqdan çıxanda yayım bitəcək.':'Səhifə ünvanı otaqda paylaşılacaq.'} ${esc(v.movie.page)}</p>` : ""}
     <div class="card list">${Object.entries(ACC).map(([key, [icon, label, hint]]) =>
       `<button class="li" data-access="${key}">${ic(icon)}<span><b>${label}</b><small>${hint}</small></span>${ic('next')}</button>`
     ).join('')}</div><button class="btn wide ghost" data-a="close">Geri</button>`, { label: title, onClose:()=>{if(v.movie&&!created)abandon();} });
@@ -55,7 +55,7 @@ export async function enterRoom(rid) {
   if (!r?.owner) { toast('Bu otaq artıq bağlanıb'); return go('home'); }
   if (r.banned?.[S.uid]) { toast('Yalnız otaq sahibi səni yenidən dəvət edə bilər'); return go('home'); }
   if (!mayJoin(rid, r)) { toast('Bu otaq yalnız sahibinin dostları üçündür'); return go('home'); }
-  if(r.cinema?.page==='demo' && webMode(r.cinema)){toast('Bu sınaq videosu yalnız tətbiqdədir');return go('home');}
+  if(r.cinema?.page==='demo' && r.cinema.mode!=='live' && webMode(r.cinema)){toast('Bu sınaq videosu yalnız tətbiqdədir');return go('home');}
   if(r.cinema && !movieUrl(r.cinema)) {toast('Film səhifəsi uyğun deyil');return go('home');}
   open(rid, cinemaRoom(r));
 }
@@ -91,7 +91,7 @@ function open(rid, first) {
   sub(onValue(at('rooms/' + rid), (s) => {
     if (X.dead) return; const v = cinemaRoom(s.val());
     if (!v?.owner) { toast('Otaq bağlandı'); exitRoom(true); if (location.hash === '#room/' + rid) go('home'); return; }
-    const old = X.r; X.r = v;
+    const old = X.r; X.r = v; X.castUpdate?.();
     if (v.banned?.[S.uid]) { toast('Otaqdan qovuldun. Yalnız otaq sahibi səni geri çağıra bilər.'); exitRoom(); if (location.hash === '#room/' + rid) go('home'); return; }
     // Əvvəlki dəvət qovulandan sonra yenidən dəvətə mane olmasın.
     X.inv?.forEach((uid) => { if (v.banned?.[uid]) X.inv.delete(uid); });
@@ -341,7 +341,7 @@ export async function exitRoom(gone = false) {
   try {
     const left = members(X.r).filter((x) => x.uid !== S.uid);
     if (X.r.owner !== S.uid) await remove(m);
-    else if (!left.length) await wipe(X.rid); // son adam çıxanda otaq yığılır
+    else if (!left.length || X.r.cinema?.mode==='live') await wipe(X.rid); // son adam çıxanda otaq yığılır
     else await update(at('rooms/' + X.rid), { owner: left[0].uid, ownerNick: left[0].n, [`members/${S.uid}`]: null });
   } catch (e) { remove(m).catch(() => {}); }
 }

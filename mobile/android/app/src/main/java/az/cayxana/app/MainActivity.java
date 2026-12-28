@@ -133,13 +133,117 @@ public final class MainActivity extends BridgeActivity {
         @Override public void load(){
             if(Build.VERSION.SDK_INT<26 || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))return;
             MainActivity app=(MainActivity)getActivity();
+            if(Build.VERSION.SDK_INT>=29)WebViewCompat.addWebMessageListener(getBridge().getWebView(),"CayCast",
+                Collections.singleton(ORIGIN),(v,msg,origin,main,reply)->{
+                    if(!main||v!=app.shell||!app.trusted())return;
+                    if("start".equals(msg.getData()))app.requestCast();
+                    if("stop".equals(msg.getData()))app.endCast();
+                });
             WebViewCompat.addWebMessageListener(getBridge().getWebView(),"CayCinema",Collections.singleton(ORIGIN),(v,msg,origin,main,reply)->{
                 if(!main || v!=app.shell || !app.trusted())return;
                 try {app.command(new JSONObject(msg.getData()));} catch(Exception ignored){}
             });
         }
     }
+    private static final int CAST_AUDIO=6314, CAST_SCREEN=6315;
+    private boolean casting, asking, playerReady, focusedMovie;
+    private String castRoom="";
+    private int generation;
+    private HandlerThread encoder;
+    private Handler worker;
+    private final Runnable grab=this::copyPlayer;
+    private boolean playable(){
+        return host&&trusted()&&web!=null&&ready&&playerReady&&!picking&&fitted&&focusedMovie&&!roomId.isEmpty()
+            && (local||!publicPage(web.getUrl()).isEmpty());
+    }
+    private void notifyCast(String kind,String value){
+        if(trusted())shell.evaluateJavascript("window.cxCastEvent?.("+JSONObject.quote(roomId)+",'"+kind+"','"+value+"')",null);
+    }
+    private void requestCast(){
+        if(Build.VERSION.SDK_INT<29||asking||casting)return;
+        if(!playable()){notifyCast("notready","");return;}
+        asking=true;castRoom=roomId;
+        new android.app.AlertDialog.Builder(this).setTitle("Yayımı başlat?")
+            .setMessage("Pleyerdə görünənlər və Çayxananın media səsi otaqdakılara ötürüləcək. Yalnız paylaşmağa icazən olan videonu göstər. Başqa tətbiqə keçəndə yayım dayanacaq.")
+            .setNegativeButton("Ləğv et",(d,w)->endCast()).setOnCancelListener(d->endCast())
+            .setPositiveButton("Davam et",(d,w)->{
+                if(!asking)return;
+                if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},CAST_AUDIO);
+                else projectionDialog();
+            }).show();
+    }
+    private void projectionDialog(){
+        if(!asking||!castRoom.equals(roomId))return;
+        try{
+            android.media.projection.MediaProjectionManager mgr=getSystemService(android.media.projection.MediaProjectionManager.class);
+            startActivityForResult(mgr.createScreenCaptureIntent(),CAST_SCREEN);
+        }catch(RuntimeException e){endCast();}
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        if(code!=CAST_AUDIO){super.onRequestPermissionsResult(code,names,results);return;}
+        if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)projectionDialog();
+        else endCast();
+    }
+    @Override public void onActivityResult(int code,int result,Intent data){
+        if(code!=CAST_SCREEN){super.onActivityResult(code,result,data);return;}
+        if(!asking||result!=RESULT_OK||data==null||!castRoom.equals(roomId)||!playable()){endCast();return;}
+        int token=++generation;
+        CinemaAudio.pending=(kind,payload)->{
+            if(token!=generation)return;
+            if("stop".equals(kind)){endCast();return;}
+            if("start".equals(kind)){
+                asking=false;casting=true;
+                encoder=new HandlerThread("cinema-picture");encoder.start();worker=new Handler(encoder.getLooper());
+                ui.postDelayed(grab,120);
+            }
+            if(casting)notifyCast(kind,payload);
+        };
+        try{startForegroundService(new Intent(this,CinemaAudio.class).putExtra("grant",data));}
+        catch(RuntimeException e){endCast();}
+    }
+    private void endCast(){
+        if(!asking&&!casting)return;
+        generation++;asking=casting=false;castRoom="";
+        ui.removeCallbacks(grab);
+        CinemaAudio.pending=null;
+        stopService(new Intent(this,CinemaAudio.class));
+        if(encoder!=null){encoder.quitSafely();encoder=null;worker=null;}
+        notifyCast("stop","");
+    }
+    private void copyPlayer(){
+        if(!casting)return;
+        if(!resumed||!playable()||!castRoom.equals(roomId)||!web.isShown()){endCast();return;}
+        int[] xy=new int[2];web.getLocationInWindow(xy);
+        int w=web.getWidth(),h=web.getHeight(),token=generation;
+        if(w<40||h<40){endCast();return;}
+        Rect clip=new Rect(xy[0],xy[1],xy[0]+w,xy[1]+h);
+        float scale=Math.min(1f,Math.min(720f/w,420f/h));
+        Bitmap frame=Bitmap.createBitmap(Math.round(w*scale),Math.round(h*scale),Bitmap.Config.ARGB_8888);
+        long start=SystemClock.elapsedRealtime();
+        try{
+            PixelCopy.request(getWindow(),clip,frame,result->{
+                String output=null;
+                if(result==PixelCopy.SUCCESS){
+                    ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                    if(frame.compress(Bitmap.CompressFormat.JPEG,76,bytes))
+                        output=android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+                }
+                frame.recycle();
+                String jpeg=output;
+                ui.post(()->{
+                    if(!casting||generation!=token)return;
+                    if(jpeg==null||!playable()||!resumed){endCast();return;}
+                    int[] pos=new int[2];web.getLocationInWindow(pos);
+                    if(pos[0]==xy[0]&&pos[1]==xy[1]&&w==web.getWidth()&&h==web.getHeight())notifyCast("video",jpeg);
+                    ui.postDelayed(grab,Math.max(1,50-(SystemClock.elapsedRealtime()-start)));
+                });
+            },worker);
+        }catch(RuntimeException e){frame.recycle();endCast();}
+    }
+
     private void finishMovie(){
+        endCast();
         pickerBack.setEnabled(false);roomId="";chosen="";picking=selected=fitted=false;
         dispose();toolbar.setVisibility(View.GONE);bar.setVisibility(View.GONE);
         area.setVisibility(View.GONE);progress.setVisibility(View.GONE);shell.setVisibility(View.VISIBLE);shell.requestFocus();
@@ -164,6 +268,7 @@ public final class MainActivity extends BridgeActivity {
                 picking=true;selected=false;chosen="";home();compact(false);break;
             case "close":finishMovie();break;
             case "join":{
+                endCast();
                 String page=o.getString("page");
                 if(!page.equals("demo")&&(page.isEmpty()||!page.equals(publicPage(page))))return;
                 boolean reuse=selected && page.equals(chosen) && web!=null;
@@ -171,8 +276,8 @@ public final class MainActivity extends BridgeActivity {
                 if(!reuse)show(page.equals("demo")?DEMO:page,page.equals("demo"));
                 compact(false);break;
             }
-            case "role":host=o.optBoolean("host");break;
-            case "expand":compact(false);fitted=true;runVideo("unfit");break;
+            case "role":host=o.optBoolean("host");if(!host)endCast();break;
+            case "expand":focusedMovie=false;endCast();compact(false);fitted=true;runVideo("unfit");break;
             case "fit":compact(true);fitted=true;runVideo("fit");break;
             case "control":
                 if(web==null||roomId.isEmpty())return;
@@ -185,7 +290,14 @@ public final class MainActivity extends BridgeActivity {
     private void runVideo(String cmd){
         if(web==null||!ready)return;
         String fn=frames?"(window.__cxTrial2 || "+probe+")":probe;
-        web.evaluateJavascript(fn+"("+JSONObject.quote(cmd)+")",null);
+        WebView current=web;
+        long epoch=version;
+        web.evaluateJavascript(fn+"("+JSONObject.quote(cmd)+")",value->{
+            if(cmd.equals("fit")&&current==web&&version==epoch){
+                try{focusedMovie=new JSONObject(value).optBoolean("focused");}
+                catch(Exception ignored){focusedMovie=false;}
+            }
+        });
     }
     private void report(JSONObject j,String state) throws Exception {
         if(!trusted())return;
@@ -204,6 +316,8 @@ public final class MainActivity extends BridgeActivity {
             obj.put("state","selected").put("page",chosen);
         }else if(!roomId.isEmpty()){
             if(!state.matches("playing|paused|buffer|ended|error|frame|none|protected"))return;
+            playerReady=d>0&&Math.abs(duration-d)<=2&&state.matches("playing|paused|buffer|ended");
+            if(!playerReady&&casting)endCast();
             obj.put("state",state).put("rid",roomId);
             if(!fitted&&d>0&&Math.abs(duration-d)<=2&&(host||state.equals("playing")||t>0)){
                 fitted=true;compact(true);runVideo("fit");
@@ -224,7 +338,7 @@ public final class MainActivity extends BridgeActivity {
         add(content,button("Sınaq videosu  ·  Çərçivə  ·  20 san",false,v->show(DEMO,true)),-1,-2,0,10);
         add(content,label("Birlikdə necə baxaq?",18,TEXT,true),-1,-2,0,30);
         add(content,label("FilmMakinesi və ya HDFilmCehennemi linkini aç. Video başlayanda otağın giriş qaydasını seç.",15,DIM,false),-1,-2,0,9);
-        add(content,label("Dostun da Çayxananın yenilənmiş Android tətbiqindən qoşulsun. Otağı açanda film səhifəsinin ünvanı və vaxtı Çayxana bazasına yazılır.",14,DIM,false),-1,-2,0,18);
+        add(content,label("Android 10 və daha yeni versiyada “Yayımı başlat” düyməsinə bas. Dostların saytdan qoşula bilər. Otaqda səhifə ünvanı və vaxt paylaşılır. Yayım zamanı dostlarının səsi səndə susdurulur.",14,DIM,false),-1,-2,0,18);
         add(content,label("Yalnız etibar etdiyin HTTPS linklərini aç. Şifrə və kart məlumatı daxil etmə.",13,DIM,false),-1,-2,0,12);
     }
     private void paste(){
@@ -355,11 +469,11 @@ public final class MainActivity extends BridgeActivity {
             if(web!=null&&!local&&web.canGoBack())web.goBack();
             else {finishMovie();shell.evaluateJavascript("window.cxSample?.({state:'cancel'})",null);}
         }}
-    private void reset(){pending="";result="";beforeSeek=0;ui.removeCallbacks(tick);ready=false;busy=false;version++;}
+    private void reset(){endCast();focusedMovie=false;playerReady=false;pending="";result="";beforeSeek=0;ui.removeCallbacks(tick);ready=false;busy=false;version++;}
     private void dispose(){
         reset();WebView old=web;web=null;area.removeAllViews();if(old!=null)old.destroy();
     }
     @Override public void onResume(){super.onResume();resumed=true;if(web!=null){web.onResume();read("status");}}
-    @Override public void onPause(){resumed=false;ui.removeCallbacks(tick);if(web!=null)web.onPause();super.onPause();}
+    @Override public void onPause(){if(casting)endCast();resumed=false;ui.removeCallbacks(tick);if(web!=null)web.onPause();super.onPause();}
     @Override public void onDestroy(){if(area!=null)dispose();super.onDestroy();}
 }
