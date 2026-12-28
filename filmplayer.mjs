@@ -1,3 +1,4 @@
+import {textOptions} from './hls-text.mjs';
 import {S,api,at,onValue,update,now,mmss,ic,toast} from './core.mjs';
 import {position} from './sync.mjs';
 import {controller} from './film-role.mjs';
@@ -6,7 +7,7 @@ import {controller} from './film-role.mjs';
 // change the room clock. Browser pauses, buffering and teardown stay local.
 export function mountPlayer(X,slot,controls,box,page){
   const movie=()=>X.r.cinema;
-  const isHls=/\.m3u8$/i.test(page);
+  const textHls=/\.txt$/i.test(page),isHls=textHls||/\.m3u8$/i.test(page);
   const host=()=>X.r.owner===S.uid;
   const canDrive=()=>online&&controller(X.r)===S.uid;
   const valid=()=>!dead&&!X.dead&&movie()?.mode==='file'&&movie().page===page;
@@ -119,7 +120,7 @@ export function mountPlayer(X,slot,controls,box,page){
     v.playsInline=true;v.preload='auto';v.disablePictureInPicture=true;
     slot.prepend(v);
     const start=canDrive()&&movie().paused&&!started&&(!movie().dur||host());
-    const fail=()=>problemAt(v,isHls?'M3U8 açılmadı. Mənbə başqa saytdan izləməyə icazə verməlidir.':'Video açılmadı. Linki və formatı yoxla.');
+    const fail=()=>problemAt(v,isHls?'HLS açılmadı. Mənbə başqa saytdan izləməyə icazə verməlidir.':'Video açılmadı. Linki və formatı yoxla.');
     timeout=setTimeout(()=>problemAt(v,'Video yüklənmədi. Bağlantını yoxla.'),25000);
     v.onerror=fail;
     v.onloadedmetadata=()=>{
@@ -135,14 +136,14 @@ export function mountPlayer(X,slot,controls,box,page){
     };
     draw();
     try{
-      if(!isHls||v.canPlayType('application/vnd.apple.mpegurl')){
+      if(!isHls||!textHls&&v.canPlayType('application/vnd.apple.mpegurl')){
         v.src=page;
         if(start||!movie().paused)play();
       }else{
         const {default:Hls}=await import('https://cdn.jsdelivr.net/npm/hls.js@1.6.18/dist/hls.mjs');
         if(!valid()||v!==video)return;
-        if(!Hls.isSupported())return fail();
-        hls=new Hls({maxBufferLength:25});
+        if(!Hls.isSupported())return problemAt(v,'Bu brauzerdə HLS siyahısı dəstəklənmir.');
+        hls=new Hls({maxBufferLength:25,...(textHls?textOptions(Hls,page):{})});
         hls.on(Hls.Events.ERROR,(_,e)=>{if(e.fatal)fail();});
         hls.on(Hls.Events.LEVEL_LOADED,(_,e)=>{
           if(e.details.live)problemAt(v,'Canlı yayım əvəzinə film linki seç.');

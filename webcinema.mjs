@@ -1,3 +1,4 @@
+import {readTextPlaylist} from './hls-text.mjs';
 import {mountBeam} from './beam.mjs';
 import {api,S,$,sheet,ic,esc,copy,at,update,now,mmss,fail} from './core.mjs';
 import {mountPlayer} from './filmplayer.mjs';
@@ -8,7 +9,7 @@ export function directVideo(value){
     const u=new URL(value);
     if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.href.length>1024||
        !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(u.hostname)||
-       /\.(localhost|local|internal)$/i.test(u.hostname)||!/[.](mp4|webm|m3u8)$/i.test(u.pathname))return '';
+       /\.(localhost|local|internal)$/i.test(u.hostname)||!/[.](mp4|webm|m3u8|txt)$/i.test(u.pathname))return '';
     return u.origin+u.pathname;
   }catch{return '';}
 }
@@ -22,7 +23,7 @@ export function webMode(c){
 export function browse(create){
   const s=sheet(`<h2>Brauzer</h2><form class="filmform">
     <label class="find">${ic('globe')}<input type="url" inputmode="url" aria-label="Video linki" placeholder="Video linkini yapışdır" required maxlength="1024" autocomplete="off"></label>
-    <p class="hint">MP4, WebM və ya M3U8 film linki ilə otaqda birlikdə izlə. Yalnız açıq link paylaş.</p>
+    <p class="hint">MP4, WebM və ya HLS (.m3u8, .txt) film linki ilə otaqda birlikdə izlə. Yalnız açıq link paylaş.</p>
     ${S.admin?'<p class="hint">FilmMakinesi və HDFilmCehennemi səhifələri ortaq brauzerdə sınaqdan keçirilir. Sayt girişi məhdudlaşdıra bilər.</p>':''}
     <p role="alert" hidden></p><button type="submit" class="btn wide">Davam et</button>
     <button type="button" class="btn wide ghost" data-sample>Sınaq videosu · 2 dəq</button>
@@ -31,7 +32,8 @@ export function browse(create){
   const err=s.body.querySelector('[role=alert]');
   const warn=message=>{next.disabled=false;err.hidden=false;err.textContent=message;};
   let closed=false;
-  s.sub(()=>{closed=true;});
+  let stop;
+  s.sub(()=>{closed=true;stop?.abort();});
   function start(page,title,mode){
     if(closed)return;
     s.close();
@@ -42,9 +44,20 @@ export function browse(create){
     e.preventDefault();
     if(next.disabled)return;
     const value=input.value.trim(),file=directVideo(value),page=file||source(value);
+    if(!file&&/\.(txt|m3u8|mp4|webm)[?#]/i.test(value))
+      return warn('Parametrli video linki paylaşılmır. Açıq video linki seç.');
     if(!page||page==='demo')return warn('Açıq HTTPS video linki yaz. Şəxsi açarlı linklər qəbul edilmir.');
     const name=new URL(page).pathname.split('/').filter(Boolean).pop();
-    const title='Kino · '+name.replace(/\.(mp4|webm|m3u8)$/i,'').replace(/[-_]/g,' ').slice(0,96);
+    const title='Kino · '+name.replace(/\.(mp4|webm|m3u8|txt)$/i,'').replace(/[-_]/g,' ').slice(0,96);
+    if(file&&/\.txt$/i.test(file)){
+      next.disabled=true;
+      err.hidden=false;err.textContent='HLS siyahısı yoxlanır…';
+      stop=new AbortController();
+      const timer=setTimeout(()=>stop.abort(),10000);
+      try{await readTextPlaylist(file,stop.signal);}
+      catch(e){return warn(e.name==='Error'?e.message:'Siyahı açılmadı. Açıq HLS linki seç.');}
+      finally{clearTimeout(timer);}
+    }
     if(file)return start(page,title,'file');
     if(!S.admin)return warn('Bu, film səhifəsidir. Ortaq brauzeri yalnız admin sınaqdan keçirə bilər. Açıq video linki seç.');
     next.disabled=true;
