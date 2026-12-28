@@ -240,6 +240,9 @@ function stats(x, u) {
   return `<section class="ps"><header>${ic('stat')}<h4>Statistika</h4></header><div class="stg">${card('utime', 'Otaqlarda vaxt', dur(+x.stats?.rmin || 0))}${u && S.friends[u] === 'ok' ? card('cal', 'Birlikdə keçən vaxt', dur(+S.met[u]?.t || 0)) : ''}${d ? card('clock', 'Dostluq tarixi', `<b class="sm">${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}</b>`) : ''}</div></section>`;
 }
 
+// statistika "Haqqında"dan sonra, o yoxdursa ən yuxarıda
+const withStats = (sec, st) => { const i = /^<div class="secs"><section class="ps [^"]*" data-s="b"/.test(sec) ? sec.indexOf('</section>') + 10 : 18; return sec.slice(0, i) + st + sec.slice(i); };
+
 /* ---------- başqasının profili: Profil | Mesajlar ---------- */
 export function openProfile(u, tab = 'prof') {
   if (u === S.uid) return openMe();
@@ -254,10 +257,10 @@ export function openProfile(u, tab = 'prof') {
     if (tab === 'msg') { if (shown !== 'msg') { shown = 'msg'; main._h = null; mountChat(main, (f2) => cs.push(f2), u, x); } return; }
     if (shown === 'msg') { endChat(); main._h = null; } shown = 'prof';
     const inv = f === 'ok' && mine && canInvite(S.rooms?.[mine], u), act = f === 'ok' ? '' : f === 'sent' ? `<button class="btn ghost" data-p="cancel">${ic('wait')}Təklifi geri götür</button>` : f === 'got' ? `<button class="btn" data-p="yes">${ic('check')}Dostluğu qəbul et</button>` : `<button class="btn" data-p="add">${ic('addu')}Dost əlavə et</button>`;
-    const sec = sections(x, u, ph, fr, { all: f === 'ok' }), at0 = /^<div class="secs"><section class="ps [^"]*" data-s="b"/.test(sec) ? sec.indexOf('</section>') + 10 : 18;
+    const sec = withStats(sections(x, u, ph, fr, { all: f === 'ok' }), stats(x, u));
     put(main, `${act || inv ? `<div class="pact">${act}${inv ? `<button class="btn" data-p="inv">${ic('play')}Otağa çağır</button>` : ''}</div>` : ''}
       ${r && o.room !== mine && mayJoin(o.room, r) ? `<button class="nowc" data-p="room"><img src="${thumb(r.now?.vid)}" alt=""><div><small>İndi dinləyir</small><b class="t2">${esc(r.now?.title || 'Otaqdadır')}</b></div><span class="btn sm">Qoşul</span></button>` : ''}
-      ${sec.slice(0, at0)}${stats(x, u)}${sec.slice(at0)}`);
+      ${sec}`);
   };
   const menu = () => {
     const f = S.friends[u], m = sheet(`<div class="card list">${f === 'ok' ? `<button class="li" data-p="unf"><span><b>Dostluqdan çıxar</b></span>${ic('x')}</button>` : ''}<button class="li" data-p="rep"><span><b>Şikayət et</b></span>${ic('flag')}</button><button class="li red" data-p="${S.ignore[u] ? 'unblock' : 'block'}"><span><b>${S.ignore[u] ? 'Blokdan çıxar' : 'Blokla'}</b></span>${ic('block')}</button></div>`, { label: 'Seçimlər' });
@@ -280,7 +283,7 @@ export function openMe(tab = 'prof') {
   const sw = (k, t, d) => `<label class="li"><span><b>${t}</b><small>${d}</small></span><input type="checkbox" class="sw" data-k="${k}" ${prefs[k] ? 'checked' : ''}></label>`;
   function draw() {
     const m = S.me; if (!m || $('.ps.drag', s.el)) return; backdrop(s, m); let h;
-    if (as) h = `<div class="asbar">${ic('eye')}<span>${as === 'dost' ? 'Dostların səni belə görür' : 'Yad adamlar səni belə görür'}</span><button class="btn sm ghost" data-p="asoff">Bağla</button></div>${head(m, country(), 'Onlayn')}${sections(m, S.uid, ph, friendIds(), { all: as === 'dost' })}`;
+    if (as) h = `<div class="asbar">${ic('eye')}<span>${as === 'dost' ? 'Dostların səni belə görür' : 'Yad adamlar səni belə görür'}</span><button class="btn sm ghost" data-p="asoff">Bağla</button></div>${head(m, country(), 'Onlayn')}${withStats(sections(m, S.uid, ph, friendIds(), { all: as === 'dost' }), stats(m))}`;
     else {
       const T = [['set', 'gear', 'Ayarlar'], ['gal', 'img', 'Qalereya'], ['prof', 'user', 'Profil']], vs = viewers(), nv = newViewers(), ps = pushState();
       if (tab === 'prof') need(vs.slice(0, 4).map((v) => v.u));
