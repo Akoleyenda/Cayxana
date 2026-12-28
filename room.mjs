@@ -1,5 +1,5 @@
-import {abandon,mountCinema,cinemaRoom} from './cinema.mjs';
-import {movieUrl,webMode} from './webcinema.mjs';
+import {mountCinema,cinemaRoom} from './cinema.mjs';
+import {movieUrl} from './webcinema.mjs';
 // Otaq: birgə YouTube, söhbət, səs, domino. Otaqdan çıxmadan başqa səhifələrə keçmək olur (kiçik pleyer).
 import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen } from './core.mjs';
 import { mountDomino } from './domino.mjs';
@@ -21,10 +21,10 @@ export const currentRoom = () => R?.rid || null;
 
 export function createRoom(v) {
   const title = 'Otağa kim qoşula bilər?';
-  let created=false; const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>${v.movie ? `<p class="hint">${v.movie.mode==='live'?'Yayımı başladanda otağa qoşulanlar pleyeri görəcək. Otaqdan çıxanda yayım bitəcək.':v.movie.mode==='file'?'Hər kəs öz interneti ilə izləyəcək. Video linki görünəcək.':'Səhifə ünvanı otaqda paylaşılacaq.'} ${esc(v.movie.page)}</p>` : ""}
+  const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>${v.movie ? `<p class="hint">Hər kəs öz interneti ilə izləyəcək. Video linki görünəcək. ${esc(v.movie.page)}</p>` : ""}
     <div class="card list">${Object.entries(ACC).map(([key, [icon, label, hint]]) =>
       `<button class="li" data-access="${key}">${ic(icon)}<span><b>${label}</b><small>${hint}</small></span>${ic('next')}</button>`
-    ).join('')}</div><button class="btn wide ghost" data-a="close">Geri</button>`, { label: title, onClose:()=>{if(v.movie&&!created)abandon();} });
+    ).join('')}</div><button class="btn wide ghost" data-a="close">Geri</button>`, { label: title });
   s.body.onclick = async (e) => {
     const acc = e.target.closest('[data-access]')?.dataset.access;
     if (!Object.hasOwn(ACC, acc) || s.body.inert) return;
@@ -36,7 +36,7 @@ export function createRoom(v) {
         cfg: { acc, picked: true, ctl: 'all', add: 'all', auto: true },
         ...(v.movie ? {cinema:v.movie} : {now:track(v)}), members: { [S.uid]: memberRec() },
       });
-      created=true; go('room/' + r.key);
+      go('room/' + r.key);
     } catch (e) { s.body.inert = false; fail(e); }
   };
 }
@@ -55,8 +55,7 @@ export async function enterRoom(rid) {
   if (!r?.owner) { toast('Bu otaq artıq bağlanıb'); return go('home'); }
   if (r.banned?.[S.uid]) { toast('Yalnız otaq sahibi səni yenidən dəvət edə bilər'); return go('home'); }
   if (!mayJoin(rid, r)) { toast('Bu otaq yalnız sahibinin dostları üçündür'); return go('home'); }
-  if(r.cinema?.page==='demo' && r.cinema.mode!=='live' && webMode(r.cinema)){toast('Bu sınaq videosu yalnız tətbiqdədir');return go('home');}
-  if(r.cinema && !movieUrl(r.cinema)) {toast('Film səhifəsi uyğun deyil');return go('home');}
+  if(r.cinema && !movieUrl(r.cinema)) {toast('Bu köhnə otaq artıq dəstəklənmir');return go('home');}
   open(rid, cinemaRoom(r));
 }
 
@@ -322,12 +321,6 @@ function open(rid, first) {
     s.body.addEventListener('input', (e) => { if (e.target.dataset.c === 'vol') { setPref('vol', +e.target.value); volume(); } });
     s.body.addEventListener('change', (e) => { if (e.target.dataset.c === 'hear') setPref('hear', e.target.checked); if (e.target.dataset.c === 'auto') set(at(`rooms/${rid}/cfg/auto`), e.target.checked).catch(fail); });
     s.body.addEventListener('click', async (e) => { const b = e.target.closest('button[data-c]'); if (!b) return; const { c, v } = b.dataset; if (c === 'acc') return setAcc(v)?.catch(fail); if (c === 'kill') { if (await ask('Otaq bağlansın?', 'Hamı otaqdan çıxacaq, söhbət silinəcək.', 'Bağla', true)) { await wipe(rid); } return; } set(at(`rooms/${rid}/cfg/${c}`), v).catch(fail); });
-  }
-  if(first.cinema && !webMode(first.cinema)){
-    const slot=box.querySelector('.vid'); slot.hidden=true;
-    for(const k of ['song','queue']){const b=box.querySelector('.rhead [data-r="'+k+'"]');b.dataset.r=k==='song'?'browser':'focus';b.innerHTML=ic(k==='song'?'globe':'play');b.setAttribute('aria-label',k==='song'?'Saytı göstər':'Videonu göstər');}
-    H.browser=()=>window.CayCinema.postMessage('{"type":"expand"}');
-    H.focus=()=>window.CayCinema.postMessage('{"type":"fit"}');
   }
   box.onclick = async (e) => { if (box.classList.contains('min') && !e.target.closest('.ib')) return H.max(); const b = e.target.closest('[data-r]'); if (!b) return; try { await H[b.dataset.r]?.(b.dataset, b); } catch (x) { fail(x); } };
   box.onmousedown = (e) => { if (e.target.closest('[data-keep]')) e.preventDefault(); };

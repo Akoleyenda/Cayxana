@@ -6,11 +6,11 @@ const {controller}=await import(pathToFileURL(process.cwd()+'/film-role.mjs'));
 const {position}=await import(pathToFileURL(process.cwd()+'/sync.mjs'));
 const {source}=await import(pathToFileURL(process.cwd()+'/sync.mjs'));
 const extract=p=>read(p).replace(/^import .*$/gm,'').replaceAll('export function','function');
-const {directVideo,movieUrl,webMode}=new Function('source','S','window',extract('webcinema.mjs')+';return {directVideo,movieUrl,webMode}')(source,{uid:'a'},{CayCast:true,CayCinema:true});
+const {directVideo,movieUrl}=new Function('source','S','window',extract('webcinema.mjs')+';return {directVideo,movieUrl}')(source,{uid:'a'},{CayCast:true,CayCinema:true});
 const page='https://cayxana-beta.vercel.app/kino-sinaq.mp4';
 for(const url of [page,'https://example.org/movie.m3u8','https://example.org/a.WebM'])assert.equal(directVideo(url),url);
 for(const url of ['http://example.org/a.mp4','https://name:sec@example.org/a.m3u8','https://example.org/movie.mp4?key=secret','https://example.org/movie.html','https://localhost/a.mp4','https://192.168.2.2/a.mp4','https://filmmakinesi.to/film/eternal-return-2025/'])assert(!directVideo(url));
-assert(webMode({mode:'file'}));assert(webMode({mode:'beam'}));assert.equal(webMode({mode:'live',sender:'a'}),false);
+assert.equal(movieUrl({mode:'file',page}),page);for(const mode of ['beam','live','clock'])assert.equal(movieUrl({mode,page}),'');assert.equal(movieUrl({mode:'file',page:'personal'}),'');
 console.log('PASS direct links, rejected private links, app routing')
 let t=100000000,updates=0,commands=0;
 const r={owner:'a',members:{a:{t:1},c:{t:3},b:{t:2}},cinema:{page,title:'test',mode:'file',paused:true,pos:0,dur:0,startAt:t}};

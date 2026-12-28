@@ -26,53 +26,15 @@ await submit(url);
 assert.equal(checked,1);assert.equal(created.movie.page,url);assert.equal(created.movie.mode,'file');
 console.log('PASS public TXT, rejected keys/private URLs, form and file routing');
 
-const {personalSource}=await import('../../hls-text.mjs');
-const local=url+'?s=local-only&e=12345';
-assert.equal(personalSource(local),local);
-for(const invalid of ['http://video.example.org/m.txt','https://user:pass@video.example.org/m.txt','https://127.0.0.1/m.txt','https://my.internal/m.m3u8','https://example.org/a.html'])assert.equal(personalSource(invalid),'');
-checkTextPlaylist(master.replace('stream.txt','stream.txt?s=local-only'),local,true);
-assert.throws(()=>checkTextPlaylist(master.replace('stream.txt','https://other.example.org/stream.txt?s=local-only'),local,true));
-assert.throws(()=>checkTextPlaylist(text('#EXT-X-KEY:METHOD=AES-128,URI="k"\n'+vod),local,true));
-elements.input.value=local;
-elements['[data-personal]'].onclick();
-assert.equal(elements.input.value,'');
-assert.equal(created.movie.page,'personal');
-assert(!JSON.stringify(created).includes('local-only'));
-console.log('PASS private room payload and signed playlist isolation');
-
-const {detectMedia}=await import('../../hls-text.mjs');
-const opaque='https://media.example.org/m3u/sample==?s=local-only';
-assert.equal(directVideo(opaque),'');
-assert.equal(personalSource(opaque),opaque);
-const original=globalThis.fetch;
-let reply;
-try{
-  globalThis.fetch=async (address,options)=>{
-    assert.equal(address,opaque);
-    assert.equal(options.credentials,'omit');
-    assert.equal(options.redirect,'error');
-    assert.equal(options.referrerPolicy,'no-referrer');
-    assert.equal(options.cache,'no-store');
-    return reply;
-  };
-  reply=new Response(master);
-  assert.deepEqual(await detectMedia(opaque),{kind:'HLS',text:master});
-  reply=new Response(null,{status:403});
-  await assert.rejects(detectMedia(opaque),/403/);
-  for(const invalid of ['<html>Film</html>','ftyp',text('#EXT-X-KEY:METHOD=AES-128,URI="k"\n'+vod),master.replace('stream.txt','//other.example.org/a'),'x'.repeat(1048577)]){
-    reply=new Response(invalid);
-    await assert.rejects(detectMedia(opaque));
-  }
-  for(const [kind,header] of [['MP4',[0,0,0,24,102,116,121,112]],['WebM',[26,69,223,163]]]){
-    const bytes=new Uint8Array(16);
-    bytes.set(header);
-    let stopped=false;
-    reply=new Response(new ReadableStream({
-      start(c){c.enqueue(bytes.slice(0,3));c.enqueue(bytes.slice(3))},
-      cancel(){stopped=true}
-    }));
-    assert.deepEqual(await detectMedia(opaque),{kind});
-    assert(stopped);
-  }
-}finally{globalThis.fetch=original}
-console.log('PASS extensionless media, private requests, bounded reads and source errors');
+let picker,yt=0,link=0;
+const menu=readFileSync('cinema.mjs','utf8').replace(/^import .*$/gm,'').replaceAll('export function','function');
+const choose=new Function('sheet','ic','browse',menu+';return choose')(
+ html=>picker={html,body:{},close(){}},()=>'',()=>link++);
+for(const key of ['yt','film','phone']){
+ choose(()=>yt++,()=>{});
+ assert.deepEqual([...picker.html.matchAll(/data-source="(.*?)"/g)].map(m=>m[1]),['yt','film']);
+ picker.body.onclick({target:{closest:()=>({dataset:{source:key}})}});
+}
+assert.equal(yt,1);assert.equal(link,1);
+assert.doesNotMatch(code,/data-sample|data-personal|hyperbeam|CayCinema/);
+console.log('PASS only YouTube and direct links in room picker');
