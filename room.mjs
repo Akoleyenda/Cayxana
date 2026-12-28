@@ -1,11 +1,11 @@
 import {abandon,mountCinema,cinemaRoom} from './cinema.mjs';
 import {movieUrl,webMode} from './webcinema.mjs';
 // Otaq: birgə YouTube, söhbət, səs, domino. Otaqdan çıxmadan başqa səhifələrə keçmək olur (kiçik pleyer).
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen } from './core.mjs';
 import { mountDomino } from './domino.mjs';
 import { mountVoice } from './voice.mjs';
 import { openPicker } from './picker.mjs';
-import { openProfile, addFriend, invite, friendIds } from './people.mjs';
+import { openProfile, addFriend, invite, friendIds, blurInto } from './people.mjs';
 
 const box = $('#room');
 export const ACC = { all: ['globe', 'Hamıya açıq', 'Hamı otağa qoşula bilər'], friends: ['people', 'Yalnız dostlar', 'Yalnız otaq sahibinin dostları qoşula bilər'], invite: ['lock', 'Dəvətlə', 'Yalnız dəvət və ya linklə qoşulmaq olar'] };
@@ -66,15 +66,15 @@ function open(rid, first) {
   const owner = () => X.r.owner === S.uid || S.admin, here = () => !!X.r.members?.[X.r.owner];
   const canCtl = () => owner() || X.r.cfg?.ctl !== 'owner' || !here();
   const canAdd = () => !first.cinema && (owner() || X.r.cfg?.add !== 'owner' || !here());
-  box.hidden = false; box.className = ''; document.body.classList.add('inroom'); document.body.classList.remove('hasmini');
-  box.innerHTML = `
+  box.hidden = false; box.className = first.cinema ? '' : 'yt'; document.body.classList.add('inroom'); document.body.classList.remove('hasmini');
+  box.innerHTML = `<div class="rbg" id="rbg" aria-hidden="true"></div>
   <header class="rhead"><button class="ib" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button><button class="ib" data-r="queue" aria-label="Mahnı növbəsi">${ic('list')}<b class="bdg" id="rqn"></b></button>
     ${LOGO}<button class="ib" data-r="song" aria-label="Mahnı axtar">${ic('search')}</button><button class="ib" data-r="who" aria-label="Otaqdakılar">${ic('people')}<b class="bdg lite" id="rn"></b></button></header>
   <div class="stagev"><div class="vid"><div id="yt"></div><div class="idle" id="ridle"><p>Hələ mahnı seçilməyib</p><button class="btn" data-r="song">Mahnı seç</button></div><button class="unlock" id="runlock" data-r="unlock" hidden>${ic('sound')}<span>Səsi aç</span></button></div>
     <div class="nowrap"><i class="bar"><b id="rbar"></b></i><div class="nowline"><div class="nt" data-r="max"><strong id="rt"></strong><small id="rs"></small></div>
       <button class="ib" data-r="fav" id="rfav" aria-label="Sevimlilərə əlavə et">${ic('heart')}</button><button class="ib" data-r="play" id="rplay" aria-label="Dayandır">${ic('pause')}</button><button class="ib" data-r="next" id="rnext" aria-label="Növbəti mahnı">${ic('skip')}</button><button class="ib onlymin" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button></div><div class="nxl" id="rnx" data-r="queue" hidden></div></div></div>
-  <nav class="rtabs" role="tablist"><button role="tab" data-r="tab" data-v="chat" class="on">${ic('chat')}Söhbət<b class="bdg" id="cun"></b></button><button role="tab" data-r="tab" data-v="domino">${ic('tile')}Domino<b class="live" id="dlive" hidden></b></button></nav>
   <div class="vstage" id="vst"></div>
+  <nav class="rtabs" role="tablist"><button role="tab" data-r="tab" data-v="chat" class="on">${ic('chat')}Söhbət<b class="bdg" id="cun"></b></button><button role="tab" data-r="tab" data-v="domino">${ic('tile')}Domino<b class="live" id="dlive" hidden></b></button></nav>
   <div class="rmain"><div class="rchat" id="rch"></div><div class="rdom" id="rdom" hidden></div></div>
   <button class="peek" id="peek" data-r="tab" data-v="chat" hidden></button>
   <footer class="rbar"><div class="mics"><button class="micb" data-r="mic" id="micb" aria-label="Səsli söhbətə qoşul">${ic('mic')}</button><button class="camb" data-r="cam" id="camb" aria-label="Kameranı aç">${ic('cam')}</button></div>
@@ -99,7 +99,7 @@ function open(rid, first) {
     if (known) for (const m of ms) if (!known.has(m.uid) && m.uid !== S.uid) X.notes.push({ ts: now(), k: 'join', m });
     known = ids;
     for (const m of ms) if (m.uid !== S.uid && !metNow.has(m.uid)) { metNow.add(m.uid); update(at(`visits/${m.uid}/${S.uid}`), { nick: S.me.nick, ph: S.me.photoId || null, ts: serverTimestamp(), m: 1 }).catch(() => {}); }
-    if (old.now?.vid !== v.now?.vid && v.now) { X.notes.push({ ts: now(), k: 'now', title: v.now.title, by: v.now.by }); X.dur = 0; }
+    if (old.now?.vid !== v.now?.vid && v.now) { X.notes.push({ ts: now(), k: 'now', vid: v.now.vid, title: v.now.title, by: v.now.by }); X.dur = 0; }
     if (X.qk) for (const [k, q] of Object.entries(v.queue || {})) if (!X.qk.has(k)) X.notes.push({ ts: now(), k: 'q', key: k, title: q.title, by: q.by });
     X.qk = new Set(Object.keys(v.queue || {}));
     X.notes = X.notes.slice(-30);
@@ -119,7 +119,12 @@ function open(rid, first) {
   sub(onValue(at(`roomlive/${rid}/react`), (s) => { for (const [u, r] of Object.entries(s.val() || {})) if (r?.ts > react0 - 1500 && seen[u] !== r.ts) { seen[u] = r.ts; if (!S.ignore[u] && !box.classList.contains('min')) fly(r.e, 3); } }, () => {}));
 
   /* ---- başlıq və pleyer sətri ---- */
+  function backdrop() { // fon oxunan mahnının şəklinin rənglərini alır
+    const n = X.r.now, k = isVid(n?.vid) ? n.vid : '-', e = $('#rbg'); if (!e || e.dataset.k === k) return; e.dataset.k = k;
+    if (k === '-') e.replaceChildren(); else blurInto(e, { src: thumb(k) });
+  }
   function head() {
+    backdrop();
     if(first.cinema){$('#rn').textContent=members(X.r).length;return;}
     const n = X.r.now, q = queue(), ms = members(X.r);
     $('#rqn').textContent = q.length || ''; $('#rn').textContent = ms.length; $('#cun').textContent = X.unread || '';
@@ -185,23 +190,25 @@ function open(rid, first) {
   const guests = () => friendIds().filter((f) => canInvite(X.r, f))
     .sort((a, b) => Number(!!S.online[b]) - Number(!!S.online[a]));
   function intro() {
-    const fr = guests().slice(0, 12);
+    const fr = guests().slice(0, 12), link = `${location.host}/#room/${rid}`;
     return `<div class="intro">
-      <p>${ic('addu')}<span>${first.cinema?'Birlikdə film izləmək':'Birlikdə dinləmək'} üçün dostlarını çağır</span></p>
-      <div class="invr">${fr.map((f) => `<button data-r="invite" data-u="${f}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}<button data-r="share"><span class="av m icon">${ic('share')}</span><span>Paylaş</span></button></div></div>`;
+      <button class="lnk" data-r="share">${ic('share')}<span class="cut">Dəvət linki: <u>${esc(link)}</u></span></button>
+      <p>${ic('addu')}<span>${first.cinema ? 'Birlikdə film izləmək' : 'Birlikdə dinləmək'} üçün dostlarını çağır</span></p>
+      <div class="invr"><button data-r="inv"><span class="av m icon">${ic('search')}</span><span>Axtar</span></button>${fr.map((f) => `<button data-r="pick" data-u="${esc(f)}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm ring', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}</div></div>`;
   }
   function chat() {
     const el = $('#rch'); if (!el || X.dead) return; const stick = !chat.done || el.scrollHeight - el.scrollTop - el.clientHeight < 90;
     const all = [...X.chat.filter((m) => !S.ignore[m.uid]).map((m) => ({ ...m, k: 'msg' })), ...X.notes].sort((a, b) => (a.ts || 0) - (b.ts || 0));
     let prev = null;
+    const lastNow = all.findLast?.((m) => m.k === 'now');
     const html = intro() + all.map((m) => {
-      if (m.k === 'join') { prev = null; return `<div class="nj">${av({ nick: m.m.n, p: m.m.p }, 'xs')}<b>${esc(m.m.n)}</b> qoşuldu</div>`; }
-      if (m.k === 'now') { prev = null; return `<div class="nn">${ic('play')}<span><b>${esc(m.title)}</b> oxunur</span></div>`; }
+      if (m.k === 'join') { prev = null; const p = { nick: m.m.n, p: m.m.p }; return `<div class="nj ${m.m.uid === S.uid ? 'me' : ''}"><button class="avb" data-r="prof" data-u="${esc(m.m.uid)}" aria-label="${esc(m.m.n)}">${av(p, 's ring')}</button><span class="tag">${av(p, 'xs')}<b>${esc(m.m.n)}</b></span>qoşuldu</div>`; }
+      if (m.k === 'now') { prev = null; const n = X.r.now, cur = m === lastNow && n; return `<div class="nn nowr">${isVid(m.vid) ? `<img src="${thumb(m.vid)}" alt="">` : ic('play')}<span>${cur && n.paused ? 'Dayandırılıb: ' : 'İndi oxunur: '}<b>${esc(m.title)}</b></span>${cur ? `<button class="ib heart ${S.favs?.[n.vid] ? 'on' : ''}" data-r="fav" aria-label="Sevimlilərə əlavə et">${ic('heart')}</button>${canCtl() ? `<button class="ib" data-r="play" aria-label="${n.paused ? 'Oxut' : 'Dayandır'}">${ic(n.paused ? 'play' : 'pause')}</button><button class="ib" data-r="next" aria-label="Növbəti mahnı">${ic('skip')}</button>` : ''}` : ''}</div>`; }
       if (m.k === 'q') { prev = null; const q = queue().find((x) => x.key === m.key); return `<div class="nn">${ic('list')}<span>${esc(m.by)} növbəyə qoydu: <b>${esc(m.title)}</b></span>${q ? voteBtn(q) : ''}</div>`; }
       if (m.k === 'mic') { prev = null; return `<div class="nn">${ic('mic')}<span><b>${esc(m.nick)}</b> səsə qalxdı</span></div>`; }
       const mine = m.uid === S.uid, same = prev === m.uid; prev = m.uid;
       if (m.sys) { prev = null; return `<div class="nn">${ic('tile')}<span><b>${esc(m.nick)}</b> ${esc(m.text)}</span></div>`; }
-      return `<div class="msg ${mine ? 'mine' : ''} ${same ? 'same' : ''}" data-m="${esc(m.id)}">${same ? '<span class="gap"></span>' : `<button class="avb" data-r="prof" data-u="${esc(m.uid)}" aria-label="${esc(m.nick)}">${av({ nick: m.nick, ph: m.ph }, 's')}</button>`}<div class="bub">${same || mine ? '' : `<b class="who">${esc(m.nick)}</b>`}${isImg(m.img) ? `<img class="pimg" src="${m.img}" alt="Şəkil" data-r="view">` : `<p>${mark(m.text)}</p>`}</div></div>`;
+      return `<div class="msg ${mine ? 'mine' : ''} ${same ? 'same' : ''}" data-m="${esc(m.id)}">${same ? '<span class="gap"></span>' : `<button class="avb" data-r="prof" data-u="${esc(m.uid)}" aria-label="${esc(m.nick)}">${av({ nick: m.nick, ph: m.ph }, 'm ring')}</button>`}<div class="bub">${isImg(m.img) ? `${same || mine ? '' : `<b class="who">${esc(m.nick)}:</b>`}<img class="pimg" src="${m.img}" alt="Şəkil" data-r="view">` : `<p>${same || mine ? '' : `<b class="who">${esc(m.nick)}:</b> `}${mark(m.text)}</p>`}</div></div>`;
     }).join('');
     if (html !== chat.html) { const y = el.scrollTop; el.innerHTML = chat.html = html; el.scrollTop = stick ? el.scrollHeight : y; } chat.done = true;
   }
@@ -231,7 +238,7 @@ function open(rid, first) {
       e.classList.toggle('muted', !!p.muted); e.classList.toggle('talk', v.talking(id) && !p.muted);
       e.setAttribute('aria-label', id === S.uid ? (p.muted ? 'Mikrofonunu aç' : 'Mikrofonunu bağla') : p.nick);
     });
-    $('#micb').classList.toggle('on', v.joined); $('#micb').innerHTML = ic(v.joined ? 'x' : 'mic'); $('#micb').classList.toggle('wait', v.busy && !v.linked); $('#micb').setAttribute('aria-label', v.joined ? 'Mikrofondan düş' : 'Səsə qalx, hamı səni eşitsin');
+    $('#micb').classList.toggle('on', v.joined); $('#micb').innerHTML = ic(v.joined ? 'mic' : 'micoff'); $('#micb').classList.toggle('wait', v.busy && !v.linked); $('#micb').setAttribute('aria-label', v.joined ? 'Mikrofondan düş' : 'Səsə qalx, hamı səni eşitsin');
     $('#camb').classList.toggle('on', v.cam); $('#camb').setAttribute('aria-label', v.cam ? 'Kameranı bağla' : 'Kameranı aç'); volume();
   }
 
@@ -263,7 +270,12 @@ function open(rid, first) {
     prof: (d) => openProfile(d.u), view: (d, el) => sheet(`<img class="full" src="${el.src}" alt="Şəkil">`, { cls: 'viewer', label: 'Şəkil' }),
     mention: () => { const ms = members(X.r).filter((m) => m.uid !== S.uid); if (!ms.length) return toast('Otaqda hələ səndən başqa heç kim yoxdur'); const s = sheet(`<h2>Kimi qeyd edək?</h2><div class="rows">${ms.map((m) => `<button class="row" data-n="${esc(m.n)}">${av(m)}<b>${esc(m.n)}</b></button>`).join('')}</div>`, { label: 'Qeyd et' }); s.body.onclick = (e) => { const b = e.target.closest('[data-n]'); if (!b) return; s.close(); form.t.value = (form.t.value + ' @' + b.dataset.n + ' ').trimStart(); setTimeout(() => form.t.focus(), 60); }; },
     img: () => pickFile(async (f) => { try { const img = await shrink(f); tab('chat'); await say('Şəkil', { img }); } catch (e) { if (typeof e === 'string') toast(e); } }),
-    inv: () => invSheet(), invite: async (d) => { if (X.inv?.has(d.u)) return; if (await sendInv(d.u)) chat(); },
+    inv: () => invSheet(),
+    pick: (d) => { // dostun şəklinə toxunanda: Dəvət et / Bağla
+      const u = S.online[d.u] || S.fr?.[d.u] || { nick: '…' }, was = X.inv?.has(d.u), s = sheet(`<div class="ivh">${av(u, 'xl ring')}<div><b>${esc(u.nick)}</b><small>${S.online[d.u] ? 'Onlayn' : lastSeen(S.fr?.[d.u])}</small></div></div><button class="ivb" data-y>${was ? 'Yenidən dəvət et' : 'Dəvət et'}</button><button class="ivb" data-a="close">Bağla</button>`, { cls: 'ivs prof', label: 'Dəvət' });
+      const bg = document.createElement('div'); bg.className = 'pbg'; $('.panel', s.el).prepend(bg); blurInto(bg, u);
+      $('[data-y]', s.el).onclick = async () => { s.close(); if (await sendInv(d.u)) chat(); };
+    },
     share: () => shareLink((first.cinema?'Çayxanada birlikdə film izləyək: ':'Çayxanada birlikdə dinləyək: ') + (X.r.now?.title || ''), `${location.origin}/#room/${rid}`),
     mic: async () => { if (X.voice.joined) return X.voice.leave(); if (await X.voice.join(false)) toast('Səsdəsən, otaqdakılar səni eşidir'); }, cam: () => X.voice.camera(), mute: () => (X.voice.joined ? X.voice.mute() : null),
   };
@@ -280,8 +292,8 @@ function open(rid, first) {
   function liveSheet(s, draw) { const f = () => draw(); s.sub(on('roomx', f)); s.sub(on('people', f)); draw(); }
   function queueSheet() {
     const s = sheet('', { label: 'Mahnı növbəsi' });
-    liveSheet(s, () => { const q = queue(), n = X.r.now; s.body.innerHTML = `<h2>Növbə</h2><p class="hint">Oxa bas, səs ver: ən çox səs alan mahnı birinci oxunur.</p><button class="btn wide" data-r2="song">${ic('plus')}Mahnı əlavə et</button><div class="rows">${n ? `<div class="row cur"><img class="th" src="${thumb(n.vid)}" alt=""><div><b class="t2">${esc(n.title)}</b><small>İndi oxunur · ${esc(n.by || 'Avto')}</small></div></div>` : ''}${q.map((x) => `<div class="row"><img class="th" src="${thumb(x.vid)}" alt="" loading="lazy"><div><b class="t2">${esc(x.title)}</b><small>${esc(x.by)}</small></div>${voteBtn(x).replace('data-r=', 'data-r2=')}${canCtl() ? `<button class="ib" data-r2="now" data-k="${esc(x.key)}" aria-label="İndi oxut">${ic('play')}</button>` : ''}${canCtl() || x.byUid === S.uid ? `<button class="ib" data-r2="del" data-k="${esc(x.key)}" aria-label="Növbədən çıxar">${ic('x')}</button>` : ''}</div>`).join('') || '<p class="empty">Növbə boşdur. Mahnı bitəndə oxşar mahnı özü seçiləcək.</p>'}</div>`; });
-    s.body.onclick = async (e) => { const b = e.target.closest('[data-r2]'); if (!b) return; const q = queue().find((x) => x.key === b.dataset.k); if (b.dataset.r2 === 'song') return H.song(); if (!q) return; try { if (b.dataset.r2 === 'vote') return void await H.vote({ k: q.key }); if (b.dataset.r2 === 'now') { await set(at(`rooms/${rid}/now`), track(q, hist(X.r.now))); } await remove(at(`rooms/${rid}/queue/${q.key}`)); remove(at(`roomlive/${rid}/votes/${q.key}`)).catch(() => {}); } catch (x) { fail(x); } };
+    liveSheet(s, () => { const q = queue(), n = X.r.now; s.body.innerHTML = `<h2>Növbə</h2><p class="hint">Oxa bas, səs ver: ən çox səs alan mahnı birinci oxunur.</p><button class="btn wide" data-r2="song">${ic('plus')}Mahnı əlavə et</button><div class="rows">${n ? `<div class="row cur"><img class="th" src="${thumb(n.vid)}" alt=""><div><b class="t2">${esc(n.title)}</b><small>İndi oxunur · ${esc(n.by || 'Avto')}</small></div>${canCtl() ? `<button class="ib" data-r2="play" aria-label="${n.paused ? 'Oxut' : 'Dayandır'}">${ic(n.paused ? 'play' : 'pause')}</button><button class="ib" data-r2="next" aria-label="Növbəti mahnı">${ic('skip')}</button>` : ''}</div>` : ''}${q.map((x) => `<div class="row"><img class="th" src="${thumb(x.vid)}" alt="" loading="lazy"><div><b class="t2">${esc(x.title)}</b><small>${esc(x.by)}</small></div>${voteBtn(x).replace('data-r=', 'data-r2=')}${canCtl() ? `<button class="ib" data-r2="now" data-k="${esc(x.key)}" aria-label="İndi oxut">${ic('play')}</button>` : ''}${canCtl() || x.byUid === S.uid ? `<button class="ib" data-r2="del" data-k="${esc(x.key)}" aria-label="Növbədən çıxar">${ic('x')}</button>` : ''}</div>`).join('') || '<p class="empty">Növbə boşdur. Mahnı bitəndə oxşar mahnı özü seçiləcək.</p>'}</div>`; });
+    s.body.onclick = async (e) => { const b = e.target.closest('[data-r2]'); if (!b) return; const q = queue().find((x) => x.key === b.dataset.k); if (['song', 'play', 'next'].includes(b.dataset.r2)) return void H[b.dataset.r2]()?.catch?.(fail); if (!q) return; try { if (b.dataset.r2 === 'vote') return void await H.vote({ k: q.key }); if (b.dataset.r2 === 'now') { await set(at(`rooms/${rid}/now`), track(q, hist(X.r.now))); } await remove(at(`rooms/${rid}/queue/${q.key}`)); remove(at(`roomlive/${rid}/votes/${q.key}`)).catch(() => {}); } catch (x) { fail(x); } };
   }
   function whoSheet() {
     const s = sheet('', { cls: 'side', label: 'Otaqdakılar' });
@@ -319,7 +331,11 @@ function open(rid, first) {
   }
   box.onclick = async (e) => { if (box.classList.contains('min') && !e.target.closest('.ib')) return H.max(); const b = e.target.closest('[data-r]'); if (!b) return; try { await H[b.dataset.r]?.(b.dataset, b); } catch (x) { fail(x); } };
   box.onmousedown = (e) => { if (e.target.closest('[data-keep]')) e.preventDefault(); };
-  sub(on('people', () => { chat(); })); sub(on('favs', head)); sub(on('prefs', (k) => k === 'hideWhere' && update(at('online/' + S.uid), { room: prefs.hideWhere ? null : rid }).catch(() => {})));
+  sub(on('people', () => { chat(); })); sub(on('favs', () => { head(); chat(); })); sub(on('prefs', (k) => k === 'hideWhere' && update(at('online/' + S.uid), { room: prefs.hideWhere ? null : rid }).catch(() => {})));
+  // hər dəqiqə: otaqda keçən vaxt və dostlarla birlikdə keçən vaxt (profil statistikası)
+  const mins = setInterval(() => { if (!members(X.r).some((m) => m.uid === S.uid)) return; set(at(`users/${S.uid}/stats/rmin`), increment(1)).catch(() => {}); for (const m of members(X.r)) if (S.friends[m.uid] === 'ok') update(at(`visits/${m.uid}/${S.uid}`), { t: increment(1) }).catch(() => {}); }, 60e3); sub(() => clearInterval(mins));
+  if (!first.cinema && first.now) X.notes.push({ ts: now() - 1, k: 'now', vid: first.now.vid, title: first.now.title, by: first.now.by });
+  X.notes.push({ ts: now(), k: 'join', m: { uid: S.uid, n: S.me.nick, p: S.me.photoId } });
   chat.done = false; head(); chat(); emit('home');
 }
 

@@ -1,5 +1,5 @@
 // Dostlar, rastlaşdıqların, bloklananlar, şəxsi yazışma, profil pəncərəsi, qalereya.
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, serverTimestamp, query, limitToLast, increment, $, $$, esc, clean, ago, toast, fail, prefs, setPref, ic, av, hues, pic, picTag, getUser, api, shrink, isImg, pickFile, sheet, go, ask, errText, thumb, isVid, A, auth, token, fly, store, flag, country } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, serverTimestamp, query, limitToLast, increment, $, $$, esc, clean, ago, toast, fail, prefs, setPref, ic, av, hues, pic, picTag, getUser, api, shrink, isImg, pickFile, sheet, go, ask, errText, thumb, isVid, A, auth, token, fly, store, flag, country, lastSeen, mmss } from './core.mjs';
 import { sendPush, pushState, enablePush, disablePush } from './push.mjs';
 import { currentRoom, createRoom, canInvite, mayJoin, members, posOf } from './room.mjs';
 
@@ -83,54 +83,87 @@ export function friendsPage(root, sub, tab = 'ok') {
     const el = $('#fl', root); if (el && el._h !== h) el.innerHTML = el._h = h;
   }
   $('input', root).oninput = (e) => { q = e.target.value.trim().toLocaleLowerCase('az'); found = null; draw(); clearTimeout(ft); if (q.length > 2 && !/[.#$[\]/]/.test(q)) ft = setTimeout(async () => { const u = await findNick(q); if (u) { found = u; need([u]); draw(); } }, 400); };
-  const H = { back: () => go('home'), prof: (u) => openProfile(u), chat: (u) => go('chat/' + u), add: addFriend, yes: acceptFriend, no: dropFriend, cancel: dropFriend, unblock };
+  const H = { back: () => go('home'), prof: (u) => openProfile(u), chat: (u) => openProfile(u, 'msg'), add: addFriend, yes: acceptFriend, no: dropFriend, cancel: dropFriend, unblock };
   const click = (e) => { const b = e.target.closest('[data-h]'); if (b) H[b.dataset.h]?.(b.dataset.u); }; root.addEventListener('click', click); sub(() => root.removeEventListener('click', click));
   sub(on('people', draw)); const t = setInterval(draw, 30000); sub(() => clearInterval(t)); draw();
 }
 export const findNick = async (n) => { try { return (await get(at('nicks/' + n.toLowerCase()))).val() || null; } catch (e) { return null; } };
 
-/* ---------- şəxsi yazışma ---------- */
-export async function chatPage(root, sub, o) {
-  if (!o || o === S.uid || !/^[\w-]{4,128}$/.test(o)) return go('friends');
-  const cid = cidOf(o); let u = await getUser(o), list = [], typing = 0, seen = 0, first = true;
-  if (location.hash !== '#chat/' + o) return; if (!u) { toast('Bu istifadəçi tapılmadı'); return go('friends'); }
-  root.innerHTML = `<div class="page cpage"><header class="chead"><button class="ib" data-h="back" aria-label="Geri">${ic('back')}</button><button class="rowb" data-h="prof">${av(u, 'm')}<div><b>${esc(u.nick)}</b><small id="cst"></small></div></button><button class="ib" data-h="join" id="cjo" hidden aria-label="Olduğu otağa qoşul">${ic('play')}</button></header><div class="dml" id="dml"></div>
-    <form class="cform"><button type="button" class="ib" data-h="img" aria-label="Şəkil göndər">${ic('img')}</button><input name="t" maxlength="500" placeholder="Mesaj yaz" autocomplete="off" enterkeyhint="send" aria-label="Mesaj"><button class="ib sendb on" aria-label="Göndər" data-keep>${ic('send')}</button></form><div class="lockd" id="clk" hidden></div></div>`;
+/* ---------- şəxsi yazışma (profil pəncərəsinin "Mesajlar" bölməsi) ---------- */
+const TICK = (ok) => ic(ok ? 'ticks' : 'tick', 'tk');
+const dayOf = (t) => { const d = new Date(t), n = new Date(now()); return d.toDateString() === n.toDateString() ? 'Bu gün' : new Date(n - 864e5).toDateString() === d.toDateString() ? 'Dünən' : `${d.getDate()} ${MON[d.getMonth()]}${d.getFullYear() === n.getFullYear() ? '' : ' ' + d.getFullYear()}`; };
+function mountChat(root, sub, o, u) {
+  const cid = cidOf(o); let list = [], typing = 0, seen = 0, first = true, html = '', mySeen = 0; S.chatWith = o; sub(() => { if (S.chatWith === o) S.chatWith = null; });
+  root.innerHTML = `<div class="dml rv" id="dml"></div><p class="typ" id="typ" hidden>${esc(u.nick)} yazır…</p>
+    <form class="cform rv"><input name="t" maxlength="500" placeholder="Mesaj…" autocomplete="off" enterkeyhint="send" aria-label="Mesaj"><button type="button" class="ib" data-h="img" aria-label="Şəkil göndər">${ic('img')}</button><button type="button" class="ib" data-h="rec" aria-label="Səsli mesaj yaz">${ic('wave')}</button><button class="ib sendb on" aria-label="Göndər" data-keep>${ic('send')}</button></form>
+    <div class="cform rec" id="rec" hidden><button class="ib" data-h="recx" aria-label="Səsli mesajı ləğv et">${ic('trash')}</button><i class="rd"></i><b id="rect">0:00</b><span class="hint">Danış, sonra göndər</span><button class="ib sendb on" data-h="recok" aria-label="Səsli mesajı göndər">${ic('send')}</button></div><div class="lockd" id="clk" hidden></div>`;
   const L = $('#dml', root), f = $('form', root);
-  const st = () => { const x = S.online[o], r = x?.room && S.rooms?.[x.room]; $('#cst', root).textContent = now() - typing < 4000 ? 'yazır…' : x ? (r ? 'Otaqdadır: ' + (r.now?.title || '').slice(0, 40) : 'Onlayn') : 'Oflayn'; $('#cjo', root).hidden = !(r && mayJoin(x.room, r) && x.room !== currentRoom()); };
+  const st = () => { $('#typ', root).hidden = !(now() - typing < 4000); };
   const lock = () => { // yalnız dostlar yazışa bilər
-    const f = S.friends[o], el = $('#clk', root), form = $('.cform', root); form.hidden = f !== 'ok'; el.hidden = f === 'ok';
-    if (f !== 'ok') el.innerHTML = `<p>${f === 'sent' ? 'Təklifin göndərilib. Qəbul edəndən sonra yazışa bilərsiniz.' : f === 'got' ? 'Səninlə dost olmaq istəyir. Qəbul etsən, yazışa bilərsiniz.' : 'Yazışmaq üçün əvvəl dost olmalısınız.'}</p>${f === 'sent' ? '' : `<button class="btn wide" data-h="add">${ic(f === 'got' ? 'check' : 'addu')}${f === 'got' ? 'Dostluğu qəbul et' : 'Dost əlavə et'}</button>`}`;
+    const x = S.friends[o], el = $('#clk', root); f.hidden = x !== 'ok' || !!rec; el.hidden = x === 'ok'; if (x === 'ok') return;
+    const h = `<p>${x === 'sent' ? 'Təklifin göndərilib. Qəbul edəndən sonra yazışa bilərsiniz.' : x === 'got' ? 'Səninlə dost olmaq istəyir. Qəbul etsən, yazışa bilərsiniz.' : 'Yazışmaq üçün əvvəl dost olmalısınız.'}</p>${x === 'sent' ? '' : `<button class="btn wide" data-h="add">${ic(x === 'got' ? 'check' : 'addu')}${x === 'got' ? 'Dostluğu qəbul et' : 'Dost əlavə et'}</button>`}`; if (el._h !== h) el.innerHTML = el._h = h;
   };
   const link = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (x) => `<a href="${x}" target="_blank" rel="noopener noreferrer nofollow">${x}</a>`);
   function draw() {
-    const stick = first || L.scrollHeight - L.scrollTop - L.clientHeight < 90; let prev = 0;
-    const lm = list.findLast?.((m) => m.from === S.uid)?.id;
-    L.innerHTML = list.map((m) => {
-      const mine = m.from === S.uid, gap = m.ts - prev > 3600e3; prev = m.ts || prev; const rx = [...new Set(Object.values(m.r || {}))].filter((x) => typeof x === 'string').map(esc).join('');
-      const r = m.inv && S.rooms?.[m.inv.rid], live = r && Object.keys(r.members || {}).length;
+    const stick = first || L.scrollHeight - L.scrollTop - L.clientHeight < 90; let day = '', prev = null;
+    const h = list.map((m) => {
+      const mine = m.from === S.uid, ts = m.ts || now(), d = dayOf(ts), nd = d !== day, same = !nd && prev?.from === m.from && ts - (prev.ts || 0) < 300e3; day = d; prev = m;
+      const rx = [...new Set(Object.values(m.r || {}))].filter((x) => typeof x === 'string').map(esc).join(''), r = m.inv && S.rooms?.[m.inv.rid], live = r && Object.keys(r.members || {}).length;
       const body = m.inv ? `<div class="invc">${isVid(m.inv.vid) ? `<img src="${thumb(m.inv.vid)}" alt="">` : ''}<b>${mine ? 'Otağa dəvət etdin' : 'Səni otağa dəvət edir'}</b><span class="t2">${esc(m.inv.title)}</span>${live ? `<button class="btn sm" data-h="room" data-u="${esc(m.inv.rid)}">Qoşul</button>` : '<small>Otaq bağlanıb</small>'}</div>`
-        : m.once && !mine ? `<button class="btn sm ghost" data-h="once" data-u="${esc(m.id)}">${ic('lock')}Gizli mesajı aç</button>` : isImg(m.img) ? `<img class="pimg" src="${m.img}" alt="Şəkil" data-h="view">` : m.voice?.startsWith?.('data:audio/') ? `<audio controls src="${esc(m.voice)}"></audio>` : `<p>${link(m.text)}</p>`;
-      return `${gap ? `<time>${when(m.ts || now())}</time>` : ''}<div class="msg ${mine ? 'mine' : ''}" data-m="${esc(m.id)}"><div class="bub">${body}${rx ? `<span class="rx">${rx}</span>` : ''}</div></div>${m.id === lm && seen >= (m.ts || Infinity) ? '<small class="seen">Oxundu</small>' : ''}`;
-    }).join('') || `<div class="blank">${av(u, 'xl')}<h2>${esc(u.nick)}</h2><p>${S.friends[o] === 'ok' ? 'İlk mesajı sən yaz.' : ''}</p></div>`;
-    if (stick) L.scrollTop = L.scrollHeight;
+        : m.once && !mine ? `<button class="btn sm ghost" data-h="once" data-u="${esc(m.id)}">${ic('lock')}Gizli mesajı aç</button>` : isImg(m.img) ? `<img class="pimg" src="${m.img}" alt="Şəkil" data-h="view">` : m.voice?.startsWith?.('data:audio/') ? `<button class="vm" data-h="vplay" data-u="${esc(m.id)}" aria-label="Səsli mesajı dinlə">${ic('play')}<i><u></u></i><small>${+m.d ? mmss(+m.d) : ''}</small></button>` : `<p>${link(m.text)}</p>`;
+      return `${nd ? `<time>${d}</time>` : ''}<div class="msg ${mine ? 'mine' : ''} ${same ? 'same' : ''}" data-m="${esc(m.id)}">${same ? '<span class="gap"></span>' : av(mine ? S.me : u, 'm ring')}<div class="bub">${body}<small class="tm">${new Date(ts).toTimeString().slice(0, 5)}${mine ? TICK(seen >= ts) : ''}</small>${rx ? `<span class="rx">${rx}</span>` : ''}</div></div>`;
+    }).join('') || `<div class="blank">${av(u, 'xl ring')}<h2>${esc(u.nick)}</h2><p>${S.friends[o] === 'ok' ? 'İlk mesajı sən yaz.' : ''}</p></div>`;
+    if (h !== html) { const y = L.scrollTop; L.innerHTML = html = h; L.scrollTop = stick ? L.scrollHeight : y; paintV(); }
   }
+  const read = () => { if (document.hidden) return; if (S.inbox[o]?.unread) update(at(`inbox/${S.uid}/${o}`), { unread: 0 }).catch(() => {}); if (list.at(-1) && list.at(-1).from !== S.uid && (list.at(-1).ts || 0) > mySeen) { mySeen = list.at(-1).ts; set(at(`dm/${cid}/seen/${S.uid}`), serverTimestamp()).catch(() => {}); } };
+
+  /* səsli mesaj: yazmaq */
+  let rec = null;
+  const stopRec = () => { const r = rec; rec = null; if (!r) return null; clearInterval(r.t); $('#rec', root).hidden = true; lock(); return r; };
+  const dropRec = () => { const r = stopRec(); if (!r) return; r.mr.onstop = null; try { r.mr.stop(); } catch (e) {} r.stream.getTracks().forEach((t) => t.stop()); };
+  sub(dropRec);
+  async function startRec() {
+    if (rec) return; if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) return toast('Bu telefonda səsli mesaj yazılmır');
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return toast('Mikrofona icazə ver, sonra yenidən bas'); }
+    if (!root.isConnected || S.chatWith !== o || rec) return stream.getTracks().forEach((t) => t.stop());
+    const parts = [], mr = new MediaRecorder(stream, { audioBitsPerSecond: 24000 }); mr.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    const t0 = Date.now(); rec = { mr, stream, parts, t0, t: setInterval(() => { const s = (Date.now() - t0) / 1000; $('#rect', root).textContent = mmss(s); if (s >= 60) sendRec(); }, 250) };
+    $('#rect', root).textContent = '0:00'; $('#rec', root).hidden = false; f.hidden = true; mr.start(1000);
+  }
+  async function sendRec() {
+    const r = stopRec(); if (!r) return; const d = Math.round((Date.now() - r.t0) / 1000);
+    await new Promise((ok) => { r.mr.onstop = ok; try { r.mr.stop(); } catch (e) { ok(); } }); r.stream.getTracks().forEach((t) => t.stop());
+    if (d < 1) return toast('Səs çox qısadır');
+    const blob = new Blob(r.parts, { type: (r.mr.mimeType || 'audio/webm').split(';')[0] });
+    const voice = await new Promise((ok) => { const x = new FileReader(); x.onload = () => ok(x.result); x.onerror = () => ok(''); x.readAsDataURL(blob); });
+    if (!voice.startsWith('data:audio/')) return toast('Səs yazılmadı, yenidən yoxla'); if (voice.length > 490000) return toast('Səsli mesaj çox uzundur, qısa yaz');
+    try { await send('Səsli mesaj', { voice, d }, 'Səsli mesaj göndərdi'); } catch (e) {}
+  }
+  /* səsli mesaj: dinləmək */
+  let au = null, auId = ''; sub(() => au?.pause());
+  function paintV() { if (!auId) return; const b = $$('.vm', L).find((x) => x.dataset.u === auId), m = list.find((x) => x.id === auId); if (!b) return; const d = Number.isFinite(au.duration) && au.duration > 0 ? au.duration : +m?.d || 1; const on = !au.paused && !au.ended; if (b._on !== on) { b._on = on; $('.ic', b).outerHTML = ic(on ? 'pause' : 'play'); } $('u', b).style.width = au.ended ? '0' : Math.min(100, au.currentTime / d * 100) + '%'; $('small', b).textContent = mmss(on || au.currentTime && !au.ended ? au.currentTime : +m?.d || 0); }
+  function vplay(id) {
+    if (auId === id && au) { if (au.paused) au.play().catch(() => toast('Səs açılmadı')); else au.pause(); return; }
+    au?.pause(); const old = auId; auId = id; if (old) { const b = $$('.vm', L).find((x) => x.dataset.u === old); if (b) { b._on = false; $('.ic', b).outerHTML = ic('play'); $('u', b).style.width = '0'; } }
+    au = new Audio(list.find((x) => x.id === id).voice); for (const e of ['timeupdate', 'play', 'pause', 'ended']) au.addEventListener(e, paintV); au.play().catch(() => toast('Səs açılmadı'));
+  }
+
   sub(onValue(query(at(`dm/${cid}/msgs`), limitToLast(60)), (s) => { list = []; s.forEach((c) => { list.push({ id: c.key, ...c.val() }); }); draw(); if (list.length) first = false; read(); }, () => toast('Yazışma açılmadı')));
-  const read = () => { if (document.hidden) return; if (S.inbox[o]?.unread) update(at(`inbox/${S.uid}/${o}`), { unread: 0 }).catch(() => {}); if (list.at(-1) && list.at(-1).from !== S.uid && (list.at(-1).ts || 0) > mySeen) { mySeen = list.at(-1).ts; set(at(`dm/${cid}/seen/${S.uid}`), serverTimestamp()).catch(() => {}); } }; let mySeen = 0;
   sub(onValue(at(`dm/${cid}/typing/${o}`), (s) => { typing = s.val() || 0; st(); }, () => {})); sub(onValue(at(`dm/${cid}/seen/${o}`), (s) => { seen = s.val() || 0; draw(); }, () => {}));
-  const t = setInterval(st, 1500); sub(() => clearInterval(t)); sub(on('people', () => { st(); lock(); read(); })); sub(on('home', () => { st(); }));
-  let ty = 0; f.t.oninput = () => { if (Date.now() - ty > 2500) { ty = Date.now(); set(at(`dm/${cid}/typing/${S.uid}`), serverTimestamp()).catch(() => {}); } };
+  const t = setInterval(st, 1500); sub(() => clearInterval(t)); sub(on('people', () => { lock(); read(); })); sub(on('home', draw));
+  const vis = () => read(); document.addEventListener('visibilitychange', vis); sub(() => document.removeEventListener('visibilitychange', vis));
+  { let H0 = 0; const ro = new ResizeObserver(() => { if (H0 && L.scrollHeight - L.scrollTop - H0 < 90) L.scrollTop = L.scrollHeight; H0 = L.clientHeight; }); ro.observe(L); sub(() => ro.disconnect()); }
+  let ty = 0; f.t.oninput = () => { f.classList.toggle('has', !!f.t.value.trim()); if (Date.now() - ty > 2500) { ty = Date.now(); set(at(`dm/${cid}/typing/${S.uid}`), serverTimestamp()).catch(() => {}); } };
   const send = async (text, x, p) => { try { first = true; await sendDm(o, text, x, p); } catch (e) { toast(S.ignore[o] ? 'Bu adamı bloklamısan' : /icazə/i.test(errText(e)) ? 'Mesaj getmədi: yazmağa icazən yoxdur' : errText(e)); throw e; } };
-  f.onsubmit = async (e) => { e.preventDefault(); const raw = f.t.value, text = clean(raw, 500); if (!text) return; f.t.value = ''; f.t.focus(); try { await send(text); } catch (x) { f.t.value = raw; } };
+  f.onsubmit = async (e) => { e.preventDefault(); const raw = f.t.value, text = clean(raw, 500); if (!text) return; f.t.value = ''; f.classList.remove('has'); f.t.focus(); try { await send(text); } catch (x) { f.t.value = raw; f.classList.add('has'); } };
   f.onmousedown = (e) => { if (e.target.closest('[data-keep]')) e.preventDefault(); };
-  const H = { back: () => go('friends'), add: () => addFriend(o), prof: () => openProfile(o), img: () => pickFile(async (x) => { try { const img = await shrink(x, 640); await send('Şəkil', { img }, 'Şəkil göndərdi'); } catch (e) { if (typeof e === 'string') toast(e); } }), join: () => go('room/' + S.online[o]?.room), room: (id) => go('room/' + id), view: (_, el) => sheet(`<img class="full" src="${el.src}" alt="Şəkil">`, { cls: 'viewer', label: 'Şəkil' }),
+  const H = { add: () => addFriend(o), rec: startRec, recx: dropRec, recok: sendRec, vplay, img: () => pickFile(async (x) => { try { const img = await shrink(x, 640); await send('Şəkil', { img }, 'Şəkil göndərdi'); } catch (e) { if (typeof e === 'string') toast(e); } }), room: (id) => go('room/' + id), view: (_, el) => sheet(`<img class="full" src="${el.src}" alt="Şəkil">`, { cls: 'viewer', label: 'Şəkil' }),
     once: (id) => { const m = list.find((x) => x.id === id); if (m) sheet(`<h2>Gizli mesaj</h2><p class="secret">${esc(m.text)}</p><p class="hint">Bağlayanda həmişəlik silinəcək.</p>`, { label: 'Gizli mesaj', onClose: () => remove(at(`dm/${cid}/msgs/${id}`)).catch(() => {}) }); } };
-  let lt = 0, lid = '', hold;
-  const click = (e) => { const b = e.target.closest('[data-h]'); if (b) return H[b.dataset.h]?.(b.dataset.u, b); const m = e.target.closest('[data-m]'); if (!m || e.target.closest('a,audio')) return; if (lid === m.dataset.m && Date.now() - lt < 320) { const x = list.find((k) => k.id === lid), c = x?.r?.[S.uid]; if (!c) fly(prefs.react, 2); set(at(`dm/${cid}/msgs/${lid}/r/${S.uid}`), c ? null : prefs.react).catch(fail); lt = 0; } else { lid = m.dataset.m; lt = Date.now(); } };
+  let lt = 0, lid = '';
+  root.onclick = (e) => { const b = e.target.closest('[data-h]'); if (b) return H[b.dataset.h]?.(b.dataset.u, b); const m = e.target.closest('[data-m]'); if (!m || e.target.closest('a')) return; if (lid === m.dataset.m && Date.now() - lt < 320) { const x = list.find((k) => k.id === lid), c = x?.r?.[S.uid]; if (!c) fly(prefs.react, 2); set(at(`dm/${cid}/msgs/${lid}/r/${S.uid}`), c ? null : prefs.react).catch(fail); lt = 0; } else { lid = m.dataset.m; lt = Date.now(); } };
   const menu = async (id) => { const x = list.find((k) => k.id === id); if (x?.from === S.uid && await ask('Mesaj silinsin?', 'Hər iki tərəfdən silinəcək.', 'Sil', true)) remove(at(`dm/${cid}/msgs/${id}`)).catch(fail); };
-  root.addEventListener('click', click); sub(() => root.removeEventListener('click', click));
   L.addEventListener('contextmenu', (e) => { const m = e.target.closest('.mine[data-m]'); if (m) { e.preventDefault(); menu(m.dataset.m); } });
-  st(); lock(); draw();
+  sub(() => { root.onclick = null; }); st(); lock(); draw();
 }
 
 /* ---------- qalereya ---------- */
@@ -161,13 +194,14 @@ function plan(x) { const m = /^~([bgfsd]{1,5})(?:-([bgfsd]{0,5}))?$/.exec(x?.cov
 const photoOf = (x) => x?.photoId || x?.ph;
 function backdrop(s, x) { let e = $('.pbg', s.el); if (!e) { e = document.createElement('div'); e.className = 'pbg'; e.setAttribute('aria-hidden', 'true'); $('.panel', s.el).prepend(e); } const k = photoOf(x) || x.nick; if (e.dataset.k === k) return; e.dataset.k = k; blurInto(e, x); }
 // bulanıq fon kiçik kətanda çəkilib böyüdülür: ağır CSS bulanıqlığı bəzi telefonlarda fonu parçalayır
-function blurInto(e, x) {
+export function blurInto(e, x) {
   const mk = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; return [c, g]; };
   const paint = (f) => { const [a, ga] = mk(14), [b, gb] = mk(56); f(ga, 14); gb.drawImage(a, 0, 0, 56, 56); e.replaceChildren(b); };
+  if (x.src) { const i = new Image(); i.onload = () => paint((g, n) => g.drawImage(i, 0, 0, n, n)); i.src = x.src; return; }
   const h = hues(x); paint((g, n) => { const l = g.createLinearGradient(0, 0, n, n); l.addColorStop(0, `hsl(${h[0]} 72% 50%)`); l.addColorStop(1, `hsl(${h[1]} 70% 30%)`); g.fillStyle = l; g.fillRect(0, 0, n, n); });
   const ph = photoOf(x); if (ph) pic('p:' + ph, '/api/photo?id=' + encodeURIComponent(ph)).then((u) => { const i = new Image(); i.onload = () => paint((g, n) => g.drawImage(i, 0, 0, n, n)); i.src = u; }).catch(() => {});
 }
-const head = (x, c, live, own) => `<div class="phead">${own ? `<button class="avb ph" data-p="photo" aria-label="Profil şəklini dəyiş">${av(x, 'xl ring')}<span class="pen">${ic('plus')}</span></button>` : photoOf(x) ? `<button class="avb" data-p="face" aria-label="Şəkli böyüt">${av(x, 'xl ring')}</button>` : av(x, 'xl ring')}<div><h2>${esc(x.nick)}</h2><small>@${esc(x.id || '')}${flag(c)}${x.city ? `<span>${esc(x.city)}</span>` : ''}</small><p class="${live ? 'on' : ''}"><i></i>${live || 'Oflayn'}</p></div></div>`;
+const head = (x, c, live, own, off = 'Oflayn') => `<div class="phead">${own ? `<button class="avb ph" data-p="photo" aria-label="Profil şəklini dəyiş">${av(x, 'xl ring')}<span class="pen">${ic('plus')}</span></button>` : photoOf(x) ? `<button class="avb" data-p="face" aria-label="Şəkli böyüt">${av(x, 'xl ring')}</button>` : av(x, 'xl ring')}<div><h2>${esc(x.nick)}</h2><small>@${esc(x.id || '')}${flag(c)}${x.city ? `<span>${esc(x.city)}</span>` : ''}</small><p class="${live ? 'on' : ''}"><i></i>${live || off}</p></div></div>`;
 const face = (x) => sheet(`<div class="full">${picTag('p:' + photoOf(x), '/api/photo?id=' + encodeURIComponent(photoOf(x)))}</div>`, { cls: 'viewer', label: 'Şəkil' });
 const pals = (l) => `<div class="pals">${l.map((u) => `<button data-p="pal" data-u="${esc(u)}">${av(info(u), 'l', S.online[u] ? 'on' : '')}<span>${esc(info(u).nick)}</span></button>`).join('')}</div>`;
 // own: redaktə görünüşü (göz və tutacaqla); başqa halda gizli və boş bölmələr göstərilmir
@@ -199,24 +233,45 @@ function sortable(body, done) {
   });
 }
 
-/* ---------- başqasının profili ---------- */
-export function openProfile(u) {
+/* ---------- statistika ---------- */
+// users/{uid}/stats/rmin: otaqlarda keçən dəqiqələr; visits/{mən}/{dost}/t: birlikdə keçən dəqiqələr; visits/{mən}/{mən}/fs: dostluq tarixləri
+const dur = (m) => (m < 60 ? `<b>${m}</b> dəq` : `<b>${Math.floor(m / 60).toLocaleString('en-US')}</b> saat`);
+function stats(x, u) {
+  const card = (i, l, v) => `<div class="stc">${ic(i)}<div><small>${l}</small><p>${v}</p></div></div>`, fs = u && S.met[S.uid]?.fs?.[u], d = fs && new Date(fs);
+  return `<section class="ps"><header>${ic('stat')}<h4>Statistika</h4></header><div class="stg">${card('utime', 'Otaqlarda vaxt', dur(+x.stats?.rmin || 0))}${u && S.friends[u] === 'ok' ? card('cal', 'Birlikdə keçən vaxt', dur(+S.met[u]?.t || 0)) : ''}${d ? card('clock', 'Dostluq tarixi', `<b class="sm">${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}</b>`) : ''}</div></section>`;
+}
+
+/* ---------- başqasının profili: Profil | Mesajlar ---------- */
+export function openProfile(u, tab = 'prof') {
   if (u === S.uid) return openMe();
-  const s = sheet('<div class="skel big"></div>', { cls: 'prof', label: 'Profil' }); let x = null, ph = [], fr = null;
+  if (!/^[\w-]{4,128}$/.test(u || '')) return;
+  const s = sheet('<div class="ptop"><div class="skel big"></div></div><div class="pmain"></div>', { cls: 'prof two', label: 'Profil' }); let x = null, ph = [], fr = null, shown = '', cs = [];
+  const top = $('.ptop', s.el), main = $('.pmain', s.el), put = (e, h) => { if (e._h !== h) { const y = e.scrollTop; e.innerHTML = e._h = h; e.scrollTop = y; } };
+  const endChat = () => cs.splice(0).forEach((f) => { try { f(); } catch (e) {} }); s.sub(endChat);
   const draw = () => {
-    if (!x) return; const o = S.online[u], f = S.friends[u], r = o?.room && S.rooms?.[o.room], mine = currentRoom(); backdrop(s, x);
-    s.body.innerHTML = `${head(x, o?.c, o ? 'Onlayn' : '')}<div class="pact">${f === 'ok' ? `<button class="btn" data-p="chat">${ic('chat')}Yaz</button>` : f === 'sent' ? `<button class="btn ghost" data-p="cancel">${ic('wait')}Təklifi geri götür</button>` : f === 'got' ? `<button class="btn" data-p="yes">${ic('check')}Dostluğu qəbul et</button>` : `<button class="btn" data-p="add">${ic('addu')}Dost əlavə et</button>`}
-      ${f === 'ok' && mine && canInvite(S.rooms?.[mine], u) ? `<button class="btn ghost" data-p="inv">${ic('play')}Otağa çağır</button>` : ''}</div>
+    if (!x || !s.el.isConnected) return; const o = S.online[u], f = S.friends[u], r = o?.room && S.rooms?.[o.room], mine = currentRoom(), un = S.inbox[u]?.unread; backdrop(s, x);
+    put(top, `<div class="ph1">${head(x, o?.c, o ? 'Onlayn' : '', false, lastSeen(x))}<button class="ib" data-p="menu" aria-label="Digər seçimlər">${ic('dots')}</button></div><div class="seg tabs2" role="tablist">${[['prof', 'user', 'Profil'], ['msg', 'chat', 'Mesajlar']].map(([k, i, l]) => `<button class="seg-b ${tab === k ? 'on' : ''}" role="tab" data-p="tab" data-v="${k}" aria-selected="${tab === k}">${ic(i)}${l}${k === 'msg' && un && tab !== 'msg' ? `<b class="un">${un}</b>` : ''}</button>`).join('')}</div>`);
+    s.el.classList.toggle('msgs', tab === 'msg');
+    if (tab === 'msg') { if (shown !== 'msg') { shown = 'msg'; main._h = null; mountChat(main, (f2) => cs.push(f2), u, x); } return; }
+    if (shown === 'msg') { endChat(); main._h = null; } shown = 'prof';
+    const inv = f === 'ok' && mine && canInvite(S.rooms?.[mine], u), act = f === 'ok' ? '' : f === 'sent' ? `<button class="btn ghost" data-p="cancel">${ic('wait')}Təklifi geri götür</button>` : f === 'got' ? `<button class="btn" data-p="yes">${ic('check')}Dostluğu qəbul et</button>` : `<button class="btn" data-p="add">${ic('addu')}Dost əlavə et</button>`;
+    const sec = sections(x, u, ph, fr, { all: f === 'ok' }), at0 = /^<div class="secs"><section class="ps [^"]*" data-s="b"/.test(sec) ? sec.indexOf('</section>') + 10 : 18;
+    put(main, `${act || inv ? `<div class="pact">${act}${inv ? `<button class="btn" data-p="inv">${ic('play')}Otağa çağır</button>` : ''}</div>` : ''}
       ${r && o.room !== mine && mayJoin(o.room, r) ? `<button class="nowc" data-p="room"><img src="${thumb(r.now?.vid)}" alt=""><div><small>İndi dinləyir</small><b class="t2">${esc(r.now?.title || 'Otaqdadır')}</b></div><span class="btn sm">Qoşul</span></button>` : ''}
-      ${sections(x, u, ph, fr, { all: true })}
-      <div class="card list"><button class="li" data-p="rep"><span><b>Şikayət et</b></span>${ic('flag')}</button>${f === 'ok' ? `<button class="li" data-p="unf"><span><b>Dostluqdan çıxar</b></span>${ic('x')}</button>` : ''}<button class="li red" data-p="${S.ignore[u] ? 'unblock' : 'block'}"><span><b>${S.ignore[u] ? 'Blokdan çıxar' : 'Blokla'}</b></span>${ic('block')}</button></div>`;
+      ${sec.slice(0, at0)}${stats(x, u)}${sec.slice(at0)}`);
   };
-  getUser(u, true).then((v) => { if (!v) { s.body.innerHTML = '<p class="empty">Bu profil silinib.</p>'; return; } x = v; draw(); recordView(u); });
+  const menu = () => {
+    const f = S.friends[u], m = sheet(`<div class="card list">${f === 'ok' ? `<button class="li" data-p="unf"><span><b>Dostluqdan çıxar</b></span>${ic('x')}</button>` : ''}<button class="li" data-p="rep"><span><b>Şikayət et</b></span>${ic('flag')}</button><button class="li red" data-p="${S.ignore[u] ? 'unblock' : 'block'}"><span><b>${S.ignore[u] ? 'Blokdan çıxar' : 'Blokla'}</b></span>${ic('block')}</button></div>`, { label: 'Seçimlər' });
+    m.body.onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; m.close(); ({ unf: async () => { if (await ask(`${x.nick} dostluqdan çıxarılsın?`, '', 'Çıxar', true)) dropFriend(u); }, rep: () => report(u, x.nick), block: () => block(u, x.nick), unblock: () => unblock(u) })[b.dataset.p]?.(); };
+  };
+  getUser(u, true).then((v) => { if (!v) { top.innerHTML = '<p class="empty">Bu profil silinib.</p>'; return; } x = v; draw(); recordView(u); });
   album(u).then((p) => { ph = p; draw(); }).catch(() => {});
   get(at('friends/' + u)).then((v) => { const m = new Set(friendIds()); fr = Object.entries(v.val() || {}).filter(([k, t]) => t === 'ok' && k !== S.uid && !S.ignore[k]).map(([k]) => k).sort((a, b) => m.has(b) - m.has(a) || !!S.online[b] - !!S.online[a]); draw(); }).catch(() => {});
-  s.sub(on('people', draw));
-  s.body.onclick = async (e) => { const b = e.target.closest('[data-p]'); if (!b) return; ({ chat: () => go('chat/' + u), add: () => addFriend(u), yes: () => acceptFriend(u), cancel: () => dropFriend(u), unf: async () => { if (await ask(`${x.nick} dostluqdan çıxarılsın?`, '', 'Çıxar', true)) dropFriend(u); }, inv: () => invite(u, currentRoom(), S.rooms[currentRoom()]?.now), room: () => go('room/' + S.online[u]?.room), rep: () => report(u, x.nick), block: () => block(u, x.nick), unblock: () => unblock(u), face: () => face(x), pal: () => openProfile(b.dataset.u), play: () => playSong(x.song), pic: () => { const q = ph.find((y) => y.id === b.dataset.id); if (q) viewPic(u, q); } })[b.dataset.p]?.(); };
+  s.sub(on('people', draw)); s.sub(on('home', draw));
+  const H = { tab: (d) => { tab = d.v; draw(); }, menu, add: () => addFriend(u), yes: () => acceptFriend(u), cancel: () => dropFriend(u), inv: () => invite(u, currentRoom(), S.rooms[currentRoom()]?.now), room: () => go('room/' + S.online[u]?.room), face: () => face(x), pal: (d) => openProfile(d.u), play: () => playSong(x.song), pic: (d) => { const q = ph.find((y) => y.id === d.id); if (q) viewPic(u, q); } };
+  s.body.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && x) H[b.dataset.p]?.(b.dataset); };
 }
+
 const playSong = (v) => (currentRoom() ? emit('addsong', v) : createRoom({ vid: v.vid, title: v.title }));
 
 /* ---------- öz profilim ---------- */
@@ -233,7 +288,7 @@ export function openMe(tab = 'prof') {
       h = `${head(m, prefs.hideWhere ? null : country(), 'Onlayn', true)}<div class="seg tabs3">${T.map(([k, i, l]) => `<button class="seg-b ${tab === k ? 'on' : ''}" data-p="tab" data-v="${k}" aria-pressed="${tab === k}">${k === 'gal' && ph?.length ? `<i class="cnt">${ph.length}</i>` : ic(i)}${l}</button>`).join('')}</div>`
       + (tab === 'prof' ? `<div class="card list"><button class="li" data-p="views">${ic('eye')}<span><b>Profilinə baxanlar</b><small>${prefs.ghost ? 'Gizli baxış açıqdır' : vs.length ? (nv ? `${nv} yeni baxış` : 'Son baxan: ' + ago(vs[0].at) + (vs[0].at > now() - 6e4 ? '' : ' əvvəl')) : 'Hələ heç kim baxmayıb'}</small></span>${vs.length ? `<span class="stk">${vs.slice(0, 4).map((v) => av(info(v.u), 'xs')).join('')}</span>` : ''}${nv ? `<b class="un">${nv}</b>` : ic('next')}</button></div>
         <h3 class="up">${ic('eye')}Profilinə kənardan bax</h3><div class="card list"><button class="li" data-p="as" data-v="dost">${ic('user')}<span><b>Dost kimi bax</b></span>${ic('next')}</button><button class="li" data-p="as" data-v="yad">${ic('eye')}<span><b>Yad adam kimi bax</b></span>${ic('next')}</button></div>
-        ${sections(m, S.uid, ph, null, { own: true, ftab })}<p class="hint mid">Gözə bassan, bölmə gizlənir. İki xətdən tutub yerini dəyişə bilərsən.</p>`
+        ${stats(m)}${sections(m, S.uid, ph, null, { own: true, ftab })}<p class="hint mid">Gözə bassan, bölmə gizlənir. İki xətdən tutub yerini dəyişə bilərsən.</p>`
       : tab === 'gal' ? `<p class="hint">Gözə bassan, şəkli yalnız dostların görəcək.</p><div class="gal"><button class="addp" data-p="addpic" aria-label="Şəkil əlavə et">${ic('plus')}</button>${(ph || []).map((p, i) => `<div class="gp"><button data-p="pic" data-id="${esc(p.id)}" aria-label="Şəkli böyüt">${galPic(S.uid, p)}</button><button class="gi l ${p.fr ? 'on' : ''}" data-p="vis" data-i="${i}" aria-label="${p.fr ? 'Hamıya göstər' : 'Yalnız dostlara göstər'}">${ic(p.fr ? 'eyeoff' : 'eye')}</button><button class="gi" data-p="delpic" data-i="${i}" aria-label="Şəkli sil">${ic('trash')}</button></div>`).join('')}</div>${ph === null ? '<div class="skel"></div>' : ''}`
       : `<h3 class="up">${ic('user')}Hesabım</h3><div class="card list"><div class="li"><span><b>${esc(m.nick)}</b><small>Nick dəyişdirilmir</small></span>${ic('check')}</div><button class="li" data-p="bio"><span><b>Haqqında və şəhər</b><small>${esc(m.city || 'Şəhərini yaz')}</small></span>${ic('next')}</button><button class="li" data-p="pass"><span><b>Şifrəni dəyiş</b></span>${ic('key')}</button>${m.photoId ? `<button class="li" data-p="nophoto"><span><b>Profil şəklini sil</b></span>${ic('trash')}</button>` : ''}</div>
         ${ps === 'none' ? '' : `<h3 class="up">${ic('bell')}Bildirişlər</h3><div class="card list">${ps === 'denied' ? `<div class="li"><span><b>Bildirişlər bağlıdır</b><small>Telefonun ayarlarından Çayxanaya icazə ver</small></span>${ic('bell')}</div>` : `<label class="li"><span><b>Telefona bildiriş gəlsin</b><small>Dəvət, mesaj və dostluq təklifi</small></span><input type="checkbox" class="sw" data-push ${ps === 'on' ? 'checked' : ''}></label>`}</div>`}

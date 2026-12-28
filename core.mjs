@@ -25,6 +25,8 @@ export const isVid = (v) => typeof v === 'string' && /^[\w-]{11}$/.test(v);
 export const thumb = (v, q = 'mqdefault') => (isVid(v) ? `https://i.ytimg.com/vi/${v}/${q}.jpg` : '');
 export const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 export const ago = (ts) => { if (!ts) return ''; const s = Math.max(0, (now() - ts) / 1000); return s < 60 ? 'indi' : s < 3600 ? Math.floor(s / 60) + ' dəq' : s < 86400 ? Math.floor(s / 3600) + ' saat' : s < 604800 ? Math.floor(s / 86400) + ' gün' : Math.floor(s / 604800) + ' həftə'; };
+// "Son görülmə" vaxtı users/{uid}/daily/seen sahəsindədir (bazada sahibinin yaza bildiyi hazır yer)
+export const lastSeen = (x) => { const t = x?.daily?.seen; return t ? 'Son görülmə: ' + (now() - t < 6e4 ? 'indicə' : ago(t) + ' əvvəl') : 'Oflayn'; };
 export function clean(t, n = 300) {
   t = String(t || '').trim().slice(0, n);
   if (S.settings.filterOn !== false) for (const w of BAD_WORDS) if (w) t = t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '***');
@@ -99,6 +101,12 @@ const P = {
   sound: '<path class="f" d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.300 4.300 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
   spark: '<path class="f" d="M12 2.500l2.200 7.300 7.300 2.200-7.300 2.200L12 21.500l-2.200-7.300L2.500 12l7.300-2.200z"/>',
   shield: '<path d="M12 3l7.500 2.800v5.700c0 4.700-3.200 7.900-7.500 9.500-4.300-1.600-7.500-4.800-7.500-9.500V5.800z"/><path d="M8.800 12l2.200 2.200 4.200-4.400"/>',
+  dots: '<circle cx="12" cy="5" r="2.1" class="f" stroke="none"/><circle cx="12" cy="12" r="2.1" class="f" stroke="none"/><circle cx="12" cy="19" r="2.1" class="f" stroke="none"/>',
+  wave: '<circle cx="12" cy="12" r="9.2"/><path d="M8 10.5v3M10.700 8.500v7M13.400 9.700v4.600M16 11v2"/>',
+  tick: '<path d="M6 12.500l4 4L18 7.500"/>', ticks: '<path d="M2.500 12.500l4 4L14.500 7.500M11 15.500l1 1L20.500 7.500"/>',
+  stat: '<path class="f" stroke="none" d="M4 9.500h4.500V20H4zM9.800 4h4.500v16H9.800zM15.600 12h4.500v8h-4.500z"/>',
+  cal: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path class="f" d="M3.500 9.500V7.500A2.500 2.500 0 0 1 6 5h12a2.500 2.500 0 0 1 2.500 2.500v2zM8 3v3M16 3v3"/><path d="M9 15l2.200 2.200 4-4"/>',
+  utime: '<circle cx="9.500" cy="8" r="3.900" class="f"/><path class="f" d="M2.500 20.500c0-4.400 2.800-7 7-7 1 0 1.900.1 2.700.4a5.500 5.500 0 0 0-.9 6.600z"/><circle cx="17" cy="17.300" r="4.400"/><path d="M17 15v2.500l1.600 1"/>',
   crown: '<path class="f" d="M3 7.500l4.500 4L12 5l4.500 6.500 4.500-4-1.800 11H4.800z"/>',
   up: '<path d="M12 19V6M6 11.500 12 5.500l6 6"/>',
   grip: '<path d="M4 9.500h16M4 14.500h16"/>',

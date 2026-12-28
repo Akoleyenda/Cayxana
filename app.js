@@ -4,7 +4,7 @@ import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDiscon
 import { initPush, enablePush, disablePush, pushState, takeLater } from './push.mjs';
 import { ACC, accOf, members, posOf, mayJoin, currentRoom, createRoom, enterRoom, exitRoom, minimize, wipe } from './room.mjs';
 import { openPicker } from './picker.mjs';
-import { openMe, openProfile, friendsPage, chatPage, friendIds, need, findNick, newViewers } from './people.mjs';
+import { openMe, openProfile, friendsPage, friendIds, need, findNick, newViewers } from './people.mjs';
 
 const root = $('#app');
 let subs = [], session = [], registering = false;
@@ -51,10 +51,11 @@ onValue(at('.info/serverTimeOffset'), (s) => { S.off = s.val() || 0; });
 onValue(at('settings/regOpen'), (s) => { if (S.me) return; const o = S.settings.regOpen; S.settings.regOpen = s.val() ?? true; if (o !== S.settings.regOpen && $('.login')) login(); }, () => {});
 A.onAuthStateChanged(auth, async (u) => {
   clear(session); clear(subs); await exitRoom(); while (sheetOpen()) closeSheet();
-  Object.assign(S, { me: null, uid: null, admin: false, online: {}, friends: {}, ignore: {}, inbox: {}, rooms: null, met: {}, favs: {} });
+  Object.assign(S, { me: null, uid: null, admin: false, online: {}, friends: {}, ignore: {}, inbox: {}, rooms: null, met: {}, favs: {}, friendsReady: false, metReady: false, chatWith: null });
   if (!u) return login(); if (!registering) start(u);
 });
-on('logout', async () => { await exitRoom(); await disablePush(true); while (sheetOpen()) closeSheet(); await remove(at('online/' + S.uid)).catch(() => {}); A.signOut(auth); });
+on('logout', async () => { await exitRoom(); await disablePush(true); while (sheetOpen()) closeSheet(); await seen(); await remove(at('online/' + S.uid)).catch(() => {}); A.signOut(auth); });
+const seen = () => set(at(`users/${S.uid}/daily/seen`), prefs.hideWhere ? null : serverTimestamp()).catch(() => {});
 
 async function start(u) {
   const uid = S.uid = u.uid, w = (p, cb) => session.push(onValue(at(p), (s) => cb(s.val()), (e) => console.warn(p, e.code || e)));
@@ -68,27 +69,34 @@ async function start(u) {
 }
 function ready(uid, w) {
   root.onclick = null;
-  w('.info/connected', async (v) => { if (v !== true) return; const o = at('online/' + uid); await onDisconnect(o).remove().catch(() => {}); set(o, { nick: S.me.nick, sex: S.me.sex || 'K', photoId: S.me.photoId || null, ts: serverTimestamp(), room: prefs.hideWhere ? null : currentRoom(), c: prefs.hideWhere ? null : country() }).catch(() => {}); });
+  w('.info/connected', async (v) => { if (v !== true) return; const o = at('online/' + uid); await onDisconnect(o).remove().catch(() => {}); const ls = onDisconnect(at(`users/${uid}/daily/seen`)); (prefs.hideWhere ? ls.remove() : ls.set(serverTimestamp())).catch(() => {}); set(o, { nick: S.me.nick, sex: S.me.sex || 'K', photoId: S.me.photoId || null, ts: serverTimestamp(), room: prefs.hideWhere ? null : currentRoom(), c: prefs.hideWhere ? null : country() }).catch(() => {}); });
   w('settings', (v) => { S.settings = v || {}; });
   w('rooms', (v) => { const f = !S.rooms; S.rooms = v || {}; Object.values(S.rooms).forEach(cinemaRoom); if (f) sweep(); emit('home'); });
   w('online', (v) => { S.online = v || {}; emit('people'); emit('home'); });
-  w('friends/' + uid, (v) => { const old = S.friends; S.friends = v || {}; if (S.friendsReady) for (const k in S.friends) if (S.friends[k] === 'got' && !old[k]) toast('Yeni dostluq təklifi gəldi'); S.friendsReady = true; need(friendIds()); emit('people'); emit('home'); });
+  w('friends/' + uid, (v) => { const old = S.friends; S.friends = v || {}; if (S.friendsReady) for (const k in S.friends) if (S.friends[k] === 'got' && !old[k]) toast('Yeni dostluq təklifi gəldi'); S.friendsReady = true; friendDates(); need(friendIds()); emit('people'); emit('home'); });
   w('ignore/' + uid, (v) => { S.ignore = v || {}; emit('people'); emit('home'); });
-  w('visits/' + uid, (v) => { S.met = v || {}; emit('people'); });
+  w('visits/' + uid, (v) => { S.met = v || {}; S.metReady = true; friendDates(); emit('people'); });
   w('favs/' + uid, (v) => { S.favs = v || {}; emit('favs'); });
   let t0 = null; w('inbox/' + uid, (v) => {
     const old = S.inbox; S.inbox = v || {};
     if (t0) for (const [k, x] of Object.entries(S.inbox)) {
       if (S.ignore[k] || !okInv(k)) continue;
       if (x.inv?.ts > (old[k]?.inv?.ts || t0) && okInv(k)) { invBanner(k, x); notify(x.nick + ' səni çağırır', x.inv.title || 'Birlikdə dinləyək', 'room/' + x.inv.rid); }
-      else if ((x.unread || 0) > (old[k]?.unread || 0) && location.hash !== '#chat/' + k) { if (!currentRoom()) toast(`${x.nick}: ${String(x.last || '').slice(0, 60)}`); notify(x.nick, x.last, 'chat/' + k); }
+      else if ((x.unread || 0) > (old[k]?.unread || 0) && S.chatWith !== k) { if (!currentRoom()) toast(`${x.nick}: ${String(x.last || '').slice(0, 60)}`); notify(x.nick, x.last, 'chat/' + k); }
     }
     t0 ||= now(); emit('people'); emit('home');
   });
   const h = takeLater(); if (h) location.hash = '#' + h; else route();
   initPush();
 }
-on('prefs', (k) => { if (k === 'hideWhere' && S.uid) update(at('online/' + S.uid), { c: prefs.hideWhere ? null : country() }).catch(() => {}); });
+// Dostluq tarixləri visits/{mən}/{mən}/fs altındadır, yalnız özüm görürəm. Bu yenilikdən əvvəlki dostlar üçün tarix məlum deyil (0).
+function friendDates() {
+  if (!S.friendsReady || !S.metReady) return; const fs = S.met[S.uid]?.fs, ch = {}, p = `visits/${S.uid}/${S.uid}/fs`;
+  if (!fs) ch._ = 1; for (const k of friendIds()) if (fs?.[k] === undefined) ch[k] = fs ? serverTimestamp() : 0;
+  for (const k in fs || {}) if (k !== '_' && S.friends[k] !== 'ok') ch[k] = null;
+  if (Object.keys(ch).length) update(at(p), ch).catch(() => {});
+}
+on('prefs', (k) => { if (k === 'hideWhere' && S.uid) { const ls = onDisconnect(at(`users/${S.uid}/daily/seen`)); (prefs.hideWhere ? ls.remove() : ls.set(serverTimestamp())).catch(() => {}); if (prefs.hideWhere) seen(); } if (k === 'hideWhere' && S.uid) update(at('online/' + S.uid), { c: prefs.hideWhere ? null : country() }).catch(() => {}); });
 // sahibi internetdən qəfil düşmüş boş otaqları yığışdır
 function sweep() { for (const [id, r] of Object.entries(S.rooms)) if (r?.v === 2 && !Object.keys(r.members || {}).length && now() - (r.created || 0) > 120e3 && id !== currentRoom() && location.hash !== '#room/' + id && (r.owner === S.uid || S.admin)) wipe(id).catch(() => {}); }
 const okInv = (k) => S.friends[k] === 'ok'; // dəvət və mesaj yalnız dostlardan
@@ -102,11 +110,15 @@ let bt; function invBanner(k, x) {
 export function route() {
   if (!S.me) return; const [p, a] = decodeURIComponent(location.hash.slice(1)).split('/');
   if (p === 'room' && a) { if (!root.dataset.p || root.dataset.p === 'login') show('home'); return enterRoom(a); }
-  minimize(); show(['friends', 'chat', 'admin'].includes(p) ? p : 'home', a);
+  if (p === 'chat' && a) { // yazışma pəncərədə açılır, otaq arxada qalır
+    const inRoom = currentRoom() && !$('#room').classList.contains('min'); history.replaceState(null, '', inRoom ? '#room/' + currentRoom() : '#friends');
+    if (!inRoom) { minimize(); show('friends'); } return openProfile(a, 'msg');
+  }
+  minimize(); show(['friends', 'admin'].includes(p) ? p : 'home', a);
 }
 function show(p, a) {
   clear(subs); root.onclick = null; root.dataset.p = p; root.innerHTML = ''; root.className = 'p-' + p; scrollTo(0, 0);
-  if (p === 'friends') friendsPage(root, sub, a); else if (p === 'chat') chatPage(root, sub, a); else if (p === 'admin') import('./admin.mjs').then((m) => S.admin ? m.adminPage(root, sub) : go('home')); else home();
+  if (p === 'friends') friendsPage(root, sub, a); else if (p === 'admin') import('./admin.mjs').then((m) => S.admin ? m.adminPage(root, sub) : go('home')); else home();
 }
 addEventListener('hashchange', route); on('route', route);
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.hash && S.me) go(e.data.hash); });

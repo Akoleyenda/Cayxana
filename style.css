@@ -183,3 +183,33 @@ footer.rbar .ib{width:37px;height:42px}.mics{display:flex;align-items:center;mar
 #room.webfilm .nowline .silent:after{content:"";position:absolute;width:25px;height:2px;background:currentColor;transform:rotate(-45deg)}
 @media(max-width:390px){#room.webfilm .nowline{gap:2px;padding-inline:8px}#room.webfilm .nowline .ib{width:36px}#room.webfilm .nowline strong{font-size:13px}}
 .filmform [data-sample]{margin-top:10px}
+
+/* ===== Rave üslubu: rəngi şəkildən alan fon, balonsuz söhbət, iki bölməli profil ===== */
+.av.ring{box-shadow:0 0 0 2px #fff}
+.rbg{position:absolute;inset:0;z-index:-1;overflow:hidden;background:#1a1216}.rbg canvas{position:absolute;left:-15%;top:-8%;width:130%;height:116%;animation:bgin .8s ease-out}.rbg:empty{background:none}.rbg::after{content:'';position:absolute;inset:0;background:linear-gradient(#0a0709b0,#0a070966 34%,#0a0709a6 70%,#0a07098c)}@keyframes bgin{from{opacity:0}}
+#room.yt:not(.min):not(.dom) :is(.nowline,.nxl){display:none}
+#room:not(.dom) .rtabs{position:relative;z-index:4;height:0;padding:0}#room:not(.dom) .rtabs button{position:absolute;right:12px;top:10px;min-height:38px;padding:0 15px;background:#0d060a99}#room:not(.dom) .rtabs .on{display:none}#room:not(.dom) .rtabs button{color:var(--txt)}
+.rchat{gap:14px;padding:10px 12px 14px;-webkit-mask:linear-gradient(#0000,#000 26px);mask:linear-gradient(#0000,#000 26px)}.rchat>:first-child{margin-top:auto}.rchat .same{margin-top:-9px}
+.rchat .msg,.dml.rv .msg{align-items:center;gap:12px;max-width:92%}
+.rchat .bub,.dml.rv .bub{background:none;padding:0;border-radius:0;color:#fff;font-size:16px;text-shadow:0 1px 3px #000a}.rchat .who{display:inline;font-size:16px;font-weight:700;color:#fff}.mine .bub{text-align:right}.rchat .mine .men,.dml.rv .mine .men{color:var(--cay2)}.rchat .mine .men.me{color:#2c1204}
+.rchat .gap,.dml.rv .gap{width:42px}.rchat .pimg,.dml.rv .pimg{margin:4px 0 2px}.mine .pimg{margin-left:auto!important}
+.intro{gap:14px;margin-bottom:4px}.lnk{display:flex;align-items:center;gap:15px;min-height:44px;min-width:0;padding-right:112px;text-shadow:0 1px 3px #000a}.lnk .ic{width:28px;height:28px;margin-left:6px}.lnk u{color:#9cc4ff}.intro p{padding-left:6px;gap:15px;text-shadow:0 1px 3px #000a}.intro p .ic{width:28px;height:28px}
+.invr{margin:0 -12px;background:#0000004d}.invr .av{--z:54px}.invr button{width:72px}
+.nj{align-self:flex-start;color:#fffc;font-size:15px;gap:9px}.nj.me{align-self:flex-end;flex-direction:row-reverse}.nj .tag{display:inline-flex;align-items:center;gap:7px;min-width:0;background:#0006;border-radius:18px;padding:4px 14px 4px 5px}.nj .av.s{--z:42px}
+.nn{color:#ffffffd9;font-size:15px;text-shadow:0 1px 3px #000a}.nowr img{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:none}.nowr span{flex:1}.nowr .ib{width:40px;height:44px;margin-left:-6px}.nowr .ib .ic{width:27px;height:27px}.nowr .heart.on .ic{fill:#ff5a6e;stroke:#ff5a6e}
+footer.rbar{background:#ffffff24!important}footer.rbar .micb{background:#fff;color:#77707a}footer.rbar .micb.on{background:var(--ok);color:#06280f}footer.rbar .camb{border-color:#dcd7da;color:#77707a}footer.rbar .camb.on{color:#06280f}
+/* profil: üst hissə yerində qalır, aşağısı sürüşür */
+.two .pbody{display:flex;flex-direction:column;overflow:hidden;padding:0;min-height:0}.ptop{flex:none;padding:2px 18px 12px;background:#0000002e}.ph1{display:flex;align-items:center}.ph1 .phead{flex:1;min-width:0}.ph1>.ib .ic{width:32px;height:32px}.phead h2{font-size:21px}
+.pmain{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 18px calc(22px + var(--sb))}
+.prof .tabs2{margin-top:12px;border-radius:29px;padding:3px;background:#ffffff1a}.tabs2 .seg-b{min-height:48px;border-radius:26px;gap:11px;font-size:16px}
+.stg{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 0 8px}.stc{display:flex;align-items:center;gap:12px;min-height:88px;padding:12px 13px;border-radius:20px;background:#0d060a52;box-shadow:inset 0 0 0 1.5px #ffffff1a}.stc .ic{width:36px;height:36px}.stc>div{min-width:0}.stc small{display:block;line-height:1.2;color:#ffffffb3}.stc p{font-weight:600;font-size:14px;margin-top:3px}.stc b{font:700 25px/1.1 Onest,sans-serif}.stc b.sm{font-size:16px}
+.msgs .pmain{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.dml.rv{padding:12px 12px 16px;gap:14px;min-height:0}.dml.rv .same{margin-top:-6px}.dml.rv time{background:#0000004d;border-radius:18px;padding:7px 19px;font-size:15px;color:#ffffffa6;margin:12px 0 6px}.tm{display:flex;align-items:center;gap:4px;font-size:12.5px;color:#ffffffa6;margin-top:2px}.mine .tm{justify-content:flex-end}.tk{width:17px;height:17px}.dml.rv .invc{background:#0006;border-radius:20px;padding:10px;width:min(230px,62vw);text-align:left}.dml.rv .rx{right:auto;left:-6px;bottom:-14px}
+.typ{padding:0 18px 8px;color:#ffffffb3;font-size:14px}
+.cform.rv,.cform.rec{border-radius:0;background:#ffffff26;padding:8px 8px calc(8px + var(--sb)) 18px;flex:none}.cform.rv .ib .ic{width:29px;height:29px}.cform.rv .sendb .ic{width:23px;height:23px}.cform.rv .sendb,.cform.rv.has .ib:not(.sendb){display:none}.cform.rv.has .sendb{display:inline-grid}.cform.rec{gap:10px;padding-left:8px}.cform.rec .hint{flex:1;min-width:0}.rd{width:12px;height:12px;border-radius:50%;background:#ff5a6e;animation:pulse2 .7s infinite alternate}#rect{font-variant-numeric:tabular-nums}
+.msgs .lockd{border-radius:0;padding-bottom:calc(16px + var(--sb))}
+.vm{display:flex;align-items:center;gap:10px;min-height:46px;width:min(220px,58vw);padding:0 14px 0 11px;border-radius:23px;background:#0006;text-shadow:none}.vm i{flex:1;height:4px;border-radius:2px;background:#ffffff40;overflow:hidden}.vm u{display:block;height:100%;width:0;background:#fff}.vm small{color:#fff;font-variant-numeric:tabular-nums}
+/* dəvət pəncərəsi */
+.ivs .panel{height:auto}.ivs .pbody{padding-bottom:calc(26px + var(--sb))}.ivh{display:flex;align-items:center;justify-content:center;gap:18px;padding:14px 0 24px}.ivh .av{--z:76px}.ivh b{display:block;font:700 19px var(--disp);overflow-wrap:anywhere}.ivb{display:block;width:100%;min-height:60px;text-align:center;font-weight:700;font-size:17px;border-radius:20px}.ivb:active{background:#ffffff1f}
+.ph1 .phead{gap:15px}.ph1 .phead p{font-size:14px;white-space:nowrap;gap:7px}#room:not(.dom) .rtabs button{min-height:34px;padding:0 13px;font-size:14px;gap:6px;background:#0d060ae0;box-shadow:inset 0 0 0 1px #ffffff26}
+.dfan{padding-bottom:30px;height:118px}
