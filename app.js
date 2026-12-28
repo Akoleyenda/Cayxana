@@ -122,8 +122,8 @@ function show(p, a) {
 }
 // Profil ‹ Ana səhifə › Dostlar › Rastlaşdıqların › Bloklananlar
 const PAGES = ['home', 'friends/ok', 'friends/met', 'friends/block'];
-swipe(root, (d) => {
-  if (!S.me) return; const p = root.dataset.p, h = location.hash.slice(1); if (p !== 'home' && p !== 'friends') return;
+swipe(document, (d, e) => { // bütün ekran, boş yerlər də daxil
+  if (!S.me || sheetOpen() || document.body.classList.contains('inroom') || e.target.closest?.('#sheets,#room')) return; const p = root.dataset.p, h = location.hash.slice(1); if (p !== 'home' && p !== 'friends') return;
   const i = p === 'home' ? 0 : Math.max(1, PAGES.indexOf(h)), n = i + d; if (n < 0) return openMe(); if (n >= PAGES.length) return;
   history.replaceState(null, '', '#' + PAGES[n]); route(); slideIn(root.firstElementChild, d);
 });

@@ -18,6 +18,7 @@ export const isInvited = (rid) => Object.values(S.inbox).some((x) => x?.inv?.rid
 export const mayJoin = (rid, r) => r && !r.banned?.[S.uid] && (S.admin || r.owner === S.uid || accOf(r) !== 'friends' || S.friends[r.owner] === 'ok' || isInvited(rid));
 
 let R = null; // açıq otaq
+swipe(box, (d) => { if (R && !box.classList.contains('min')) R.swipe?.(d); });
 export const currentRoom = () => R?.rid || null;
 
 export function createRoom(v) {
@@ -254,7 +255,7 @@ function open(rid, first) {
     if (v === 'chat') { X.unread = 0; chat.done = false; chat.html = ''; chat(); head(); } else requestAnimationFrame(() => X.dom.fit());
   }
 
-  swipe($('.rmain', box), (d) => { const v = d > 0 ? 'domino' : 'chat'; if (X.tab !== v) { tab(v); slideIn($(v === 'chat' ? '#rch' : '#rdom'), d); } });
+  X.swipe = ((d) => { const v = d > 0 ? 'domino' : 'chat'; if (X.tab !== v) { tab(v); slideIn($(v === 'chat' ? '#rch' : '#rdom'), d); } });
 
   /* ---- düymələr ---- */
   const ctl = (f) => { if (!canCtl()) return toast('Bu otaqda mahnını yalnız sahibi idarə edir'); return f(); };

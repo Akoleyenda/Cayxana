@@ -230,11 +230,11 @@ export async function ytSearch(q) {
 /* ---------- sağa-sola sürüşdürüb bölmə dəyişmək ---------- */
 // cb(1): sola sürüşdürüldü (növbəti), cb(-1): sağa (əvvəlki). Yana sürüşən siyahılar və oyun masası toxunulmur.
 export function swipe(el, cb) {
-  let s = null;
-  const busy = (t) => { if (t.closest('input[type=range],textarea,.hd,.dhand,.dfelt,.grab,audio')) return true; for (let n = t; n && n !== el.parentElement; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };
-  el.addEventListener('touchstart', (e) => { const t = e.touches[0]; s = e.touches.length === 1 && t.clientX > 22 && t.clientX < innerWidth - 22 && !busy(e.target) ? { x: t.clientX, y: t.clientY, t: Date.now() } : null; }, { passive: true });
-  el.addEventListener('touchcancel', () => { s = null; });
-  el.addEventListener('touchend', (e) => { if (!s) return; const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y, q = s; s = null; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.8 && Date.now() - q.t < 700) cb(dx < 0 ? 1 : -1); });
+  let s = null; const SIDE = '.strip,.pals,.chips,.invr,.vstage,.ulist';
+  const busy = (t) => { if (t.closest('input[type=range],textarea,.hd,.dhand,.dfelt,.grab,audio')) return true; const n = t.closest(SIDE); return !!n && n.scrollWidth > n.clientWidth + 4; };
+  el.addEventListener('touchstart', (e) => { const t = e.touches[0]; s = e.touches.length === 1 && !busy(e.target) ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+  el.addEventListener('touchmove', (e) => { if (!s) return; const t = e.touches[0], dx = t.clientX - s.x, dy = Math.abs(t.clientY - s.y); if (dy > 40 && dy > Math.abs(dx)) { s = null; return; } if (Math.abs(dx) > 45 && Math.abs(dx) > dy * 1.4) { s = null; cb(dx < 0 ? 1 : -1, e); } }, { passive: true });
+  for (const x of ['touchend', 'touchcancel']) el.addEventListener(x, () => { s = null; });
 }
 export function slideIn(el, d) { if (!el) return; el.classList.remove('sl1', 'sl-1'); void el.offsetWidth; el.classList.add('sl' + d); el.addEventListener('animationend', () => el.classList.remove('sl' + d), { once: true }); }
 

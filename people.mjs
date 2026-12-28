@@ -272,7 +272,7 @@ export function openProfile(u, tab = 'prof') {
   s.sub(on('people', draw)); s.sub(on('home', draw));
   const H = { tab: (d) => { if (tab === d.v) return; tab = d.v; draw(); slideIn(main, tab === 'msg' ? 1 : -1); }, menu, add: () => addFriend(u), yes: () => acceptFriend(u), cancel: () => dropFriend(u), inv: () => invite(u, currentRoom(), S.rooms[currentRoom()]?.now), room: () => go('room/' + S.online[u]?.room), face: () => face(x), pal: (d) => openProfile(d.u), play: () => playSong(x.song), pic: (d) => { const q = ph.find((y) => y.id === d.id); if (q) viewPic(u, q); } };
   s.body.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && x) H[b.dataset.p]?.(b.dataset); };
-  swipe(s.body, (d) => x && H.tab({ v: d > 0 ? 'msg' : 'prof' }));
+  swipe($('.panel', s.el), (d) => x && H.tab({ v: d > 0 ? 'msg' : 'prof' }));
 }
 
 const playSong = (v) => (currentRoom() ? emit('addsong', v) : createRoom({ vid: v.vid, title: v.title }));
@@ -322,7 +322,7 @@ export function openMe(tab = 'prof') {
     admin: () => go('admin'), out: async () => { if (await ask('Hesabdan çıxırsan?', '', 'Çıx')) emit('logout'); },
   };
   s.body.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) H[b.dataset.p]?.(b.dataset); };
-  swipe(s.body, (d) => { if (as) return; const T = ['set', 'gal', 'prof'], n = T[T.indexOf(tab) + d]; if (n) { H.tab({ v: n }); slideIn($('.tabs3', s.body)?.parentElement, d); } });
+  swipe($('.panel', s.el), (d) => { if (as) return; const T = ['set', 'gal', 'prof'], n = T[T.indexOf(tab) + d]; if (n) { H.tab({ v: n }); slideIn($('.tabs3', s.body)?.parentElement, d); } });
   draw(); load();
 }
 async function square(file) { // profil şəkli: ortadan kvadrat kəsilir
