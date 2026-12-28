@@ -1,4 +1,4 @@
-import {textOptions} from './hls-text.mjs';
+import {textOptions,personalSource} from './hls-text.mjs';
 import {S,api,at,onValue,update,now,mmss,ic,toast} from './core.mjs';
 import {position} from './sync.mjs';
 import {controller} from './film-role.mjs';
@@ -7,7 +7,9 @@ import {controller} from './film-role.mjs';
 // change the room clock. Browser pauses, buffering and teardown stay local.
 export function mountPlayer(X,slot,controls,box,page){
   const movie=()=>X.r.cinema;
-  const textHls=/\.txt$/i.test(page),isHls=textHls||/\.m3u8$/i.test(page);
+  const personal=page==='personal';
+  let localURL='',entry;
+  const textHls=personal||/\.txt$/i.test(page),isHls=textHls||/\.m3u8$/i.test(page);
   const host=()=>X.r.owner===S.uid;
   const canDrive=()=>online&&controller(X.r)===S.uid;
   const valid=()=>!dead&&!X.dead&&movie()?.mode==='file'&&movie().page===page;
@@ -19,6 +21,15 @@ export function mountPlayer(X,slot,controls,box,page){
   const panel=slot.querySelector('.filmopen'),open=panel.querySelector('button');
   panel.querySelector('b').textContent=movie().title;
   const info=panel.querySelector('small');
+  if(personal){
+    entry=document.createElement('input');
+    entry.type='url';entry.autocomplete='off';entry.spellcheck=false;entry.maxLength=4096;
+    entry.placeholder='Şəxsi HLS linkini yapışdır';
+    entry.setAttribute('aria-label',entry.placeholder);
+    entry.style.cssText='width:min(90%,340px);padding:9px;border-radius:10px;background:#231821;color:white;font-size:16px';
+    entry.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();open.click();}};
+    panel.insertBefore(entry,open);
+  }
   controls.innerHTML=`<div class="nt" data-r="max"><strong></strong><small></small></div>
     <button class="ib" data-back aria-label="10 saniyə geri">−10</button>
     <button class="ib" data-toggle></button>
@@ -45,7 +56,11 @@ export function mountPlayer(X,slot,controls,box,page){
     open.disabled=loading;
     open.textContent=problem?'Yenidən yoxla':loading?'Yüklənir…':blocked?'Videonu başlat':
       drive&&paused&&(!m.dur||host())?'Filmi başlat':'İzləməyə qoşul';
-    info.textContent=problem||(blocked?'Davam etmək üçün toxun':new URL(page).hostname);
+    if(personal){
+      entry.hidden=loading||ready;
+      if(!loading&&!ready)open.textContent=problem?'Yeni linki yoxla':'Linki aç';
+      info.textContent=problem||(loading?'Yoxlanır…':blocked?'Davam etmək üçün toxun':'Link yalnız bu cihazda istifadə olunur.');
+    }else info.textContent=problem||(blocked?'Davam etmək üçün toxun':new URL(page).hostname);
     note.textContent=problem?'Mənbəni yoxla':!online?'Bağlantı kəsildi':!showing?'Ekran paylaşılmır':
       blocked?'Videonu başlat':busy?'Vaxt yenilənir…':ended()?'Film bitdi':
       drive?(host()?'Sən idarə edirsən':'Müvəqqəti sən idarə edirsən'):
@@ -74,7 +89,7 @@ export function mountPlayer(X,slot,controls,box,page){
     if(!valid())return;
     if(ready&&!problem&&!busy&&!document.hidden){
       const m=movie(),t=target();
-      if(!video.seeking&&Math.abs(t-video.currentTime)>1.2)video.currentTime=t;
+      if(!video.seeking&&Math.abs(t-video.currentTime)>(personal && m.paused ? 0.12 : 1.2))video.currentTime=t;
       if(m.paused||ended()){
         if(!video.paused)video.pause();
         blocked=false;
@@ -110,7 +125,7 @@ export function mountPlayer(X,slot,controls,box,page){
   }
   function problemAt(v,message){
     if(!valid()||video!==v)return;
-    release();problem=message;draw();
+    release();localURL='';problem=message;draw();
   }
   async function load(){
     if(!valid()||loading)return;
@@ -120,7 +135,7 @@ export function mountPlayer(X,slot,controls,box,page){
     v.playsInline=true;v.preload='auto';v.disablePictureInPicture=true;
     slot.prepend(v);
     const start=canDrive()&&movie().paused&&!started&&(!movie().dur||host());
-    const fail=()=>problemAt(v,isHls?'HLS açılmadı. Mənbə başqa saytdan izləməyə icazə verməlidir.':'Video açılmadı. Linki və formatı yoxla.');
+    const fail=()=>problemAt(v,personal?'Açılmadı. Linkin müddətini və saytın giriş icazəsini yoxla.':isHls?'HLS açılmadı. Mənbə başqa saytdan izləməyə icazə verməlidir.':'Video açılmadı. Linki və formatı yoxla.');
     timeout=setTimeout(()=>problemAt(v,'Video yüklənmədi. Bağlantını yoxla.'),25000);
     v.onerror=fail;
     v.onloadedmetadata=()=>{
@@ -143,16 +158,24 @@ export function mountPlayer(X,slot,controls,box,page){
         const {default:Hls}=await import('https://cdn.jsdelivr.net/npm/hls.js@1.6.18/dist/hls.mjs');
         if(!valid()||v!==video)return;
         if(!Hls.isSupported())return problemAt(v,'Bu brauzerdə HLS siyahısı dəstəklənmir.');
-        hls=new Hls({maxBufferLength:25,...(textHls?textOptions(Hls,page):{})});
-        hls.on(Hls.Events.ERROR,(_,e)=>{if(e.fatal)fail();});
+        const media=personal?localURL:page;
+        hls=new Hls({maxBufferLength:25,...(textHls?textOptions(Hls,media,personal):{})});
+        hls.on(Hls.Events.ERROR,(_,e)=>{if(!e.fatal)return;
+          if(personal&&[401,403].includes(e.response?.code))return problemAt(v,'Mənbə girişi rədd etdi. Öz etibarlı linkini daxil et.');
+          fail();});
         hls.on(Hls.Events.LEVEL_LOADED,(_,e)=>{
           if(e.details.live)problemAt(v,'Canlı yayım əvəzinə film linki seç.');
         });
-        hls.loadSource(page);hls.attachMedia(v);
+        hls.loadSource(media);hls.attachMedia(v);
       }
     }catch{fail();}
   }
   open.onclick=()=>{
+    if(personal&&!ready&&!loading){
+      localURL=personalSource(entry.value.trim());
+      if(!localURL){problem='HTTPS .txt və ya .m3u8 linki daxil et.';draw();return;}
+      entry.value='';
+    }
     if(!ready)return load();
     blocked=false;play();draw();
   };
@@ -167,7 +190,7 @@ export function mountPlayer(X,slot,controls,box,page){
   const timer=setInterval(sync,500);
   draw();
   return ()=>{
-    dead=true;off();clearInterval(timer);document.removeEventListener('visibilitychange',sync);
+    dead=true;localURL='';if(entry)entry.value='';off();clearInterval(timer);document.removeEventListener('visibilitychange',sync);
     release();slider.remove();slot.replaceChildren();box.classList.remove('film','webfilm','filmwide');
   };
 }

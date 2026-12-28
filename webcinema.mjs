@@ -14,6 +14,7 @@ export function directVideo(value){
   }catch{return '';}
 }
 export function movieUrl(c){
+  if(c?.mode==='file'&&c.page==='personal')return 'personal';
   return c?.mode==='file'?directVideo(c.page):source(c?.page);
 }
 export function webMode(c){
@@ -26,6 +27,8 @@ export function browse(create){
     <p class="hint">MP4, WebM və ya HLS (.m3u8, .txt) film linki ilə otaqda birlikdə izlə. Yalnız açıq link paylaş.</p>
     ${S.admin?'<p class="hint">FilmMakinesi və HDFilmCehennemi səhifələri ortaq brauzerdə sınaqdan keçirilir. Sayt girişi məhdudlaşdıra bilər.</p>':''}
     <p role="alert" hidden></p><button type="submit" class="btn wide">Davam et</button>
+    <button type="button" class="btn wide ghost" data-personal>Şəxsi HLS otağı yarat</button>
+    <p class="hint">Hər kəs öz icazəli .txt və ya .m3u8 linkini otağa girəndən sonra daxil edir.</p>
     <button type="button" class="btn wide ghost" data-sample>Sınaq videosu · 2 dəq</button>
     </form>`,{label:'Brauzer'});
   const input=s.body.querySelector('input'),next=s.body.querySelector('[type=submit]');
@@ -39,13 +42,17 @@ export function browse(create){
     s.close();
     create({title,movie:{page,title,mode,dur:0,paused:true,pos:0,startAt:now()}});
   }
+  s.body.querySelector('[data-personal]').onclick=()=>{
+    input.value='';
+    start('personal','Kino · Şəxsi HLS','file');
+  };
   s.body.querySelector('[data-sample]').onclick=()=>start(new URL('/kino-sinaq.mp4',location.origin).href,'Kino · Sınaq videosu','file');
   s.body.querySelector('form').onsubmit=async e=>{
     e.preventDefault();
     if(next.disabled)return;
     const value=input.value.trim(),file=directVideo(value),page=file||source(value);
     if(!file&&/\.(txt|m3u8|mp4|webm)[?#]/i.test(value))
-      return warn('Parametrli video linki paylaşılmır. Açıq video linki seç.');
+      return warn('HLS linki şəxsidir? “Şəxsi HLS otağı yarat” seç, sonra linki otaqda daxil et.');
     if(!page||page==='demo')return warn('Açıq HTTPS video linki yaz. Şəxsi açarlı linklər qəbul edilmir.');
     const name=new URL(page).pathname.split('/').filter(Boolean).pop();
     const title='Kino · '+name.replace(/\.(mp4|webm|m3u8|txt)$/i,'').replace(/[-_]/g,' ').slice(0,96);
@@ -71,7 +78,7 @@ export function browse(create){
 
 export function mountWeb(X){
   const box=$('#room'),slot=box.querySelector('.vid'),controls=box.querySelector('.nowline');
-  const c=X.r.cinema,page=movieUrl(c),file=c.mode==='file',url=new URL(page);
+  const c=X.r.cinema,page=movieUrl(c),file=c.mode==='file',url=file?null:new URL(page);
   // FilmMakinesi rejects embedded navigation. Open it only on a user tap.
   const separate=!file && /^(www\.)?filmmakinesi\.to$/.test(url.hostname);
   const host=()=>X.r.owner===S.uid;

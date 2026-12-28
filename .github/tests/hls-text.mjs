@@ -25,3 +25,17 @@ assert.equal(created,undefined);assert.equal(checked,0);
 await submit(url);
 assert.equal(checked,1);assert.equal(created.movie.page,url);assert.equal(created.movie.mode,'file');
 console.log('PASS public TXT, rejected keys/private URLs, form and file routing');
+
+const {personalSource}=await import('../../hls-text.mjs');
+const local=url+'?s=local-only&e=12345';
+assert.equal(personalSource(local),local);
+for(const invalid of ['http://video.example.org/m.txt','https://user:pass@video.example.org/m.txt','https://127.0.0.1/m.txt','https://my.internal/m.m3u8','https://example.org/a.html'])assert.equal(personalSource(invalid),'');
+checkTextPlaylist(master.replace('stream.txt','stream.txt?s=local-only'),local,true);
+assert.throws(()=>checkTextPlaylist(master.replace('stream.txt','https://other.example.org/stream.txt?s=local-only'),local,true));
+assert.throws(()=>checkTextPlaylist(text('#EXT-X-KEY:METHOD=AES-128,URI="k"\n'+vod),local,true));
+elements.input.value=local;
+elements['[data-personal]'].onclick();
+assert.equal(elements.input.value,'');
+assert.equal(created.movie.page,'personal');
+assert(!JSON.stringify(created).includes('local-only'));
+console.log('PASS private room payload and signed playlist isolation');
