@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+const roles=await import(pathToFileURL(process.cwd()+'/film-role.mjs'));
+const code=readFileSync('api/film-control.js','utf8').replace("await import('../film-role.mjs')","roles");
+const room={members:{a:{t:1},b:{t:2},c:{t:3}},owner:'a',cfg:{acc:'all'},cinema:{page:'https://example.org/a.mp4',mode:'file',dur:180,pos:1},banned:{}};
+let race=false;
+const mock={apps:[true],app:()=>({auth:()=>({verifyIdToken:async uid=>({uid})}),database:()=>({ref:p=>({get:async()=>({val:()=>p==='rooms/demo'?room:null}),transaction:async cb=>{if(race)room.members.a={t:1};const result=cb(room);return {committed:!!result,snapshot:{exists:()=>!!result}}}})})})};
+const run=new Function('require','module','roles',code+';return module.exports')(name=>mock,{},roles);
+const call=async(uid,params={})=>{let status=200;await run({method:'POST',headers:{authorization:'Bearer '+uid},body:{rid:'demo',owner:'a',paused:false,dur:180,pos:22,revision:0,...params}},{setHeader(){},status(v){status=v;return this},json(){}});return status};
+assert.equal(await call('b'),403);delete room.members.a;assert.equal(await call('d'),403);assert.equal(await call('c'),403);assert.equal(await call('b',{pos:-10}),400);
+room.banned.b=true;assert.equal(await call('b'),403);delete room.banned.b;
+room.cfg.acc='friends';assert.equal(await call('b'),403);room.cfg.acc='all';
+race=true;assert.equal(await call('b'),409);race=false;delete room.members.a;
+assert.equal(await call('b'),200);assert.equal(room.cinema.pos,22);assert.equal(room.owner,'a');assert.equal(await call('b'),409);
+console.log('PASS API permissions, owner reconnect race, membership, bans, invalid and stale writes');

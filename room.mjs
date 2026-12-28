@@ -21,7 +21,7 @@ export const currentRoom = () => R?.rid || null;
 
 export function createRoom(v) {
   const title = 'Otağa kim qoşula bilər?';
-  let created=false; const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>${v.movie ? `<p class="hint">${v.movie.mode==='live'?'Yayımı başladanda otağa qoşulanlar pleyeri görəcək. Otaqdan çıxanda yayım bitəcək.':'Səhifə ünvanı otaqda paylaşılacaq.'} ${esc(v.movie.page)}</p>` : ""}
+  let created=false; const s = sheet(`<h2>${title}</h2><p class="hint t2">${esc(v.title)}</p>${v.movie ? `<p class="hint">${v.movie.mode==='live'?'Yayımı başladanda otağa qoşulanlar pleyeri görəcək. Otaqdan çıxanda yayım bitəcək.':v.movie.mode==='file'?'Hər kəs öz interneti ilə izləyəcək. Video linki görünəcək.':'Səhifə ünvanı otaqda paylaşılacaq.'} ${esc(v.movie.page)}</p>` : ""}
     <div class="card list">${Object.entries(ACC).map(([key, [icon, label, hint]]) =>
       `<button class="li" data-access="${key}">${ic(icon)}<span><b>${label}</b><small>${hint}</small></span>${ic('next')}</button>`
     ).join('')}</div><button class="btn wide ghost" data-a="close">Geri</button>`, { label: title, onClose:()=>{if(v.movie&&!created)abandon();} });

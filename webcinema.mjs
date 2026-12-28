@@ -1,13 +1,14 @@
 import {mountBeam} from './beam.mjs';
 import {api,S,$,sheet,ic,esc,copy,at,update,now,mmss,fail} from './core.mjs';
-import {source,snapshot} from './sync.mjs';
+import {mountPlayer} from './filmplayer.mjs';
+import {source} from './sync.mjs';
 
 export function directVideo(value){
   try {
     const u=new URL(value);
     if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.href.length>1024||
        !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(u.hostname)||
-       /\.(localhost|local|internal)$/i.test(u.hostname)||!/[.](mp4|webm)$/i.test(u.pathname))return '';
+       /\.(localhost|local|internal)$/i.test(u.hostname)||!/[.](mp4|webm|m3u8)$/i.test(u.pathname))return '';
     return u.origin+u.pathname;
   }catch{return '';}
 }
@@ -20,35 +21,38 @@ export function webMode(c){
 }
 export function browse(create){
   const s=sheet(`<h2>Brauzer</h2><form class="filmform">
-    <label class="find">${ic('globe')}<input type="url" inputmode="url" aria-label="Film linki" placeholder="Film linkini yapışdır" required maxlength="1024" autocomplete="off"></label>
-    <p class="hint">${S.admin?'Ortaq brauzer aktivdirsə, film otaqda açılacaq.':'FilmMakinesi ayrıca vərəqdə açılır. Videonu hər kəs özü başladır.'}</p>
-    <p class="hint">Avtomatik sinxron üçün açıq MP4 və ya WebM linki daxil et. Link otaqda paylaşılacaq.</p>
-    <p role="alert" hidden></p><button class="btn wide">Davam et</button></form>`,{label:'Brauzer'});
-  const input=s.body.querySelector('input');
-  input.focus();
-  let closed=false; s.sub(()=>{closed=true;});
+    <label class="find">${ic('globe')}<input type="url" inputmode="url" aria-label="Video linki" placeholder="Video linkini yapışdır" required maxlength="1024" autocomplete="off"></label>
+    <p class="hint">MP4, WebM və ya M3U8 film linki ilə otaqda birlikdə izlə. Yalnız açıq link paylaş.</p>
+    ${S.admin?'<p class="hint">FilmMakinesi və HDFilmCehennemi səhifələri ortaq brauzerdə sınaqdan keçirilir. Sayt girişi məhdudlaşdıra bilər.</p>':''}
+    <p role="alert" hidden></p><button type="submit" class="btn wide">Davam et</button>
+    <button type="button" class="btn wide ghost" data-sample>Sınaq videosu · 2 dəq</button>
+    </form>`,{label:'Brauzer'});
+  const input=s.body.querySelector('input'),next=s.body.querySelector('[type=submit]');
+  const err=s.body.querySelector('[role=alert]');
+  const warn=message=>{next.disabled=false;err.hidden=false;err.textContent=message;};
+  let closed=false;
+  s.sub(()=>{closed=true;});
+  function start(page,title,mode){
+    if(closed)return;
+    s.close();
+    create({title,movie:{page,title,mode,dur:0,paused:true,pos:0,startAt:now()}});
+  }
+  s.body.querySelector('[data-sample]').onclick=()=>start(new URL('/kino-sinaq.mp4',location.origin).href,'Kino · Sınaq videosu','file');
   s.body.querySelector('form').onsubmit=async e=>{
     e.preventDefault();
-    const value=input.value.trim(), file=directVideo(value);
-    const page=file||source(value);
-    if(!page||page==='demo'){
-      const error=s.body.querySelector('[role=alert]');error.hidden=false;
-      error.textContent='Dəstəklənən film səhifəsinin və ya açıq videonun tam HTTPS linkini yaz. Şəxsi açarlı linklər qəbul edilmir.';
-      return;
-    }
+    if(next.disabled)return;
+    const value=input.value.trim(),file=directVideo(value),page=file||source(value);
+    if(!page||page==='demo')return warn('Açıq HTTPS video linki yaz. Şəxsi açarlı linklər qəbul edilmir.');
     const name=new URL(page).pathname.split('/').filter(Boolean).pop();
-    const title='Kino · '+name.replace(/\.(mp4|webm)$/i,'').replace(/[-_]/g,' ').slice(0,96);
-    let beam=false;
-    if(!file && S.admin){
-      const next=s.body.querySelector('button');
-      if(next.disabled)return;
-      next.disabled=true;
-      try{beam=(await api('/api/hyperbeam',{action:'status'})).enabled;}
-      catch{next.disabled=false;const err=s.body.querySelector('[role=alert]');err.hidden=false;err.textContent='Serveri yoxlamaq alınmadı.';return;}
-      if(closed)return;
-    }
-    s.close();
-    create({title,movie:{page,title,mode:file?'file':beam?'beam':'clock',dur:0,paused:true,pos:0,startAt:now()}});
+    const title='Kino · '+name.replace(/\.(mp4|webm|m3u8)$/i,'').replace(/[-_]/g,' ').slice(0,96);
+    if(file)return start(page,title,'file');
+    if(!S.admin)return warn('Bu, film səhifəsidir. Ortaq brauzeri yalnız admin sınaqdan keçirə bilər. Açıq video linki seç.');
+    next.disabled=true;
+    try{
+      const info=await api('/api/hyperbeam',{action:'status'});
+      if(!info.enabled)return warn('Ortaq brauzer bağlıdır. Birbaşa video linki seç.');
+      start(page,title,'beam');
+    }catch{warn('Ortaq brauzeri yoxlamaq alınmadı.');}
   };
 }
 
@@ -74,44 +78,28 @@ export function mountWeb(X){
   external.innerHTML=ic('globe');external.setAttribute('aria-label','Ayrıca vərəqdə aç');
   const openPage=()=>window.open(page,'_blank','noopener,noreferrer');
   external.onclick=openPage;
+  if(file){
+    external.hidden=true;
+    return mountPlayer(X,slot,controls,box,page);
+  }
   if(c.mode==='beam'){
     external.hidden=true;
     return mountBeam(X,slot,controls,box,external);
   }
-  let video=null,blocked=false,error=false,opened=false;
-  const publish=()=>{
-    if(!video||!host()||!Number.isFinite(video.duration)||video.duration<=0||video.seeking)return;
-    write({...snapshot({state:video.paused?'paused':'playing',time:video.currentTime},now()),dur:video.duration});
-  };
-  function follow(){
-    const m=X.r.cinema;
-    if(!video||!m||host()||video.readyState<1||video.seeking||!m.dur)return;
-    const target=Math.min(time(m),video.duration);
-    if(Math.abs(video.currentTime-target)>1.2)video.currentTime=target;
-    if(m.paused||target>=video.duration){if(!video.paused)video.pause();}
-    else if(video.paused&&!blocked){
-      blocked=true;
-      video.play().then(()=>{blocked=false;}).catch(()=>{});
-    }
-  }
+  let opened=false;
   function draw(){
     const m=X.r.cinema;
     if(X.dead||!m)return;
     const left=m.paused?0:Math.ceil(((m.resumeAt||m.startAt)-now())/1000);
     title.textContent=left>0?'Başlayır · '+left:mmss(time(m))+(m.dur?' / '+mmss(m.dur):'');
-    clock.hidden=file||!host();
-    if(file){
-      follow();
-      status.textContent=error?'Video açılmadı. Linki yoxla.':!opened?'Videonu aç':blocked?'Videoda ▶ bas':host()?'Sən idarə edirsən':m.paused?'Otaqda dayandırılıb':'Otaqla sinxron';
-    }else{
-      clock.textContent=m.paused?(separate?'10 san say':'3 san say'):'Vaxtı saxla';
-      status.textContent=left>0?'Sıfırda videonu başlat':m.paused?'Ortaq vaxt dayanıb · Pleyer əl ilə':'Ortaq vaxt · Pleyer əl ilə';
-      if(separate && left>0)status.textContent='Başlama vaxtı · '+new Date(m.resumeAt||m.startAt).toTimeString().slice(0,8);
-    }
+    clock.hidden=!host();
+    clock.textContent=m.paused?(separate?'10 san say':'3 san say'):'Vaxtı saxla';
+    status.textContent=left>0?'Sıfırda videonu başlat':m.paused?'Ortaq vaxt dayanıb · Pleyer əl ilə':'Ortaq vaxt · Pleyer əl ilə';
+    if(separate && left>0)status.textContent='Başlama vaxtı · '+new Date(m.resumeAt||m.startAt).toTimeString().slice(0,8);
   }
   clock.onclick=()=>{
     const m=X.r.cinema;
-    if(!host()||file||!m)return;
+    if(!host()||!m)return;
     const pos=time(m);
     const resumeAt=now()+(m.paused?(separate?10000:3000):0);
     write({paused:!m.paused,pos,resumeAt,startAt:resumeAt-pos*1000});
@@ -120,22 +108,11 @@ export function mountWeb(X){
     if(opened)return;
     opened=true;
     slot.innerHTML='';
-    if(file){
-      video=document.createElement('video');
-      video.controls=true;video.playsInline=true;video.preload='metadata';
-      for(const event of ['loadedmetadata','playing','pause','seeked','ended'])video.addEventListener(event,publish);
-      video.onloadedmetadata=follow;
-      video.onplay=()=>{blocked=false;};
-      video.onerror=()=>{error=true;draw();};
-      video.src=page;slot.append(video);
-      if(host()||!X.r.cinema.paused)video.play().catch(()=>{blocked=true;});
-    }else{
-      const frame=document.createElement('iframe');
-      frame.title=c.title;frame.referrerPolicy='no-referrer';
-      frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
-      frame.allow='fullscreen; picture-in-picture';frame.allowFullscreen=true;
-      frame.src=page;slot.append(frame);
-    }
+    const frame=document.createElement('iframe');
+    frame.title=c.title;frame.referrerPolicy='no-referrer';
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+    frame.allow='fullscreen; picture-in-picture';frame.allowFullscreen=true;
+    frame.src=page;slot.append(frame);
     draw();
   }
   if(separate){
@@ -149,19 +126,18 @@ export function mountWeb(X){
     </div>`;
     slot.querySelector('button').onclick=()=>copy(page);
   }else{
-    slot.innerHTML=`<div class="filmopen"><b>${esc(url.hostname)}</b><button class="btn sm">${ic('play')} ${file?'Videonu aç':'Filmi otaqda aç'}</button></div>`;
+    slot.innerHTML=`<div class="filmopen"><b>${esc(url.hostname)}</b><button class="btn sm">${ic('play')} Filmi otaqda aç</button></div>`;
     slot.querySelector('button').onclick=open;
     const link=document.createElement('button');link.className='filmlink';
-    link.textContent=file?'Videonu ayrıca aç':'Səhifə açılmır? Ayrıca vərəqdə aç ↗';
+    link.textContent='Səhifə açılmır? Ayrıca vərəqdə aç ↗';
     link.onclick=openPage;
     box.querySelector('.nowrap').append(link);
-    if(!file&&host()&&c.mode==='clock')open();
+    if(host()&&c.mode==='clock')open();
   }
   draw();
   const timer=setInterval(draw,450);
   return ()=>{
     clearInterval(timer);
-    if(video){video.pause();video.removeAttribute('src');video.load();}
     slot.innerHTML='';box.classList.remove('film','webfilm','filmwide','externalfilm');
   };
 }

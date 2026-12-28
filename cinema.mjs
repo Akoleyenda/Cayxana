@@ -5,13 +5,14 @@ import {reconcile,source,snapshot} from './sync.mjs';
 const send=(type,extra={})=>window.CayCinema?.postMessage(JSON.stringify({type,...extra}));
 let select=null, active=null;
 export function choose(yt,create){
-  const s=sheet(`<h2>Yeni otaq</h2><div class="card list"><button class="li" data-source="yt">${ic('play')}<span><b>YouTube</b><small>Mahnı və video seç</small></span></button><button class="li" data-source="film">${ic('globe')}<span><b>Brauzer</b><small>Birlikdə film izlə</small></span></button></div>`,{label:'Yeni otaq'});
+  const s=sheet(`<h2>Yeni otaq</h2><div class="card list"><button class="li" data-source="yt">${ic('play')}<span><b>YouTube</b><small>Mahnı və video seç</small></span></button><button class="li" data-source="film">${ic('globe')}<span><b>Brauzer</b><small>Linklə izlə · Ekran paylaşmadan</small></span></button>
+    ${window.CayCinema?'<button class="li" data-source="phone">'+ic('play')+'<span><b>Telefon brauzeri</b><small>Əvvəlki rejim · Telefondan yayım</small></span></button>':''}</div>`,{label:'Yeni otaq'});
   s.body.onclick=e=>{
     const key=e.target.closest('[data-source]')?.dataset.source;
     if(!key)return;
     if(key==='yt'){s.close();yt();return;}
     if(active)return toast('Əvvəl hazırkı kino otağından çıx');
-    if(!window.CayCinema){s.close();return browse(create);}
+    if(key==='film'||!window.CayCinema){s.close();return browse(create);}
     s.close();select=create;send('browse');
   };
 }
