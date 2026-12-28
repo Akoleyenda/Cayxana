@@ -1,6 +1,6 @@
 import {choose,cinemaRoom} from './cinema.mjs';
 // Çayxana: giriş, sessiya, ana səhifə, yönləndirmə.
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, auth, A, $, $$, esc, thumb, isVid, toast, fail, errText, prefs, store, ic, LOGO, GLASS, av, sheet, go, sheetOpen, closeSheet, mmss, clean, notify, ytId, country } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, auth, A, $, $$, esc, thumb, isVid, toast, fail, errText, prefs, store, ic, LOGO, GLASS, av, sheet, go, sheetOpen, closeSheet, mmss, clean, notify, ytId, country, swipe, slideIn } from './core.mjs';
 import { initPush, enablePush, disablePush, pushState, takeLater } from './push.mjs';
 import { ACC, accOf, members, posOf, mayJoin, currentRoom, createRoom, enterRoom, exitRoom, minimize, wipe } from './room.mjs';
 import { openPicker } from './picker.mjs';
@@ -120,6 +120,13 @@ function show(p, a) {
   clear(subs); root.onclick = null; root.dataset.p = p; root.innerHTML = ''; root.className = 'p-' + p; scrollTo(0, 0);
   if (p === 'friends') friendsPage(root, sub, a); else if (p === 'admin') import('./admin.mjs').then((m) => S.admin ? m.adminPage(root, sub) : go('home')); else home();
 }
+// Profil ‹ Ana səhifə › Dostlar › Rastlaşdıqların › Bloklananlar
+const PAGES = ['home', 'friends/ok', 'friends/met', 'friends/block'];
+swipe(root, (d) => {
+  if (!S.me) return; const p = root.dataset.p, h = location.hash.slice(1); if (p !== 'home' && p !== 'friends') return;
+  const i = p === 'home' ? 0 : Math.max(1, PAGES.indexOf(h)), n = i + d; if (n < 0) return openMe(); if (n >= PAGES.length) return;
+  history.replaceState(null, '', '#' + PAGES[n]); route(); slideIn(root.firstElementChild, d);
+});
 addEventListener('hashchange', route); on('route', route);
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.hash && S.me) go(e.data.hash); });
 

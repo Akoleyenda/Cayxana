@@ -1,5 +1,5 @@
 // Dostlar, rastlaşdıqların, bloklananlar, şəxsi yazışma, profil pəncərəsi, qalereya.
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, serverTimestamp, query, limitToLast, increment, $, $$, esc, clean, ago, toast, fail, prefs, setPref, ic, av, hues, pic, picTag, getUser, api, shrink, isImg, pickFile, sheet, go, ask, errText, thumb, isVid, A, auth, token, fly, store, flag, country, lastSeen, mmss } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, serverTimestamp, query, limitToLast, increment, $, $$, esc, clean, ago, toast, fail, prefs, setPref, ic, av, hues, pic, picTag, getUser, api, shrink, isImg, pickFile, sheet, go, ask, errText, thumb, isVid, A, auth, token, fly, store, flag, country, lastSeen, mmss, swipe, slideIn } from './core.mjs';
 import { sendPush, pushState, enablePush, disablePush } from './push.mjs';
 import { currentRoom, createRoom, canInvite, mayJoin, members, posOf } from './room.mjs';
 
@@ -270,8 +270,9 @@ export function openProfile(u, tab = 'prof') {
   album(u).then((p) => { ph = p; draw(); }).catch(() => {});
   get(at('friends/' + u)).then((v) => { const m = new Set(friendIds()); fr = Object.entries(v.val() || {}).filter(([k, t]) => t === 'ok' && k !== S.uid && !S.ignore[k]).map(([k]) => k).sort((a, b) => m.has(b) - m.has(a) || !!S.online[b] - !!S.online[a]); draw(); }).catch(() => {});
   s.sub(on('people', draw)); s.sub(on('home', draw));
-  const H = { tab: (d) => { tab = d.v; draw(); }, menu, add: () => addFriend(u), yes: () => acceptFriend(u), cancel: () => dropFriend(u), inv: () => invite(u, currentRoom(), S.rooms[currentRoom()]?.now), room: () => go('room/' + S.online[u]?.room), face: () => face(x), pal: (d) => openProfile(d.u), play: () => playSong(x.song), pic: (d) => { const q = ph.find((y) => y.id === d.id); if (q) viewPic(u, q); } };
+  const H = { tab: (d) => { if (tab === d.v) return; tab = d.v; draw(); slideIn(main, tab === 'msg' ? 1 : -1); }, menu, add: () => addFriend(u), yes: () => acceptFriend(u), cancel: () => dropFriend(u), inv: () => invite(u, currentRoom(), S.rooms[currentRoom()]?.now), room: () => go('room/' + S.online[u]?.room), face: () => face(x), pal: (d) => openProfile(d.u), play: () => playSong(x.song), pic: (d) => { const q = ph.find((y) => y.id === d.id); if (q) viewPic(u, q); } };
   s.body.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b && x) H[b.dataset.p]?.(b.dataset); };
+  swipe(s.body, (d) => x && H.tab({ v: d > 0 ? 'msg' : 'prof' }));
 }
 
 const playSong = (v) => (currentRoom() ? emit('addsong', v) : createRoom({ vid: v.vid, title: v.title }));
@@ -321,6 +322,7 @@ export function openMe(tab = 'prof') {
     admin: () => go('admin'), out: async () => { if (await ask('Hesabdan çıxırsan?', '', 'Çıx')) emit('logout'); },
   };
   s.body.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) H[b.dataset.p]?.(b.dataset); };
+  swipe(s.body, (d) => { if (as) return; const T = ['set', 'gal', 'prof'], n = T[T.indexOf(tab) + d]; if (n) { H.tab({ v: n }); slideIn($('.tabs3', s.body)?.parentElement, d); } });
   draw(); load();
 }
 async function square(file) { // profil şəkli: ortadan kvadrat kəsilir

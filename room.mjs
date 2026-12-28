@@ -1,7 +1,7 @@
 import {mountCinema,cinemaRoom} from './cinema.mjs';
 import {movieUrl} from './webcinema.mjs';
 // Otaq: birgə YouTube, söhbət, səs, domino. Otaqdan çıxmadan başqa səhifələrə keçmək olur (kiçik pleyer).
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen, swipe, slideIn } from './core.mjs';
 import { mountDomino } from './domino.mjs';
 import { mountVoice } from './voice.mjs';
 import { openPicker } from './picker.mjs';
@@ -77,7 +77,7 @@ function open(rid, first) {
   <nav class="rtabs" role="tablist"><button role="tab" data-r="tab" data-v="chat" class="on">${ic('chat')}Söhbət<b class="bdg" id="cun"></b></button><button role="tab" data-r="tab" data-v="domino">${ic('tile')}Domino<b class="live" id="dlive" hidden></b></button><button class="audb" data-r="audio" id="audb"></button></nav>
   <div class="rmain"><div class="rchat" id="rch"></div><div class="rdom" id="rdom" hidden></div></div>
   <button class="peek" id="peek" data-r="tab" data-v="chat" hidden></button>
-  <footer class="rbar"><div class="mics"><button class="camb" data-r="cam" id="camb" aria-label="Kameranı aç">${ic('camoff')}</button><button class="micb" data-r="mic" id="micb" aria-label="Səsli söhbətə qoşul">${ic('micoff')}</button></div>
+  <footer class="rbar"><div class="mics"><button class="micb" data-r="mic" id="micb" aria-label="Səsli söhbətə qoşul">${ic('micoff')}</button></div>
     <form id="rform"><input name="t" maxlength="300" placeholder="Söhbət" autocomplete="off" enterkeyhint="send" aria-label="Mesaj yaz"><button class="ib sendb" aria-label="Göndər" data-keep>${ic('send')}</button></form>
     <div class="acts"><button class="ib" data-r="mention" aria-label="Kimisə qeyd et">${ic('at')}</button><button class="ib" data-r="img" aria-label="Şəkil göndər">${ic('img')}</button><button class="ib" data-r="inv" aria-label="Dost dəvət et">${ic('addu')}</button><button class="ib" data-r="share" aria-label="Linki paylaş">${ic('share')}</button><button class="ib" data-r="set" id="raccb" aria-label="Otaq ayarları">${ic('globe')}</button></div></footer>
   <div id="vsink" hidden></div>`;
@@ -233,14 +233,14 @@ function open(rid, first) {
     ids.forEach((id) => {
       const p = v.peers[id]; let e = $$('.vp', st).find((x) => x.dataset.id === id);
       if (!e) { e = document.createElement('button'); e.className = 'vp'; e.dataset.id = id; e.dataset.r = id === S.uid ? 'mute' : 'prof'; e.dataset.u = id; e.innerHTML = `<span class="vc"></span><small></small><i></i>`; st.append(e); }
-      const stm = v.linked && p.cam ? v.stream(id) : null, live = stm?.getVideoTracks().length, c = $('.vc', e), key = live ? 'v' + (p.sid || '') : 'a' + p.nick + p.ph;
-      if (c.dataset.k !== key) { c.dataset.k = key; if (live) { c.innerHTML = '<video autoplay muted playsinline></video>'; const vd = $('video', c); vd.srcObject = new MediaStream(stm.getVideoTracks()); vd.play().catch(() => {}); if (id === S.uid) vd.classList.add('flip'); } else c.innerHTML = av({ nick: p.nick, ph: p.ph }, 'l'); }
+      const c = $('.vc', e), key = 'a' + p.nick + p.ph; // yalnız səs: görüntü göstərilmir
+      if (c.dataset.k !== key) { c.dataset.k = key; c.innerHTML = av({ nick: p.nick, ph: p.ph }, 'l'); }
       $('small', e).textContent = id === S.uid ? 'Sən' : v.linked && !['connected', 'disconnected'].includes(v.state(id)) ? 'qoşulur…' : p.nick; $('i', e).innerHTML = ic(p.muted ? 'micoff' : 'mic');
       e.classList.toggle('muted', !!p.muted); e.classList.toggle('talk', v.talking(id) && !p.muted);
       e.setAttribute('aria-label', id === S.uid ? (p.muted ? 'Mikrofonunu aç' : 'Mikrofonunu bağla') : p.nick);
     });
     $('#micb').classList.toggle('on', v.joined); $('#micb').innerHTML = ic(v.joined ? 'mic' : 'micoff'); $('#micb').classList.toggle('wait', v.busy && !v.linked); $('#micb').setAttribute('aria-label', v.joined ? 'Mikrofondan düş' : 'Səsə qalx, hamı səni eşitsin');
-    $('#camb').classList.toggle('on', v.cam); $('#camb').innerHTML = ic(v.cam ? 'cam' : 'camoff'); $('#camb').setAttribute('aria-label', v.cam ? 'Kameranı bağla' : 'Kameranı aç'); volume();
+    volume();
   }
 
   /* ---- domino ---- */
@@ -253,6 +253,8 @@ function open(rid, first) {
     $('#rch').hidden = v !== 'chat'; $('#rdom').hidden = v !== 'domino'; box.classList.toggle('dom', v === 'domino'); $('#peek').hidden = true;
     if (v === 'chat') { X.unread = 0; chat.done = false; chat.html = ''; chat(); head(); } else requestAnimationFrame(() => X.dom.fit());
   }
+
+  swipe($('.rmain', box), (d) => { const v = d > 0 ? 'domino' : 'chat'; if (X.tab !== v) { tab(v); slideIn($(v === 'chat' ? '#rch' : '#rdom'), d); } });
 
   /* ---- düymələr ---- */
   const ctl = (f) => { if (!canCtl()) return toast('Bu otaqda mahnını yalnız sahibi idarə edir'); return f(); };
@@ -279,7 +281,7 @@ function open(rid, first) {
       $('[data-y]', s.el).onclick = async () => { s.close(); if (await sendInv(d.u)) chat(); };
     },
     share: () => shareLink((first.cinema?'Çayxanada birlikdə film izləyək: ':'Çayxanada birlikdə dinləyək: ') + (X.r.now?.title || ''), `${location.origin}/#room/${rid}`),
-    mic: async () => { if (X.voice.joined) return X.voice.leave(); if (await X.voice.join(false)) toast('Səsdəsən, otaqdakılar səni eşidir'); }, cam: () => X.voice.camera(), mute: () => (X.voice.joined ? X.voice.mute() : null),
+    mic: async () => { if (X.voice.joined) return X.voice.leave(); if (await X.voice.join(false)) toast('Səsdəsən, otaqdakılar səni eşidir'); }, mute: () => (X.voice.joined ? X.voice.mute() : null),
   };
   const setAcc = (v) => X.r.owner === S.uid && ACC[v] && update(at(`rooms/${rid}/cfg`), { acc: v, picked: true }).then(() => toast(ACC[v][2]));
   const sendInv = async (u) => { const ok = await invite(u, rid, X.r.now); if (ok && !X.r.banned?.[u]) (X.inv ||= new Set()).add(u); return ok; };

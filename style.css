@@ -232,3 +232,7 @@ button,input,textarea,select{font-family:inherit}
 #room.yt.aud:not(.min):not(.dom) .vid{order:3;width:80px;height:45px;margin:0;flex:none;border-radius:9px;overflow:hidden}
 #room.yt.aud:not(.min):not(.dom) .nowrap{flex:1;min-width:0}#room.yt.aud:not(.min):not(.dom) .nowline{display:flex;padding:0 2px 0 7px}.aud:not(.min):not(.dom) .nowline .ib{width:32px}
 .aud:not(.min):not(.dom) .bar{position:absolute;left:0;right:0;bottom:0}.aud:not(.min):not(.dom) .unlock{inset:0;width:100%;min-height:0;border-radius:0;justify-content:center}.aud:not(.min):not(.dom) .unlock span,.aud .nowr .ib{display:none}
+/* yalnız səs: bir böyük mikrofon */
+footer.rbar .mics{width:66px}footer.rbar .micb,#room.dom footer.rbar .micb{left:0;right:auto;bottom:-5px;width:60px;height:60px;border:0;box-shadow:0 2px 9px #0005}footer.rbar .micb .ic,#room.dom footer.rbar .micb .ic{width:31px;height:31px}
+#room.dom footer.rbar .mics{width:56px}#room.dom footer.rbar .micb{width:50px;height:50px;bottom:0}
+.sl1{animation:sl1 .22s ease-out}.sl-1{animation:slm1 .22s ease-out}@keyframes sl1{from{transform:translateX(46px);opacity:.2}}@keyframes slm1{from{transform:translateX(-46px);opacity:.2}}
