@@ -197,7 +197,6 @@ function backdrop(s, x) { let e = $('.pbg', s.el); if (!e) { e = document.create
 export function blurInto(e, x) {
   const mk = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; return [c, g]; };
   const paint = (f) => { const [a, ga] = mk(14), [b, gb] = mk(56); f(ga, 14); gb.drawImage(a, 0, 0, 56, 56); e.replaceChildren(b); };
-  if (x.src) { const i = new Image(); i.onload = () => paint((g, n) => g.drawImage(i, 0, 0, n, n)); i.src = x.src; return; }
   const h = hues(x); paint((g, n) => { const l = g.createLinearGradient(0, 0, n, n); l.addColorStop(0, `hsl(${h[0]} 72% 50%)`); l.addColorStop(1, `hsl(${h[1]} 70% 30%)`); g.fillStyle = l; g.fillRect(0, 0, n, n); });
   const ph = photoOf(x); if (ph) pic('p:' + ph, '/api/photo?id=' + encodeURIComponent(ph)).then((u) => { const i = new Image(); i.onload = () => paint((g, n) => g.drawImage(i, 0, 0, n, n)); i.src = u; }).catch(() => {});
 }

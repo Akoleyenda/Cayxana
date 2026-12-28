@@ -74,6 +74,7 @@ const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3" class="f"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
   micoff: '<rect x="9" y="3" width="6" height="11" rx="3" class="f"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3M4 3.500l16 17"/>',
   cam: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="3" class="f"/><path class="f" d="M16.500 11l5-3.200v8.400l-5-3.200z"/>',
+  camoff: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="3" class="f"/><path class="f" d="M16.500 11l5-3.200v8.400l-5-3.200z"/><path d="M4.500 3 21 20" stroke="#fff" stroke-width="4.500"/><path d="M3.500 3.500 20 20.500"/>',
   at: '<circle cx="12" cy="12" r="3.600"/><path d="M15.600 8.400v4.900c0 3.600 5 3 5-1.300A8.600 8.600 0 1 0 17 19"/>',
   img: '<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><circle cx="9" cy="9.800" r="1.400" class="f"/><path d="M4.500 17.500l5-4.500 3.500 3 3-2.500 4 3.500"/>',
   share: '<circle cx="6" cy="12" r="2.600" class="f"/><circle cx="17.500" cy="5.500" r="2.600" class="f"/><circle cx="17.500" cy="18.500" r="2.600" class="f"/><path d="M8 11l7.500-4.300M8 13l7.500 4.300"/>',

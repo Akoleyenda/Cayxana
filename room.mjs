@@ -6,6 +6,7 @@ import { mountDomino } from './domino.mjs';
 import { mountVoice } from './voice.mjs';
 import { openPicker } from './picker.mjs';
 import { openProfile, addFriend, invite, friendIds, blurInto } from './people.mjs';
+import { ambient, barColor } from './ambient.mjs';
 
 const box = $('#room');
 export const ACC = { all: ['globe', 'Hamıya açıq', 'Hamı otağa qoşula bilər'], friends: ['people', 'Yalnız dostlar', 'Yalnız otaq sahibinin dostları qoşula bilər'], invite: ['lock', 'Dəvətlə', 'Yalnız dəvət və ya linklə qoşulmaq olar'] };
@@ -48,7 +49,7 @@ let ytApi = null;
 const loadYT = () => (ytApi ||= new Promise((res) => { if (window.YT?.Player) return res(); window.onYouTubeIframeAPIReady = res; const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s); }));
 
 export async function enterRoom(rid) {
-  if (R?.rid === rid) { box.classList.remove('min'); document.body.classList.add('inroom'); document.body.classList.remove('hasmini'); setTimeout(() => R?.dom?.fit(), 50); return; }
+  if (R?.rid === rid) { box.classList.remove('min'); if ($('#rbg')?._bar) barColor($('#rbg')._bar); document.body.classList.add('inroom'); document.body.classList.remove('hasmini'); setTimeout(() => R?.dom?.fit(), 50); return; }
   if (R) await exitRoom();
   const r = (await get(at('rooms/' + rid)).catch(() => null))?.val();
   if (location.hash !== '#room/' + rid) return;
@@ -76,7 +77,7 @@ function open(rid, first) {
   <nav class="rtabs" role="tablist"><button role="tab" data-r="tab" data-v="chat" class="on">${ic('chat')}Söhbət<b class="bdg" id="cun"></b></button><button role="tab" data-r="tab" data-v="domino">${ic('tile')}Domino<b class="live" id="dlive" hidden></b></button></nav>
   <div class="rmain"><div class="rchat" id="rch"></div><div class="rdom" id="rdom" hidden></div></div>
   <button class="peek" id="peek" data-r="tab" data-v="chat" hidden></button>
-  <footer class="rbar"><div class="mics"><button class="micb" data-r="mic" id="micb" aria-label="Səsli söhbətə qoşul">${ic('mic')}</button><button class="camb" data-r="cam" id="camb" aria-label="Kameranı aç">${ic('cam')}</button></div>
+  <footer class="rbar"><div class="mics"><button class="camb" data-r="cam" id="camb" aria-label="Kameranı aç">${ic('camoff')}</button><button class="micb" data-r="mic" id="micb" aria-label="Səsli söhbətə qoşul">${ic('micoff')}</button></div>
     <form id="rform"><input name="t" maxlength="300" placeholder="Söhbət" autocomplete="off" enterkeyhint="send" aria-label="Mesaj yaz"><button class="ib sendb" aria-label="Göndər" data-keep>${ic('send')}</button></form>
     <div class="acts"><button class="ib" data-r="mention" aria-label="Kimisə qeyd et">${ic('at')}</button><button class="ib" data-r="img" aria-label="Şəkil göndər">${ic('img')}</button><button class="ib" data-r="inv" aria-label="Dost dəvət et">${ic('addu')}</button><button class="ib" data-r="share" aria-label="Linki paylaş">${ic('share')}</button><button class="ib" data-r="set" id="raccb" aria-label="Otaq ayarları">${ic('globe')}</button></div></footer>
   <div id="vsink" hidden></div>`;
@@ -120,7 +121,7 @@ function open(rid, first) {
   /* ---- başlıq və pleyer sətri ---- */
   function backdrop() { // fon oxunan mahnının şəklinin rənglərini alır
     const n = X.r.now, k = isVid(n?.vid) ? n.vid : '-', e = $('#rbg'); if (!e || e.dataset.k === k) return; e.dataset.k = k;
-    if (k === '-') e.replaceChildren(); else blurInto(e, { src: thumb(k) });
+    if (k === '-') e.replaceChildren(); else ambient(e, thumb(k), () => R === X && e.dataset.k === k);
   }
   function head() {
     backdrop();
@@ -192,8 +193,7 @@ function open(rid, first) {
     const fr = guests().slice(0, 12), link = `${location.host}/#room/${rid}`;
     return `<div class="intro">
       <button class="lnk" data-r="share">${ic('share')}<span class="cut">Dəvət linki: <u>${esc(link)}</u></span></button>
-      <p>${ic('addu')}<span>${first.cinema ? 'Birlikdə film izləmək' : 'Birlikdə dinləmək'} üçün dostlarını çağır</span></p>
-      <div class="invr"><button data-r="inv"><span class="av m icon">${ic('search')}</span><span>Axtar</span></button>${fr.map((f) => `<button data-r="pick" data-u="${esc(f)}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm ring', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}</div></div>`;
+      ${fr.length ? '' : '</div>'}${fr.length ? `<div class="invr"><button data-r="inv"><span class="av m icon">${ic('search')}</span><span>Axtar</span></button>${fr.map((f) => `<button data-r="pick" data-u="${esc(f)}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm ring', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}</div></div>` : ''}`;
   }
   function chat() {
     const el = $('#rch'); if (!el || X.dead) return; const stick = !chat.done || el.scrollHeight - el.scrollTop - el.clientHeight < 90;
@@ -201,8 +201,8 @@ function open(rid, first) {
     let prev = null;
     const lastNow = all.findLast?.((m) => m.k === 'now');
     const html = intro() + all.map((m) => {
-      if (m.k === 'join') { prev = null; const p = { nick: m.m.n, p: m.m.p }; return `<div class="nj ${m.m.uid === S.uid ? 'me' : ''}"><button class="avb" data-r="prof" data-u="${esc(m.m.uid)}" aria-label="${esc(m.m.n)}">${av(p, 's ring')}</button><span class="tag">${av(p, 'xs')}<b>${esc(m.m.n)}</b></span>qoşuldu</div>`; }
-      if (m.k === 'now') { prev = null; const n = X.r.now, cur = m === lastNow && n; return `<div class="nn nowr">${isVid(m.vid) ? `<img src="${thumb(m.vid)}" alt="">` : ic('play')}<span>${cur && n.paused ? 'Dayandırılıb: ' : 'İndi oxunur: '}<b>${esc(m.title)}</b></span>${cur ? `<button class="ib heart ${S.favs?.[n.vid] ? 'on' : ''}" data-r="fav" aria-label="Sevimlilərə əlavə et">${ic('heart')}</button>${canCtl() ? `<button class="ib" data-r="play" aria-label="${n.paused ? 'Oxut' : 'Dayandır'}">${ic(n.paused ? 'play' : 'pause')}</button><button class="ib" data-r="next" aria-label="Növbəti mahnı">${ic('skip')}</button>` : ''}` : ''}</div>`; }
+      if (m.k === 'join') { prev = null; const p = { nick: m.m.n, p: m.m.p }; return `<div class="nj ${m.m.uid === S.uid ? 'me' : ''}"><button class="avb" data-r="prof" data-u="${esc(m.m.uid)}" aria-label="${esc(m.m.n)}">${av(p, 's ring')}</button><span class="tag">${av(p, 'xs')}<b>${esc(m.m.n)}</b></span><span>qoşuldu</span></div>`; }
+      if (m.k === 'now') { prev = null; const n = X.r.now, cur = m === lastNow && n; return `<div class="nn nowr">${isVid(m.vid) ? `<img src="${thumb(m.vid)}" alt="">` : ic('play')}<span class="t2">${cur && n.paused ? 'Dayandırılıb: ' : 'İndi oxunur: '}<b>${esc(m.title)}</b></span>${cur ? `<button class="ib heart ${S.favs?.[n.vid] ? 'on' : ''}" data-r="fav" aria-label="Sevimlilərə əlavə et">${ic('heart')}</button>${canCtl() ? `<button class="ib" data-r="play" aria-label="${n.paused ? 'Oxut' : 'Dayandır'}">${ic(n.paused ? 'play' : 'pause')}</button><button class="ib" data-r="next" aria-label="Növbəti mahnı">${ic('skip')}</button>` : ''}` : ''}</div>`; }
       if (m.k === 'q') { prev = null; const q = queue().find((x) => x.key === m.key); return `<div class="nn">${ic('list')}<span>${esc(m.by)} növbəyə qoydu: <b>${esc(m.title)}</b></span>${q ? voteBtn(q) : ''}</div>`; }
       if (m.k === 'mic') { prev = null; return `<div class="nn">${ic('mic')}<span><b>${esc(m.nick)}</b> səsə qalxdı</span></div>`; }
       const mine = m.uid === S.uid, same = prev === m.uid; prev = m.uid;
@@ -238,7 +238,7 @@ function open(rid, first) {
       e.setAttribute('aria-label', id === S.uid ? (p.muted ? 'Mikrofonunu aç' : 'Mikrofonunu bağla') : p.nick);
     });
     $('#micb').classList.toggle('on', v.joined); $('#micb').innerHTML = ic(v.joined ? 'mic' : 'micoff'); $('#micb').classList.toggle('wait', v.busy && !v.linked); $('#micb').setAttribute('aria-label', v.joined ? 'Mikrofondan düş' : 'Səsə qalx, hamı səni eşitsin');
-    $('#camb').classList.toggle('on', v.cam); $('#camb').setAttribute('aria-label', v.cam ? 'Kameranı bağla' : 'Kameranı aç'); volume();
+    $('#camb').classList.toggle('on', v.cam); $('#camb').innerHTML = ic(v.cam ? 'cam' : 'camoff'); $('#camb').setAttribute('aria-label', v.cam ? 'Kameranı bağla' : 'Kameranı aç'); volume();
   }
 
   /* ---- domino ---- */
@@ -336,12 +336,12 @@ export async function wipe(rid) { // otağı və ona aid hər şeyi sil
   await remove(at('roomchat/' + rid)).catch(() => {}); await remove(at('tables/rm_' + rid)).catch(() => {}); await remove(at(`roomlive/${rid}/votes`)).catch(() => {});
   await remove(at('rooms/' + rid));
 }
-export function minimize() { if (!R) return; box.classList.add('min'); document.body.classList.remove('inroom'); document.body.classList.add('hasmini'); }
+export function minimize() { if (!R) return; box.classList.add('min'); barColor(); document.body.classList.remove('inroom'); document.body.classList.add('hasmini'); }
 export async function exitRoom(gone = false) {
   const X = R; if (!X) return; R = null; X.dead = true;
   X.subs.forEach((f) => { try { f(); } catch (e) {} });
   try { X.pl?.destroy(); } catch (e) {}
-  box.hidden = true; document.body.classList.remove('inroom', 'hasmini');
+  box.hidden = true; barColor(); document.body.classList.remove('inroom', 'hasmini');
   const v = X.voice?.destroy(), d = X.dom?.destroy(); box.innerHTML = ''; emit('home');
   await Promise.all([v, d]).catch(() => {});
   if (S.uid) update(at('online/' + S.uid), { room: null }).catch(() => {});
