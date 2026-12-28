@@ -10,10 +10,26 @@ const api = (key,path='',body) => fetch(endpoint+path,{
   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
   body:body?JSON.stringify(body):undefined
 });
+// Read-only readiness check. Never return session metadata to the caller.
+let probe, nextCheck=0;
+function ready(key) {
+  if(!key)return false;
+  if(!probe || Date.now()>=nextCheck){
+    nextCheck=Date.now()+300000;
+    probe=api(key).then(async r=>{
+      await r.body?.cancel();
+      return r.ok;
+    }).catch(()=>false);
+  }
+  return probe;
+}
 module.exports = async (req,res) => {
   res.setHeader('Cache-Control','private, no-store');
   const error=(n,msg)=>res.status(n).json({error:msg});
   const key=process.env.HYPERBEAM_API_KEY?.trim();
+  if(req.method==='GET' && req.query?.health==='1'){
+    return res.json({ready:await ready(key)});
+  }
   if(req.method!=='POST')return error(405,'POST tələb olunur');
   if(!key)return res.json({enabled:false});
   try {
