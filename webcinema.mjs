@@ -1,4 +1,5 @@
-import {S,$,sheet,ic,esc,copy,at,update,now,mmss,fail} from './core.mjs';
+import {mountBeam} from './beam.mjs';
+import {api,S,$,sheet,ic,esc,copy,at,update,now,mmss,fail} from './core.mjs';
 import {source,snapshot} from './sync.mjs';
 
 export function directVideo(value){
@@ -14,17 +15,18 @@ export function movieUrl(c){
   return c?.mode==='file'?directVideo(c.page):source(c?.page);
 }
 export function webMode(c){
-  return !window.CayCinema||c.mode==='file'||c.mode==='clock';
+  return c.mode==='beam'||!window.CayCinema||c.mode==='file'||c.mode==='clock';
 }
 export function browse(create){
   const s=sheet(`<h2>Brauzer</h2><form class="filmform">
     <label class="find">${ic('globe')}<input type="url" inputmode="url" aria-label="Film linki" placeholder="Film linkini yapışdır" required maxlength="1024" autocomplete="off"></label>
-    <p class="hint">FilmMakinesi ayrıca vərəqdə açılır. FilmMakinesi və HDFilmCehennemi üçün ortaq geri sayım var. Videonu hər kəs özü başladır.</p>
+    <p class="hint">${S.admin?'Ortaq brauzer aktivdirsə, film otaqda açılacaq.':'FilmMakinesi ayrıca vərəqdə açılır. Videonu hər kəs özü başladır.'}</p>
     <p class="hint">Avtomatik sinxron üçün açıq MP4 və ya WebM linki daxil et. Link otaqda paylaşılacaq.</p>
     <p role="alert" hidden></p><button class="btn wide">Davam et</button></form>`,{label:'Brauzer'});
   const input=s.body.querySelector('input');
   input.focus();
-  s.body.querySelector('form').onsubmit=e=>{
+  let closed=false; s.sub(()=>{closed=true;});
+  s.body.querySelector('form').onsubmit=async e=>{
     e.preventDefault();
     const value=input.value.trim(), file=directVideo(value);
     const page=file||source(value);
@@ -35,8 +37,17 @@ export function browse(create){
     }
     const name=new URL(page).pathname.split('/').filter(Boolean).pop();
     const title='Kino · '+name.replace(/\.(mp4|webm)$/i,'').replace(/[-_]/g,' ').slice(0,96);
+    let beam=false;
+    if(!file && S.admin){
+      const next=s.body.querySelector('button');
+      if(next.disabled)return;
+      next.disabled=true;
+      try{beam=(await api('/api/hyperbeam',{action:'status'})).enabled;}
+      catch{next.disabled=false;const err=s.body.querySelector('[role=alert]');err.hidden=false;err.textContent='Serveri yoxlamaq alınmadı.';return;}
+      if(closed)return;
+    }
     s.close();
-    create({title,movie:{page,title,mode:file?'file':'clock',dur:0,paused:true,pos:0,startAt:now()}});
+    create({title,movie:{page,title,mode:file?'file':beam?'beam':'clock',dur:0,paused:true,pos:0,startAt:now()}});
   };
 }
 
@@ -62,6 +73,10 @@ export function mountWeb(X){
   external.innerHTML=ic('globe');external.setAttribute('aria-label','Ayrıca vərəqdə aç');
   const openPage=()=>window.open(page,'_blank','noopener,noreferrer');
   external.onclick=openPage;
+  if(c.mode==='beam'){
+    external.hidden=true;
+    return mountBeam(X,slot,controls,box);
+  }
   let video=null,blocked=false,error=false,opened=false;
   const publish=()=>{
     if(!video||!host()||!Number.isFinite(video.duration)||video.duration<=0||video.seeking)return;
