@@ -102,6 +102,7 @@ const P = {
   sound: '<path class="f" d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.300 4.300 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
   spark: '<path class="f" d="M12 2.500l2.200 7.300 7.300 2.200-7.300 2.200L12 21.500l-2.200-7.300L2.500 12l7.300-2.200z"/>',
   shield: '<path d="M12 3l7.500 2.800v5.700c0 4.700-3.200 7.900-7.500 9.500-4.300-1.600-7.500-4.800-7.500-9.500V5.800z"/><path d="M8.800 12l2.200 2.200 4.200-4.400"/>',
+  pencil: '<path d="M4 20l1-4.500L16.500 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.500 19z"/>',
   dots: '<circle cx="12" cy="5" r="2.1" class="f" stroke="none"/><circle cx="12" cy="12" r="2.1" class="f" stroke="none"/><circle cx="12" cy="19" r="2.1" class="f" stroke="none"/>',
   wave: '<circle cx="12" cy="12" r="9.2"/><path d="M8 10.5v3M10.700 8.500v7M13.400 9.700v4.600M16 11v2"/>',
   tick: '<path d="M6 12.500l4 4L18 7.500"/>', ticks: '<path d="M2.500 12.500l4 4L14.500 7.500M11 15.500l1 1L20.500 7.500"/>',
@@ -148,8 +149,11 @@ export function av(u, cls = '', dot = '') {
   const h = hues(u);
   return `<span class="av ${cls}" style="--h1:${h[0]};--h2:${h[1]}"><em>${esc([...n][0].toLocaleUpperCase('az'))}</em>${ph && /^[\w-]+:[\w-]+$/.test(ph) ? picTag('p:' + ph, '/api/photo?id=' + encodeURIComponent(ph)) : ''}${dot ? `<i class="dot ${dot}"></i>` : ''}</span>`;
 }
-const users = new Map();
-export function getUser(uid, fresh = false) { if (fresh || !users.has(uid)) users.set(uid, get(at('users/' + uid)).then((s) => (s.exists() ? { ...s.val(), uid } : null)).catch(() => { users.delete(uid); return null; })); return users.get(uid); }
+export const users = new Map();
+// login: giriş nicki (dəyişmir); nick: görünən ad, sahibi istədiyi vaxt dəyişir
+export const named = (v) => ({ ...v, login: v.nick, nick: v.name || v.nick });
+export const mkey = (n) => [...String(n || '').replace(/[^\p{L}\d_]/gu, '_')].slice(0, 20).join(''); // söhbətdə @qeyd üçün: boşluqsuz
+export function getUser(uid, fresh = false) { if (fresh || !users.has(uid)) users.set(uid, get(at('users/' + uid)).then((s) => (s.exists() ? named({ ...s.val(), uid }) : null)).catch(() => { users.delete(uid); return null; })); return users.get(uid); }
 export async function api(path, body, method = 'POST') {
   const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Server cavab vermədi'); return j;

@@ -1,7 +1,7 @@
 import {mountCinema,cinemaRoom} from './cinema.mjs';
 import {movieUrl} from './webcinema.mjs';
 // Otaq: birgə YouTube, söhbət, səs, domino. Otaqdan çıxmadan başqa səhifələrə keçmək olur (kiçik pleyer).
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen, swipe, slideIn } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen, swipe, slideIn, mkey } from './core.mjs';
 import { mountDomino } from './domino.mjs';
 import { mountVoice } from './voice.mjs';
 import { openPicker } from './picker.mjs';
@@ -111,7 +111,7 @@ function open(rid, first) {
     const lastOld = X.chat.at(-1)?.id; X.chat = a; const fresh = a.at(-1);
     if (X.first && fresh && fresh.id !== lastOld && fresh.uid !== S.uid && !S.ignore[fresh.uid]) {
       if (X.tab !== 'chat' || box.classList.contains('min')) { X.unread++; peek(fresh); }
-      if (fresh.text?.includes('@' + S.me.nick)) { navigator.vibrate?.(60); notify(fresh.nick + ' səni qeyd etdi', fresh.text, 'room/' + rid); }
+      if (fresh.text?.includes('@' + mkey(S.me.nick))) { navigator.vibrate?.(60); notify(fresh.nick + ' səni qeyd etdi', fresh.text, 'room/' + rid); }
     }
     X.first = true; chat(); head();
   }, () => {}));
@@ -189,7 +189,7 @@ function open(rid, first) {
   const tick = setInterval(() => { sync(); const n = X.r.now, d = n?.dur || X.dur; $('#rbar').style.width = n && d ? Math.min(100, posOf(n) / d * 100) + '%' : '0'; }, 1500); sub(() => clearInterval(tick));
 
   /* ---- söhbət ---- */
-  const mark = (t) => esc(t).replace(/@([\p{L}\d_]{3,15})/gu, (m, n) => `<b class="men ${n === S.me.nick ? 'me' : ''}">${m}</b>`).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
+  const mark = (t) => esc(t).replace(/@([\p{L}\d_]{2,20})/gu, (m, n) => `<b class="men ${n === mkey(S.me.nick) ? 'me' : ''}">${m}</b>`).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
   const guests = () => friendIds().filter((f) => canInvite(X.r, f))
     .sort((a, b) => Number(!!S.online[b]) - Number(!!S.online[a]));
   function intro() {
@@ -273,7 +273,7 @@ function open(rid, first) {
     song: () => { if (!canAdd()) return toast('Bu otaqda mahnını yalnız sahibi əlavə edir'); openPicker({ title: 'Mahnı əlavə et', nowBtn: canCtl(), recent: hist(X.r.now), onPick: add }); },
     queue: () => queueSheet(), who: () => whoSheet(), set: () => setSheet(),
     prof: (d) => openProfile(d.u), view: (d, el) => sheet(`<img class="full" src="${el.src}" alt="Şəkil">`, { cls: 'viewer', label: 'Şəkil' }),
-    mention: () => { const ms = members(X.r).filter((m) => m.uid !== S.uid); if (!ms.length) return toast('Otaqda hələ səndən başqa heç kim yoxdur'); const s = sheet(`<h2>Kimi qeyd edək?</h2><div class="rows">${ms.map((m) => `<button class="row" data-n="${esc(m.n)}">${av(m)}<b>${esc(m.n)}</b></button>`).join('')}</div>`, { label: 'Qeyd et' }); s.body.onclick = (e) => { const b = e.target.closest('[data-n]'); if (!b) return; s.close(); form.t.value = (form.t.value + ' @' + b.dataset.n + ' ').trimStart(); setTimeout(() => form.t.focus(), 60); }; },
+    mention: () => { const ms = members(X.r).filter((m) => m.uid !== S.uid); if (!ms.length) return toast('Otaqda hələ səndən başqa heç kim yoxdur'); const s = sheet(`<h2>Kimi qeyd edək?</h2><div class="rows">${ms.map((m) => `<button class="row" data-n="${esc(mkey(m.n))}">${av(m)}<b>${esc(m.n)}</b></button>`).join('')}</div>`, { label: 'Qeyd et' }); s.body.onclick = (e) => { const b = e.target.closest('[data-n]'); if (!b) return; s.close(); form.t.value = (form.t.value + ' @' + b.dataset.n + ' ').trimStart(); setTimeout(() => form.t.focus(), 60); }; },
     img: () => pickFile(async (f) => { try { const img = await shrink(f); tab('chat'); await say('Şəkil', { img }); } catch (e) { if (typeof e === 'string') toast(e); } }),
     inv: () => invSheet(),
     pick: (d) => { // dostun şəklinə toxunanda: Dəvət et / Bağla

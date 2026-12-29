@@ -43,7 +43,7 @@ module.exports = async (req, res) => {
     const [user, blocked, box, fr, list] = await Promise.all([val('users/' + uid), val(`ignore/${b.to}/${uid}`), val(`inbox/${b.to}/${uid}`), val(`friends/${b.to}/${uid}`), val('pushTokens/' + b.to)]);
     if (!user?.nick || user.banned || user.muted || blocked) return res.status(403).json({ error: 'İcazə yoxdur' });
     if (!list) return res.json({ sent: 0 });
-    const now = Date.now(), nick = cut(user.nick, 20); let m = null;
+    const now = Date.now(), nick = cut(user.name || user.nick, 20); let m = null;
     if (b.kind === 'dm' && fr === 'ok' && now - (box?.ts || 0) < FRESH && box.unread) m = { title: nick, body: cut(box.last, 140), hash: 'chat/' + uid };
     if (b.kind === 'inv' && fr === 'ok' && now - (box?.inv?.ts || 0) < FRESH && KEY.test(box.inv.rid || '')) m = { title: nick + ' səni otağa çağırır', body: cut(box.inv.title, 120) || 'Birlikdə dinləyək', hash: 'room/' + box.inv.rid };
     if (b.kind === 'fr' && fr === 'got') m = { title: 'Yeni dostluq təklifi', body: nick + ' səninlə dost olmaq istəyir', hash: 'friends' };

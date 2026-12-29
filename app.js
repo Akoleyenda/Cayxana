@@ -1,6 +1,6 @@
 import {choose,cinemaRoom} from './cinema.mjs';
 // Çayxana: giriş, sessiya, ana səhifə, yönləndirmə.
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, auth, A, $, $$, esc, thumb, isVid, toast, fail, errText, prefs, store, ic, LOGO, GLASS, av, sheet, go, sheetOpen, closeSheet, mmss, clean, notify, ytId, country, swipe, slideIn } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, serverTimestamp, runTransaction, auth, A, $, $$, esc, thumb, isVid, toast, fail, errText, prefs, store, ic, LOGO, GLASS, av, sheet, go, sheetOpen, closeSheet, mmss, clean, notify, ytId, country, swipe, slideIn, named } from './core.mjs';
 import { initPush, enablePush, disablePush, pushState, takeLater } from './push.mjs';
 import { ACC, accOf, members, posOf, mayJoin, currentRoom, createRoom, enterRoom, exitRoom, minimize, wipe } from './room.mjs';
 import { openPicker } from './picker.mjs';
@@ -64,7 +64,7 @@ async function start(u) {
   w('users/' + uid, (v) => {
     if (!v?.nick) { if (!registering) { A.signOut(auth); setTimeout(() => login('Profil tapılmadı. Yenidən qeydiyyatdan keç.'), 300); } return; }
     if (v.banned && !S.admin) { exitRoom(); remove(at('online/' + uid)).catch(() => {}); S.me = null; root.innerHTML = `<div class="login"><div class="hero">${LOGO}<h2>Hesabın bağlanıb</h2><p>Səhv olduğunu düşünürsənsə, adminlə əlaqə saxla.</p><button class="btn" id="bo">Çıxış</button></div></div>`; $('#bo').onclick = () => A.signOut(auth); return; }
-    S.me = { ...v, uid }; emit('me'); if (first) { first = false; ready(uid, w); }
+    S.me = named({ ...v, uid }); emit('me'); if (first) { first = false; ready(uid, w); }
   });
 }
 function ready(uid, w) {
@@ -168,7 +168,7 @@ function home() {
   function bars() { $$('.pr', hl).forEach((e) => { const n = S.rooms?.[e.dataset.id]?.now; e.style.width = n?.dur ? Math.min(100, posOf(n) / n.dur * 100) + '%' : '0'; }); }
   const t = setInterval(bars, 2000); sub(() => clearInterval(t)); let raf = 0; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => root.dataset.p === 'home' && draw()); };
   ['home', 'people', 'me'].forEach((e) => sub(on(e, later)));
-  inp.oninput = () => { q = inp.value.trim().toLocaleLowerCase('az'); found = null; draw(); clearTimeout(ft); if (q.length > 2 && !/[.#$[\]/]/.test(q)) ft = setTimeout(async () => { const u = await findNick(q); if (u) { found = u; need([u]); draw(); } }, 400); };
+  inp.oninput = () => { q = inp.value.trim().toLocaleLowerCase('az'); found = null; draw(); clearTimeout(ft); if (q.length > 2 && !/[.#$[\]/]/.test(q)) ft = setTimeout(async () => { const v = q, u = await findNick(inp.value); if (u && v === q) { found = u; need([u]); draw(); } }, 400); };
   const fresh = (x) => { const p = openPicker({ title: 'Nə dinləyirik?', q: x, onPick: (v) => createRoom(v) }); return p; };
   inp.onkeydown = (e) => { if (e.key === 'Enter' && inp.value.trim()) { inp.blur(); fresh(inp.value.trim()); } };
   const H = {
