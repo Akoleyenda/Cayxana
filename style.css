@@ -1,5 +1,8 @@
+@font-face{font-family:Shantell;src:url(/fonts/shantell-latin.woff2) format('woff2');font-weight:300 800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Shantell;src:url(/fonts/shantell-latin-ext.woff2) format('woff2');font-weight:300 800;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1EFF,U+20A0-20AB,U+20AD-20C0}
+@font-face{font-family:Shantell;src:url(/fonts/shantell-cyrillic.woff2) format('woff2');font-weight:300 800;font-display:swap;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 :root{--ink:#160a14;--nar:#c4163f;--cay:#ff9d3b;--cay2:#ffc65c;--xezer:#13908f;--txt:#fff7ee;--dim:#fff7eeb8;--line:#ffffff1c;--glass:#1a0a1696;--solid:#241320;--ok:#5fe08a;--gold:#ffc65c;--gold-t:#ffd98c;
-  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--ff:-apple-system,sans-serif;--disp:var(--ff);color-scheme:dark}
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--ff:Shantell,-apple-system,sans-serif;--disp:var(--ff);color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overscroll-behavior:none}html{background:var(--ink)}
 body{font:500 13px/1.4 var(--ff);color:var(--txt);-webkit-text-size-adjust:100%}
@@ -221,7 +224,7 @@ footer.rbar .micb{position:absolute;right:-3px;bottom:32.5px;width:32.5px;height
 #room .rmain{padding:0}.rchat{padding-bottom:22.5px}
 #room.dom footer.rbar .camb{width:52px;height:52px;bottom:-1px}#room.dom footer.rbar .camb .ic{width:27px;height:27px}#room.dom footer.rbar .micb{width:30px;height:30px;bottom:23px;right:10px}#room.dom footer.rbar .micb .ic{width:17px;height:17px}
 
-/* telefonun öz şrifti; ölçülər 14% kiçikdir ki, ekrana çox şey sığsın */
+/* əl yazısı şrifti (Shantell Sans); ölçülər 14% kiçikdir ki, ekrana çox şey sığsın */
 button,input,textarea,select{font-family:inherit}
 /* tək səs: video nazik zolağa yığılır */
 .audi,#room.dom .rtabs .audb,#room:not(.yt) .audb{display:none}
