@@ -7,6 +7,7 @@ import { mountVoice } from './voice.mjs';
 import { openPicker } from './picker.mjs';
 import { openProfile, addFriend, invite, friendIds, blurInto } from './people.mjs';
 import { ambient, barColor } from './ambient.mjs';
+import { STATIONS, isStation, stationNow, stationNext, withStation, dropSong } from './radio.mjs';
 
 const box = $('#room');
 export const ACC = { all: ['globe', 'Hamıya açıq', 'Hamı otağa qoşula bilər'], friends: ['people', 'Yalnız dostlar', 'Yalnız otaq sahibinin dostları qoşula bilər'], invite: ['lock', 'Dəvətlə', 'Yalnız dəvət və ya linklə qoşulmaq olar'] };
@@ -58,15 +59,16 @@ export async function enterRoom(rid) {
   if (r.banned?.[S.uid]) { toast('Yalnız otaq sahibi səni yenidən dəvət edə bilər'); return go('home'); }
   if (!mayJoin(rid, r)) { toast('Bu otaq yalnız sahibinin dostları üçündür'); return go('home'); }
   if(r.cinema && !movieUrl(r.cinema)) {toast('Bu köhnə otaq artıq dəstəklənmir');return go('home');}
-  open(rid, cinemaRoom(r));
+  open(rid, withStation(rid, cinemaRoom(r)));
 }
 
 function open(rid, first) {
   const X = R = { rid, r: first, subs: [], notes: [], chat: [], votes: {}, tab: 'chat', unread: 0, ready: false, loaded: null, quiet: 0, dur: 0, dom: null, voice: null, t0: now(), dead: false };
   const sub = (f) => X.subs.push(f), mref = at(`rooms/${rid}/members/${S.uid}`);
   const owner = () => X.r.owner === S.uid || S.admin, here = () => !!X.r.members?.[X.r.owner];
-  const canCtl = () => owner() || X.r.cfg?.ctl !== 'owner' || !here();
-  const canAdd = () => !first.cinema && (owner() || X.r.cfg?.add !== 'owner' || !here());
+  const stn = isStation(rid) ? STATIONS[rid] : null; // daimi otaq: mahnını heç kim keçmir, dayandırmır
+  const canCtl = () => !stn && (owner() || X.r.cfg?.ctl !== 'owner' || !here());
+  const canAdd = () => !first.cinema && !stn && (owner() || X.r.cfg?.add !== 'owner' || !here());
   box.hidden = false; box.className = first.cinema ? '' : 'yt'; document.body.classList.add('inroom'); document.body.classList.remove('hasmini');
   box.innerHTML = `<div class="rbg" id="rbg" aria-hidden="true"></div>
   <header class="rhead"><button class="ib" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button><button class="ib" data-r="queue" aria-label="Mahnı növbəsi">${ic('list')}<b class="bdg" id="rqn"></b></button>
@@ -90,7 +92,7 @@ function open(rid, first) {
 
   let known = null; const metNow = new Set();
   sub(onValue(at('rooms/' + rid), (s) => {
-    if (X.dead) return; const v = cinemaRoom(s.val());
+    if (X.dead) return; const v = withStation(rid, cinemaRoom(s.val()));
     if (!v?.owner) { toast('Otaq bağlandı'); exitRoom(true); if (location.hash === '#room/' + rid) go('home'); return; }
     const old = X.r; X.r = v; X.castUpdate?.();
     if (v.banned?.[S.uid]) { toast('Otaqdan qovuldun. Yalnız otaq sahibi səni geri çağıra bilər.'); exitRoom(); if (location.hash === '#room/' + rid) go('home'); return; }
@@ -132,7 +134,7 @@ function open(rid, first) {
     const n = X.r.now, q = queue(), ms = members(X.r);
     $('#rqn').textContent = q.length || ''; $('#rn').textContent = ms.length; $('#cun').textContent = X.unread || '';
     $('#ridle').hidden = !!n; $('#rt').textContent = n?.title || 'Mahnı yoxdur';
-    $('#rs').textContent = n ? `${n.paused ? 'Dayandırılıb · ' : ''}${n.by || 'Avto'} qoşub` : 'Yuxarıdan axtarıb seç';
+    $('#rs').textContent = n ? stn ? `${stn.n} · daimi otaq` : `${n.paused ? 'Dayandırılıb · ' : ''}${n.by || 'Avto'} qoşub` : 'Yuxarıdan axtarıb seç';
     $('#rplay').innerHTML = ic(n && !n.paused ? 'pause' : 'play'); $('#rplay').setAttribute('aria-label', n && !n.paused ? 'Dayandır' : 'Oxut');
     $('#rplay').disabled = $('#rnext').disabled = !n || !canCtl(); $('#rfav').disabled = !n; $('#rfav').classList.toggle('on', !!(n && S.favs?.[n.vid]));
     const nx = q[0], nl = $('#rnx'); nl.hidden = !nx; if (nx) nl.innerHTML = `<small>Növbəti</small><b>${esc(nx.title)}</b>${voteBtn(nx)}`;
@@ -164,7 +166,7 @@ function open(rid, first) {
   }
   let advancing = null;
   async function advance(from) {
-    if (advancing === from || X.dead) return; advancing = from;
+    if (stn || advancing === from || X.dead) return; advancing = from;
     try {
       const nx = queue()[0] || await auto(), h = hist(X.r.now);
       const tx = await runTransaction(at(`rooms/${rid}/now`), (c) => { if ((c?.vid || null) !== (from || null)) return; return nx ? track(nx, h) : null; });
@@ -182,11 +184,11 @@ function open(rid, first) {
         if (e.data === 2 && !n.paused) { if (canCtl()) update(at(`rooms/${rid}/now`), { paused: true, pos: pl.getCurrentTime() }).catch(() => {}); }
         else if (e.data === 1 && n.paused) { if (canCtl()) update(at(`rooms/${rid}/now`), { paused: false, startAt: now() - pl.getCurrentTime() * 1000 }).catch(() => {}); else { quiet(); pl.pauseVideo(); } }
       },
-      onError: () => { const n = X.r.now; if (n) { toast('Bu video burada açılmır, növbətiyə keçilir'); setTimeout(() => advance(n.vid), 1500); } },
+      onError: () => { const n = X.r.now; if (n) { if (stn) return toast('Bu mahnı burada açılmır, növbəti mahnı gözlənilir'); toast('Bu video burada açılmır, növbətiyə keçilir'); setTimeout(() => advance(n.vid), 1500); } },
     } });
   });
   if(first.cinema)sub(mountCinema(X));
-  const tick = setInterval(() => { sync(); const n = X.r.now, d = n?.dur || X.dur; $('#rbar').style.width = n && d ? Math.min(100, posOf(n) / d * 100) + '%' : '0'; }, 1500); sub(() => clearInterval(tick));
+  const tick = setInterval(() => { if (stn) { const n = stationNow(rid), o = X.r.now; if (n?.vid !== o?.vid) { X.r.now = n; X.dur = 0; if (n) X.notes.push({ ts: now(), k: 'now', vid: n.vid, title: n.title, by: n.by }); head(); chat(); emit('roomx'); } } sync(); const n = X.r.now, d = n?.dur || X.dur; $('#rbar').style.width = n && d ? Math.min(100, posOf(n) / d * 100) + '%' : '0'; }, 1500); sub(() => clearInterval(tick));
 
   /* ---- söhbət ---- */
   const mark = (t) => esc(t).replace(/@([\p{L}\d_]{2,20})/gu, (m, n) => `<b class="men ${n === mkey(S.me.nick) ? 'me' : ''}">${m}</b>`).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
@@ -194,7 +196,7 @@ function open(rid, first) {
     .sort((a, b) => Number(!!S.online[b]) - Number(!!S.online[a]));
   function intro() {
     const fr = guests().slice(0, 12), link = `${location.host}/#room/${rid}`;
-    return `<div class="intro">
+    return `<div class="intro">${stn ? `<p>${ic(stn.i)}<span><b>${stn.n}</b> · daimi otaq<br><small>${stn.d}. Mahnılar özü növbə ilə gedir.</small></span></p>` : ''}
       <button class="lnk" data-r="share">${ic('share')}<span class="cut">Dəvət linki: <u>${esc(link)}</u></span></button>
       ${fr.length ? '' : '</div>'}${fr.length ? `<div class="invr"><button data-r="inv"><span class="av m icon">${ic('search')}</span><span>Axtar</span></button>${fr.map((f) => `<button data-r="pick" data-u="${esc(f)}" class="${X.inv?.has(f) ? 'done' : ''}">${av(S.online[f] || S.fr?.[f] || { nick: '?' }, 'm ring', S.online[f] ? 'on' : '')}<span>${X.inv?.has(f) ? 'Göndərildi' : esc(S.online[f]?.nick || S.fr?.[f]?.nick || '…')}</span></button>`).join('')}</div></div>` : ''}`;
   }
@@ -270,8 +272,8 @@ function open(rid, first) {
     fav: () => { const n = X.r.now; if (!n) return; const was = !!S.favs?.[n.vid]; return set(at(`favs/${S.uid}/${n.vid}`), was ? null : { title: n.title, ts: serverTimestamp() }).then(() => { toast(was ? 'Sevimlilərdən çıxarıldı' : 'Sevimlilərə əlavə olundu'); if (!was) H.react(); }); },
     vote: (d) => { const q = queue().find((x) => x.key === d.k); if (q) return set(at(`roomlive/${rid}/votes/${q.key}/${S.uid}`), q.my ? null : 1); },
     react: () => set(at(`roomlive/${rid}/react/${S.uid}`), { e: prefs.react, ts: serverTimestamp() }),
-    song: () => { if (!canAdd()) return toast('Bu otaqda mahnını yalnız sahibi əlavə edir'); openPicker({ title: 'Mahnı əlavə et', nowBtn: canCtl(), recent: hist(X.r.now), onPick: add }); },
-    queue: () => queueSheet(), who: () => whoSheet(), set: () => setSheet(),
+    song: () => { if (stn) return toast('Burada mahnılar özü növbə ilə gedir. Öz mahnın üçün otaq aç.'); if (!canAdd()) return toast('Bu otaqda mahnını yalnız sahibi əlavə edir'); openPicker({ title: 'Mahnı əlavə et', nowBtn: canCtl(), recent: hist(X.r.now), onPick: add }); },
+    queue: () => (stn ? stationSheet() : queueSheet()), who: () => whoSheet(), set: () => setSheet(),
     prof: (d) => openProfile(d.u), view: (d, el) => sheet(`<img class="full" src="${el.src}" alt="Şəkil">`, { cls: 'viewer', label: 'Şəkil' }),
     mention: () => { const ms = members(X.r).filter((m) => m.uid !== S.uid); if (!ms.length) return toast('Otaqda hələ səndən başqa heç kim yoxdur'); const s = sheet(`<h2>Kimi qeyd edək?</h2><div class="rows">${ms.map((m) => `<button class="row" data-n="${esc(mkey(m.n))}">${av(m)}<b>${esc(m.n)}</b></button>`).join('')}</div>`, { label: 'Qeyd et' }); s.body.onclick = (e) => { const b = e.target.closest('[data-n]'); if (!b) return; s.close(); form.t.value = (form.t.value + ' @' + b.dataset.n + ' ').trimStart(); setTimeout(() => form.t.focus(), 60); }; },
     img: () => pickFile(async (f) => { try { const img = await shrink(f); tab('chat'); await say('Şəkil', { img }); } catch (e) { if (typeof e === 'string') toast(e); } }),
@@ -293,8 +295,13 @@ function open(rid, first) {
       else { await push(at(`rooms/${rid}/queue`), { vid: v.vid, title: v.title.slice(0, 140), ch: v.ch || '', by: S.me.nick, byUid: S.uid, ts: serverTimestamp() }); toast('Növbəyə əlavə olundu'); }
     } catch (e) { fail(e); }
   }
-  X.add = add; sub(on('addsong', (v) => (canAdd() ? add(v) : toast('Bu otaqda mahnını yalnız sahibi əlavə edir'))));
+  X.add = add; sub(on('addsong', (v) => (canAdd() ? add(v) : toast(stn ? 'Burada mahnılar özü növbə ilə gedir. Öz mahnın üçün otaq aç.' : 'Bu otaqda mahnını yalnız sahibi əlavə edir'))));
   function liveSheet(s, draw) { const f = () => draw(); s.sub(on('roomx', f)); s.sub(on('people', f)); draw(); }
+  function stationSheet() {
+    const s = sheet('', { label: 'Mahnı növbəsi' });
+    liveSheet(s, () => { const n = X.r.now; s.body.innerHTML = `<h2>${stn.n}</h2><p class="hint">Mahnılar özü növbə ilə gedir, hamı eyni anda eşidir.</p><div class="rows">${n ? `<div class="row cur"><img class="th" src="${thumb(n.vid)}" alt=""><div><b class="t2">${esc(n.title)}</b><small>İndi oxunur</small></div>${S.admin ? `<button class="ib" data-r4="${esc(n.vid)}" aria-label="Siyahıdan sil">${ic('trash')}</button>` : ''}</div>` : ''}${stationNext(rid, 12).map((x) => `<div class="row"><img class="th" src="${thumb(x.v)}" alt="" loading="lazy"><div><b class="t2">${esc(x.t)}</b><small>${mmss(x.d)}</small></div>${S.admin ? `<button class="ib" data-r4="${esc(x.v)}" aria-label="Siyahıdan sil">${ic('trash')}</button>` : ''}</div>`).join('') || '<p class="empty">Mahnılar hazırlanır.</p>'}</div>`; });
+    s.body.onclick = async (e) => { const b = e.target.closest('[data-r4]'); if (b && await ask('Mahnı siyahıdan silinsin?', 'Bu otaqda bir də oxunmayacaq.', 'Sil', true)) dropSong(rid, b.dataset.r4).then(() => setTimeout(() => emit('roomx'), 300)).catch(fail); };
+  }
   function queueSheet() {
     const s = sheet('', { label: 'Mahnı növbəsi' });
     liveSheet(s, () => { const q = queue(), n = X.r.now; s.body.innerHTML = `<h2>Növbə</h2><p class="hint">Oxa bas, səs ver: ən çox səs alan mahnı birinci oxunur.</p><button class="btn wide" data-r2="song">${ic('plus')}Mahnı əlavə et</button><div class="rows">${n ? `<div class="row cur"><img class="th" src="${thumb(n.vid)}" alt=""><div><b class="t2">${esc(n.title)}</b><small>İndi oxunur · ${esc(n.by || 'Avto')}</small></div>${canCtl() ? `<button class="ib" data-r2="play" aria-label="${n.paused ? 'Oxut' : 'Dayandır'}">${ic(n.paused ? 'play' : 'pause')}</button><button class="ib" data-r2="next" aria-label="Növbəti mahnı">${ic('skip')}</button>` : ''}</div>` : ''}${q.map((x) => `<div class="row"><img class="th" src="${thumb(x.vid)}" alt="" loading="lazy"><div><b class="t2">${esc(x.title)}</b><small>${esc(x.by)}</small></div>${voteBtn(x).replace('data-r=', 'data-r2=')}${canCtl() ? `<button class="ib" data-r2="now" data-k="${esc(x.key)}" aria-label="İndi oxut">${ic('play')}</button>` : ''}${canCtl() || x.byUid === S.uid ? `<button class="ib" data-r2="del" data-k="${esc(x.key)}" aria-label="Növbədən çıxar">${ic('x')}</button>` : ''}</div>`).join('') || '<p class="empty">Növbə boşdur. Mahnı bitəndə oxşar mahnı özü seçiləcək.</p>'}</div>`; });
@@ -318,12 +325,12 @@ function open(rid, first) {
     const s = sheet('', { label: 'Otaq ayarları' });
     liveSheet(s, () => { const c = X.r.cfg || {}, me = X.r.owner === S.uid, a = accOf(X.r), sg = (k, o) => `<div class="seg">${o.map(([v, l]) => `<button class="seg-b ${(c[k] || 'all') === v ? 'on' : ''}" data-c="${k}" data-v="${v}" ${me ? '' : 'disabled'}>${l}</button>`).join('')}</div>`;
       if (s.body.contains(document.activeElement) && document.activeElement.type === 'range') return;
-      s.body.innerHTML = `<h2>Otaq ayarları</h2>${me ? '' : '<p class="hint">Qaydaları yalnız otağın sahibi dəyişə bilər.</p>'}<h3>Kim qoşula bilər?</h3><div class="acc">${Object.entries(ACC).map(([k, v]) => `<button data-c="acc" data-v="${k}" class="${a === k ? 'on' : ''}" ${me ? '' : 'disabled'} aria-pressed="${a === k}">${ic(v[0])}<span>${v[1]}</span></button>`).join('')}</div>
-      <h3>Mahnı əlavə etmək</h3>${sg('add', [['all', 'Hamı'], ['owner', 'Yalnız sahibi']])}<h3>Dayandırmaq və keçmək</h3>${sg('ctl', [['all', 'Hamı'], ['owner', 'Yalnız sahibi']])}
-      <div class="card list"><label class="li"><span><b>Avto davam</b><small>Növbə bitəndə oxşar mahnı seçilsin</small></span><input type="checkbox" class="sw" data-c="auto" ${c.auto !== false ? 'checked' : ''} ${me ? '' : 'disabled'}></label>
+      s.body.innerHTML = `<h2>Otaq ayarları</h2>${stn ? '<p class="hint">Bu otaq həmişə hamıya açıqdır.</p>' : `${me ? '' : '<p class="hint">Qaydaları yalnız otağın sahibi dəyişə bilər.</p>'}<h3>Kim qoşula bilər?</h3><div class="acc">${Object.entries(ACC).map(([k, v]) => `<button data-c="acc" data-v="${k}" class="${a === k ? 'on' : ''}" ${me ? '' : 'disabled'} aria-pressed="${a === k}">${ic(v[0])}<span>${v[1]}</span></button>`).join('')}</div>
+      <h3>Mahnı əlavə etmək</h3>${sg('add', [['all', 'Hamı'], ['owner', 'Yalnız sahibi']])}<h3>Dayandırmaq və keçmək</h3>${sg('ctl', [['all', 'Hamı'], ['owner', 'Yalnız sahibi']])}`}
+      <div class="card list">${stn ? '' : `<label class="li"><span><b>Avto davam</b><small>Növbə bitəndə oxşar mahnı seçilsin</small></span><input type="checkbox" class="sw" data-c="auto" ${c.auto !== false ? 'checked' : ''} ${me ? '' : 'disabled'}></label>`}
       <label class="li"><span><b>Danışanları eşit</b><small>Kimsə səsə qalxanda səni də qoşur</small></span><input type="checkbox" class="sw" data-c="hear" ${prefs.hear ? 'checked' : ''}></label>
       <label class="li"><span><b>Mahnının səsi</b><small>Yalnız sənin telefonunda</small></span><input type="range" min="0" max="100" value="${prefs.vol}" data-c="vol"></label></div>
-      ${me || S.admin ? '<button class="btn wide red" data-c="kill">Otağı hamı üçün bağla</button>' : ''}`; });
+      ${!stn && (me || S.admin) ? '<button class="btn wide red" data-c="kill">Otağı hamı üçün bağla</button>' : ''}`; });
     s.body.addEventListener('input', (e) => { if (e.target.dataset.c === 'vol') { setPref('vol', +e.target.value); volume(); } });
     s.body.addEventListener('change', (e) => { if (e.target.dataset.c === 'hear') setPref('hear', e.target.checked); if (e.target.dataset.c === 'auto') set(at(`rooms/${rid}/cfg/auto`), e.target.checked).catch(fail); });
     s.body.addEventListener('click', async (e) => { const b = e.target.closest('button[data-c]'); if (!b) return; const { c, v } = b.dataset; if (c === 'acc') return setAcc(v)?.catch(fail); if (c === 'kill') { if (await ask('Otaq bağlansın?', 'Hamı otaqdan çıxacaq, söhbət silinəcək.', 'Bağla', true)) { await wipe(rid); } return; } set(at(`rooms/${rid}/cfg/${c}`), v).catch(fail); });
@@ -334,6 +341,8 @@ function open(rid, first) {
   // hər dəqiqə: otaqda keçən vaxt və dostlarla birlikdə keçən vaxt (profil statistikası)
   const mins = setInterval(() => { if (!members(X.r).some((m) => m.uid === S.uid)) return; set(at(`users/${S.uid}/stats/rmin`), increment(1)).catch(() => {}); for (const m of members(X.r)) if (S.friends[m.uid] === 'ok') update(at(`visits/${m.uid}/${S.uid}`), { t: increment(1) }).catch(() => {}); }, 60e3); sub(() => clearInterval(mins));
   if (!first.cinema && first.now) X.notes.push({ ts: now() - 1, k: 'now', vid: first.now.vid, title: first.now.title, by: first.now.by });
+  // daimi otaq heç vaxt silinmir: hamı çıxıbsa, qalan köhnə domino masasını yığ
+  if (stn && !members(first).some((m) => m.uid !== S.uid)) get(at('tables/rm_' + rid)).then((t) => { if (t.exists() && !Object.values(t.val().seats || {}).some((x) => x?.uid === S.uid) && !X.dead) remove(at('tables/rm_' + rid)); }).catch(() => {});
   X.notes.push({ ts: now(), k: 'join', m: { uid: S.uid, n: S.me.nick, p: S.me.photoId } });
   chat.done = false; head(); chat(); emit('home');
 }
