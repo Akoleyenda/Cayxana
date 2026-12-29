@@ -250,3 +250,5 @@ html,body,#app,#room,.prof .panel{touch-action:pan-y}.strip,.pals,.chips,.invr,.
 .sth{position:relative;width:74px;height:50px;border-radius:14px;overflow:hidden;background:#0008;flex:none;display:grid;place-items:center}.sth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.7)}.sth .eq{position:relative}
 .stt{flex:1;min-width:0}.stt b{display:block;font-weight:650;font-size:14.5px}.stt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}.stn em{font-style:normal;font-weight:700}.stn>.ic{width:18px;height:18px;opacity:.6}
 .intro p small{opacity:.75}
+/* uzun mahnı adı səhifəni ekrandan enli etməsin */
+.stns{grid-template-columns:minmax(0,1fr)}.stn{min-width:0;max-width:100%}html,body{max-width:100%;overflow-x:clip}
