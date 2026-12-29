@@ -8,6 +8,10 @@ module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
     const app = admin.apps.length ? admin.app() : admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)), databaseURL: DB_URL });
+    if (req.method === 'GET' && req.query.login !== undefined) { // girişdən əvvəl: etiketdən giriş nickini tapır (nicklər onsuz da açıqdır)
+      const t = String(req.query.login).toLowerCase(); if (!TAG.test(t)) return res.json({ nick: null });
+      const u = (await app.database().ref('tags/' + t).get()).val(); return res.json({ nick: u ? (await app.database().ref(`users/${u}/nick`).get()).val() : null });
+    }
     const tok = (req.headers.authorization || '').match(/^Bearer (.+)$/)?.[1], me = tok && await app.auth().verifyIdToken(tok).catch(() => null);
     if (!me) return res.status(401).json({ error: 'Giriş tələb olunur' });
     const db = app.database(), uid = me.uid, val = async (p) => (await db.ref(p).get()).val();

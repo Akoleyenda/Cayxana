@@ -19,21 +19,28 @@ function login(msg = '') {
   const reg = authTab === 'reg';
   root.innerHTML = `<div class="login"><div class="hero">${LOGO}<p>Dostlarınla eyni anda mahnı dinlə, danış, domino oyna.</p></div>
     <div class="lbox"><div class="seg"><button class="seg-b ${reg ? '' : 'on'}" data-l="login">Giriş</button>${S.settings.regOpen === false ? '' : `<button class="seg-b ${reg ? 'on' : ''}" data-l="reg">Qeydiyyat</button>`}</div>
-    <form class="col" id="lf"><label>Nick<input name="nick" maxlength="15" autocomplete="username" autocapitalize="off" required></label>
+    <form class="col" id="lf"><label>${reg ? 'Nick' : 'Nick və ya @etiket'}<input name="nick" maxlength="${reg ? 15 : 21}" autocomplete="username" autocapitalize="off" required></label>
       <label>Şifrə<input name="pass" type="password" ${reg ? 'minlength="6" autocomplete="new-password"' : 'autocomplete="current-password"'} required></label>
       ${reg ? `<label>Şifrə, təkrar<input name="pass2" type="password" minlength="6" autocomplete="new-password" required></label><div class="two"><div class="fld"><span>Cins</span><div class="seg"><button type="button" class="seg-b ${sex === 'K' ? 'on' : ''}" data-l="K">Kişi</button><button type="button" class="seg-b ${sex === 'Q' ? 'on' : ''}" data-l="Q">Qadın</button></div></div><label>Yaş<input name="age" type="number" inputmode="numeric" min="18" max="99" required></label></div><label class="chk"><input type="checkbox" name="ok" required><span>18 yaşım var. Təhqir, spam və reklam yazmayacağam.</span></label>` : ''}
       <p class="err" role="alert">${esc(msg)}</p><button class="btn wide">${reg ? 'Hesab yarat' : 'Daxil ol'}</button>${reg ? '' : '<button type="button" class="link" data-l="forgot">Şifrəni unutmusan?</button>'}</form></div></div>`;
   root.onclick = (e) => { const b = e.target.closest('[data-l]'); if (!b) return; const v = b.dataset.l; if (v === 'forgot') return forgot(); if (v === 'K' || v === 'Q') { sex = v; $$('[data-l=K],[data-l=Q]', root).forEach((x) => x.classList.toggle('on', x.dataset.l === v)); return; } authTab = v; login(); };
   $('#lf').onsubmit = (e) => { e.preventDefault(); (reg ? doReg : doLogin)(e.target); };
 }
-async function doLogin(f) { const er = $('.err', f), b = $('.btn', f); b.disabled = true; er.textContent = ''; try { await A.signInWithEmailAndPassword(auth, nickEmail(f.nick.value.trim()), f.pass.value); } catch (e) { er.textContent = errText(e); b.disabled = false; } }
+// Girişdə nick və ya etiket yazıla bilər; "@" ilə başlayırsa, yalnız etiketdir
+const tagNick = async (t) => { t = t.toLowerCase(); if (!/^[a-z][a-z0-9_]{2,19}$/.test(t)) return null; const r = await fetch('/api/name?login=' + t, { cache: 'no-store' }); if (!r.ok) throw 'Hazırda alınmadı, bir az sonra yoxla'; return (await r.json()).nick || null; };
+async function loginNick(v) {
+  v = v.trim(); if (v[0] === '@') { const n = await tagNick(v.slice(1).trim()); if (!n) throw 'Bu etiket tapılmadı'; return n; }
+  if (/[.#$[\]/]/.test(v) || !v || (await get(at('nicks/' + v.toLowerCase()))).exists()) return v;
+  return await tagNick(v).catch(() => null) || v;
+}
+async function doLogin(f) { const er = $('.err', f), b = $('.btn', f); b.disabled = true; er.textContent = ''; try { await A.signInWithEmailAndPassword(auth, nickEmail(await loginNick(f.nick.value)), f.pass.value); } catch (e) { er.textContent = errText(e); b.disabled = false; } }
 async function doReg(f) {
   const er = $('.err', f), b = $('.btn', f), nick = f.nick.value.trim(), age = parseInt(f.age.value, 10);
   if (!/^[\p{L}\d_]{3,15}$/u.test(nick)) return (er.textContent = 'Nick 3–15 simvol olsun: hərf, rəqəm və ya _');
   if (f.pass.value !== f.pass2.value) return (er.textContent = 'Şifrələr eyni deyil');
   b.disabled = true; er.textContent = '';
   try {
-    const key = nick.toLowerCase(); if ((await get(at('nicks/' + key))).exists()) throw 'Bu nick artıq tutulub';
+    const key = nick.toLowerCase(); if ((await get(at('nicks/' + key))).exists() || await tagNick(nick)) throw 'Bu nick artıq tutulub';
     registering = true; const { user } = await A.createUserWithEmailAndPassword(auth, nickEmail(nick), f.pass.value);
     try { await set(at('nicks/' + key), user.uid); } catch (e) { await A.deleteUser(user); throw 'Bu nick artıq tutulub'; }
     const id = await runTransaction(at('meta/lastId'), (v) => (v || 100000) + 1), p = `users/${user.uid}/`;
@@ -42,8 +49,8 @@ async function doReg(f) {
   } catch (e) { registering = false; er.textContent = errText(e); b.disabled = false; }
 }
 function forgot() {
-  const s = sheet(`<h2>Şifrəni bərpa et</h2><p class="hint">Nickini və əlaqə nömrəni yaz. Admin yoxlayıb sənə yeni şifrə verəcək.</p><form class="col"><label>Nick<input name="n" maxlength="15" minlength="3" required></label><label>Əlaqə<input name="c" maxlength="60" placeholder="WhatsApp nömrən" required></label><button class="btn wide">Adminə göndər</button></form>`, { label: 'Şifrəni bərpa et' });
-  $('form', s.el).onsubmit = async (e) => { e.preventDefault(); const n = e.target.n.value.trim(); try { await set(at('resetreq/' + n.toLowerCase()), { nick: n, c: e.target.c.value.trim(), ts: serverTimestamp() }); s.close(); toast('Göndərildi. Admin səninlə əlaqə saxlayacaq.'); } catch (x) { toast('Bu nick üçün istək artıq göndərilib. Bir az gözlə.'); } };
+  const s = sheet(`<h2>Şifrəni bərpa et</h2><p class="hint">Nickini və ya etiketini və əlaqə nömrəni yaz. Admin yoxlayıb sənə yeni şifrə verəcək.</p><form class="col"><label>Nick və ya @etiket<input name="n" maxlength="21" minlength="3" required></label><label>Əlaqə<input name="c" maxlength="60" placeholder="WhatsApp nömrən" required></label><button class="btn wide">Adminə göndər</button></form>`, { label: 'Şifrəni bərpa et' });
+  $('form', s.el).onsubmit = async (e) => { e.preventDefault(); let n; try { n = await loginNick(e.target.n.value); } catch (x) { return toast(errText(x)); } try { await set(at('resetreq/' + n.toLowerCase()), { nick: n, c: e.target.c.value.trim(), ts: serverTimestamp() }); s.close(); toast('Göndərildi. Admin səninlə əlaqə saxlayacaq.'); } catch (x) { toast('Bu nick üçün istək artıq göndərilib. Bir az gözlə.'); } };
 }
 
 /* ---------- sessiya ---------- */
