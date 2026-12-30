@@ -240,10 +240,25 @@ function sortable(body, done) {
 
 /* ---------- ana ekrana quraşdırmaq (brauzerin öz quraşdırması) ---------- */
 export const isApp = () => matchMedia('(display-mode:standalone)').matches || navigator.standalone === true;
+async function askInstall() { // brauzerin öz quraşdırma pəncərəsi
+  const e = window.__install; if (!e) return false; window.__install = null;
+  try { await e.prompt(); if ((await e.userChoice).outcome === 'accepted') toast('Çayxana quraşdırılır'); return true; } catch (x) { return false; }
+}
 async function install() {
-  const e = window.__install; if (e) { window.__install = null; try { e.prompt(); if ((await e.userChoice).outcome === 'accepted') toast('Çayxana quraşdırılır'); else window.__install = null; return; } catch (x) {} }
-  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), steps = ios ? ['Səhifəni Safari ilə aç', 'Aşağıdakı <b>Paylaş</b> düyməsinə bas', '<b>Ana ekrana əlavə et</b> seç'] : /SamsungBrowser/.test(ua) ? ['Aşağıda sağdakı <b>☰</b> menyusunu aç', '<b>Səhifəni əlavə et</b> seç', '<b>Ana ekran</b> seç, sonra <b>Əlavə et</b>'] : ['Brauzerin yuxarı sağındakı <b>⋮</b> menyusunu aç', '<b>Tətbiqi quraşdır</b> və ya <b>Ana ekrana əlavə et</b> seç', '<b>Quraşdır</b> düyməsinə bas'];
-  sheet(`<h2>Quraşdır</h2><ol class="ins">${steps.map((x) => `<li><span>${x}</span></li>`).join('')}</ol><p class="hint">Artıq quraşdırmısansa, ana ekranda Çayxana ikonunu tap.</p>`, { label: 'Quraşdır' });
+  if (await askInstall()) return;
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), inapp = !ios && /; wv\)|FBAN|FBAV|Instagram|TikTok|musical_ly/.test(ua), can = 'onbeforeinstallprompt' in window;
+  const steps = (l) => `<ol class="ins">${l.map((x) => `<li><span>${x}</span></li>`).join('')}</ol>`;
+  const manual = ios ? steps(['Səhifəni Safari ilə aç', 'Aşağıdakı <b>Paylaş</b> düyməsinə bas', '<b>Ana ekrana əlavə et</b> seç']) : /SamsungBrowser/.test(ua) ? steps(['Aşağıda sağdakı <b>☰</b> menyusunu aç', '<b>Səhifəni əlavə et</b> seç', '<b>Ana ekran</b> seç, sonra <b>Əlavə et</b>']) : steps(['Brauzerin yuxarı sağındakı <b>⋮</b> menyusunu aç', '<b>Tətbiqi quraşdır</b> və ya <b>Ana ekrana əlavə et</b> seç', '<b>Quraşdır</b> düyməsinə bas']);
+  if (inapp) return sheet(`<h2>Quraşdır</h2><p>Bu pəncərədən quraşdırmaq olmur. Çayxananı Chrome ilə aç, sonra yenə <b>Quraşdır</b> bas.</p><a class="btn wide" href="intent://${location.host}/#Intent;scheme=https;package=com.android.chrome;end">Chrome ilə aç</a>`, { label: 'Quraşdır' });
+  if (ios || !can) return sheet(`<h2>Quraşdır</h2>${ios ? '<p class="hint">iPhone düymə ilə quraşdırmağa icazə vermir, bunu özün etməlisən.</p>' : ''}${manual}`, { label: 'Quraşdır' });
+  const done = await Promise.resolve(navigator.getInstalledRelatedApps?.()).catch(() => null);
+  if (done?.length) return sheet('<h2>Artıq quraşdırılıb</h2><p>Telefonun ana ekranında və ya tətbiqlər siyahısında <b>Çayxana</b> ikonunu tap.</p>', { label: 'Quraşdır' });
+  // icazə hələ gəlməyib: gələn kimi düymə açılır
+  const s = sheet(`<h2>Quraşdır</h2><button class="btn wide" data-go disabled>Hazırlanır…</button><p class="hint" data-t>Brauzer icazə verən kimi düymə açılacaq, yarım dəqiqə çəkə bilər.</p><div data-m></div>`, { label: 'Quraşdır' }), b = $('[data-go]', s.el);
+  const ready = () => { if (!window.__install) return; b.disabled = false; b.textContent = 'Quraşdır'; $('[data-t]', s.el).textContent = 'Hazırdır, düyməyə bas.'; $('[data-m]', s.el).innerHTML = ''; };
+  const t = setTimeout(() => { if (window.__install) return; $('[data-t]', s.el).textContent = 'Brauzer hələ icazə vermir. Çayxana artıq quraşdırılıbsa, ikonu ana ekrandadır. Deyilsə, belə et:'; $('[data-m]', s.el).innerHTML = manual; }, 40e3);
+  addEventListener('installready', ready); s.sub(() => { clearTimeout(t); removeEventListener('installready', ready); }); ready();
+  b.onclick = async () => { b.disabled = true; await askInstall(); s.close(); };
 }
 
 /* ---------- statistika ---------- */

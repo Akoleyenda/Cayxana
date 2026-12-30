@@ -17,7 +17,7 @@
 <link rel="preload" href="/fonts/shantell-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script>
-addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__install=e});addEventListener('appinstalled',function(){window.__install=null});
+addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__install=e;dispatchEvent(new Event('installready'))});addEventListener('appinstalled',function(){window.__install=null});
 if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())document.documentElement.classList.add('native');if(/SamsungBrowser/.test(navigator.userAgent))document.documentElement.classList.add('sam');
 </script>
 </head>

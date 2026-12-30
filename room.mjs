@@ -1,7 +1,7 @@
 import {mountCinema,cinemaRoom} from './cinema.mjs';
 import {movieUrl} from './webcinema.mjs';
 // Otaq: birgə YouTube, söhbət, səs, domino. Otaqdan çıxmadan başqa səhifələrə keçmək olur (kiçik pleyer).
-import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen, swipe, slideIn, mkey } from './core.mjs';
+import { S, on, emit, now, at, get, set, update, push, remove, onValue, onDisconnect, increment, serverTimestamp, runTransaction, query, limitToLast, $, $$, esc, clean, isVid, thumb, mmss, ago, toast, fail, prefs, setPref, ic, LOGO, av, shrink, isImg, pickFile, shareLink, sheet, closeSheet, go, ask, store, fly, notify, lastSeen, swipe, slideIn, mkey, api } from './core.mjs';
 import { mountDomino } from './domino.mjs';
 import { mountVoice } from './voice.mjs';
 import { openPicker } from './picker.mjs';
@@ -53,6 +53,7 @@ const loadYT = () => (ytApi ||= new Promise((res, no) => {
   window.onYouTubeIframeAPIReady = () => { clearTimeout(t); res(); }; s.src = 'https://www.youtube.com/iframe_api'; s.onerror = bad; document.head.append(s);
 }));
 
+const cleanChat = (rid, before) => { api('/api/clean', { rid, before: Math.round(before) }).catch(() => {}); };
 export async function enterRoom(rid) {
   if (R?.rid === rid) { box.classList.remove('min'); if ($('#rbg')?._bar) barColor($('#rbg')._bar); document.body.classList.add('inroom'); document.body.classList.remove('hasmini'); setTimeout(() => R?.dom?.fit(), 50); return; }
   if (R) await exitRoom();
@@ -72,6 +73,8 @@ function open(rid, first) {
   const stn = isStation(rid) ? STATIONS[rid] : null; // daimi otaq: mahnını heç kim keçmir, dayandırmır
   const canCtl = () => !stn && (owner() || X.r.cfg?.ctl !== 'owner' || !here());
   const canAdd = () => !first.cinema && !stn && (owner() || X.r.cfg?.add !== 'owner' || !here());
+  // içəri girəndə heç kim yoxdursa, əvvəlkilərin söhbəti görünmür və bazadan silinir
+  const fresh0 = !members(first).some((m) => m.uid !== S.uid) ? now() : 0; if (fresh0 && now() - (first.created || 0) > 20e3) cleanChat(rid, fresh0);
   box.hidden = false; box.className = first.cinema ? '' : 'yt'; document.body.classList.add('inroom'); document.body.classList.remove('hasmini');
   box.innerHTML = `<div class="rbg" id="rbg" aria-hidden="true"></div>
   <header class="rhead"><button class="ib" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button><button class="ib" data-r="queue" aria-label="Mahnı növbəsi">${ic('list')}<b class="bdg" id="rqn"></b></button>
@@ -115,7 +118,7 @@ function open(rid, first) {
     head(); sync(); chat(); emit('roomx');
   }, () => { toast('Otağa giriş yoxdur'); exitRoom(); go('home'); }));
   sub(onValue(query(at('roomchat/' + rid), limitToLast(50)), (s) => {
-    const a = []; s.forEach((c) => { a.push({ id: c.key, ...c.val() }); });
+    const a = []; s.forEach((c) => { const m = c.val(); if (!(fresh0 && m.ts && m.ts < fresh0)) a.push({ id: c.key, ...m }); });
     const lastOld = X.chat.at(-1)?.id; X.chat = a; const fresh = a.at(-1);
     if (X.first && fresh && fresh.id !== lastOld && fresh.uid !== S.uid && !S.ignore[fresh.uid]) {
       if (X.tab !== 'chat' || box.classList.contains('min')) { X.unread++; peek(fresh); }
@@ -399,7 +402,7 @@ export async function exitRoom(gone = false) {
   const m = at(`rooms/${X.rid}/members/${S.uid}`); onDisconnect(m).cancel().catch(() => {});
   try {
     const left = members(X.r).filter((x) => x.uid !== S.uid);
-    if (X.r.owner !== S.uid) await remove(m);
+    if (X.r.owner !== S.uid) { await remove(m); if (!left.length) cleanChat(X.rid, now()); }
     else if (!left.length || X.r.cinema?.mode==='live') await wipe(X.rid); // son adam çıxanda otaq yığılır
     else await update(at('rooms/' + X.rid), { owner: left[0].uid, ownerNick: left[0].n, [`members/${S.uid}`]: null });
   } catch (e) { remove(m).catch(() => {}); }
