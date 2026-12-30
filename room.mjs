@@ -48,7 +48,10 @@ const hist = (n) => Object.values(n?.h || {}).filter((x) => isVid(x?.v)); // baz
 const track = (v, h = []) => ({ vid: v.vid, title: String(v.title || 'YouTube video').slice(0, 140), ch: String(v.ch || '').slice(0, 60), by: v.by || S.me.nick, byUid: v.byUid === undefined ? S.uid : v.byUid, startAt: now() + 1200, paused: false, h: [{ v: v.vid, t: String(v.title || '').slice(0, 100) }, ...h.filter((x) => x.v !== v.vid)].slice(0, 12) });
 
 let ytApi = null;
-const loadYT = () => (ytApi ||= new Promise((res) => { if (window.YT?.Player) return res(); window.onYouTubeIframeAPIReady = res; const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s); }));
+const loadYT = () => (ytApi ||= new Promise((res, no) => {
+  if (window.YT?.Player) return res(); const s = document.createElement('script'), bad = () => { clearTimeout(t); ytApi = null; s.remove(); no(new Error('yt')); }, t = setTimeout(bad, 12000);
+  window.onYouTubeIframeAPIReady = () => { clearTimeout(t); res(); }; s.src = 'https://www.youtube.com/iframe_api'; s.onerror = bad; document.head.append(s);
+}));
 
 export async function enterRoom(rid) {
   if (R?.rid === rid) { box.classList.remove('min'); if ($('#rbg')?._bar) barColor($('#rbg')._bar); document.body.classList.add('inroom'); document.body.classList.remove('hasmini'); setTimeout(() => R?.dom?.fit(), 50); return; }
@@ -73,7 +76,7 @@ function open(rid, first) {
   box.innerHTML = `<div class="rbg" id="rbg" aria-hidden="true"></div>
   <header class="rhead"><button class="ib" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button><button class="ib" data-r="queue" aria-label="Mahnı növbəsi">${ic('list')}<b class="bdg" id="rqn"></b></button>
     ${LOGO}<button class="ib" data-r="song" aria-label="Mahnı axtar">${ic('search')}</button><button class="ib" data-r="who" aria-label="Otaqdakılar">${ic('people')}<b class="bdg lite" id="rn"></b></button></header>
-  <div class="stagev"><button class="audi" data-r="audio" id="audi" aria-label="Videonu aç">${ic('sound')}<span class="eq"><i></i><i></i><i></i></span></button><div class="vid"><div id="yt"></div><div class="idle" id="ridle"><p>Hələ mahnı seçilməyib</p><button class="btn" data-r="song">Mahnı seç</button></div><button class="unlock" id="runlock" data-r="unlock" hidden>${ic('sound')}<span>Səsi aç</span></button></div>
+  <div class="stagev"><button class="audi" data-r="audio" id="audi" aria-label="Videonu aç">${ic('sound')}<span class="eq"><i></i><i></i><i></i></span></button><div class="vid"><div id="yt"></div><div class="idle" id="ridle"><p>Hələ mahnı seçilməyib</p><button class="btn" data-r="song">Mahnı seç</button></div><div class="ytx" id="ytx" hidden></div><button class="unlock" id="runlock" data-r="unlock" hidden>${ic('sound')}<span>Səsi aç</span></button></div>
     <div class="nowrap"><i class="bar"><b id="rbar"></b></i><div class="nowline"><div class="nt" data-r="max"><strong id="rt"></strong><small id="rs"></small></div>
       <button class="ib" data-r="fav" id="rfav" aria-label="Sevimlilərə əlavə et">${ic('heart')}</button><button class="ib" data-r="play" id="rplay" aria-label="Dayandır">${ic('pause')}</button><button class="ib" data-r="next" id="rnext" aria-label="Növbəti mahnı">${ic('skip')}</button><button class="ib onlymin" data-r="exit" aria-label="Otaqdan çıx">${ic('x')}</button></div><div class="nxl" id="rnx" data-r="queue" hidden></div></div></div>
   <div class="vstage" id="vst"></div>
@@ -90,7 +93,7 @@ function open(rid, first) {
   let conn = false; sub(onValue(at('.info/connected'), (s) => { if (s.val() === true) { enter(); conn = true; } else if (conn) toast('İnternet kəsildi, yenidən qoşulur…'); }));
   if (!prefs.hideWhere) update(at('online/' + S.uid), { room: rid }).catch(() => {});
 
-  let known = null; const metNow = new Set();
+  let known = null; const metNow = new Set(), going = new Map(); sub(() => going.forEach(clearTimeout));
   sub(onValue(at('rooms/' + rid), (s) => {
     if (X.dead) return; const v = withStation(rid, cinemaRoom(s.val()));
     if (!v?.owner) { toast('Otaq bağlandı'); exitRoom(true); if (location.hash === '#room/' + rid) go('home'); return; }
@@ -99,7 +102,10 @@ function open(rid, first) {
     // Əvvəlki dəvət qovulandan sonra yenidən dəvətə mane olmasın.
     X.inv?.forEach((uid) => { if (v.banned?.[uid]) X.inv.delete(uid); });
     const ms = members(v), ids = new Set(ms.map((m) => m.uid));
-    if (known) for (const m of ms) if (!known.has(m.uid) && m.uid !== S.uid) X.notes.push({ ts: now(), k: 'join', m });
+    if (known) {
+      for (const m of ms) if (!known.has(m.uid) && m.uid !== S.uid) { if (going.has(m.uid)) { clearTimeout(going.get(m.uid)); going.delete(m.uid); } else X.notes.push({ ts: now(), k: 'join', m }); }
+      for (const m of members(old)) if (!ids.has(m.uid) && m.uid !== S.uid && !going.has(m.uid)) going.set(m.uid, setTimeout(() => { going.delete(m.uid); if (X.dead) return; X.notes.push({ ts: now(), k: 'left', m }); chat(); }, 4000)); // internet bir anlıq kəsilibsə, yazma
+    }
     known = ids;
     for (const m of ms) if (m.uid !== S.uid && !metNow.has(m.uid)) { metNow.add(m.uid); update(at(`visits/${m.uid}/${S.uid}`), { nick: S.me.nick, ph: S.me.photoId || null, ts: serverTimestamp(), m: 1 }).catch(() => {}); }
     if (old.now?.vid !== v.now?.vid && v.now) { X.notes.push({ ts: now(), k: 'now', vid: v.now.vid, title: v.now.title, by: v.now.by }); X.dur = 0; }
@@ -144,7 +150,7 @@ function open(rid, first) {
   const voteBtn = (q) => `<button class="vt ${q.my ? 'on' : ''}" data-r="vote" data-k="${esc(q.key)}" aria-pressed="${q.my}" aria-label="Bu mahnıya səs ver">${ic('up')}<b>${q.up || ''}</b></button>`;
 
   /* ---- YouTube sinxronu ---- */
-  let pl = null, playedOnce = false;
+  let pl = null;
   const quiet = () => { X.quiet = Date.now() + 2000; };
   const volume = () => { try { const v = X.voice; pl?.setVolume(Math.round(v?.joined ? Math.min(prefs.vol, 30) : v?.anyTalking ? prefs.vol * 0.4 : prefs.vol)); } catch (e) {} };
   function sync() {
@@ -173,22 +179,50 @@ function open(rid, first) {
       if (tx.committed && nx?.key) { await remove(at(`rooms/${rid}/queue/${nx.key}`)); remove(at(`roomlive/${rid}/votes/${nx.key}`)).catch(() => {}); }
     } catch (e) { console.warn(e); } finally { setTimeout(() => { if (advancing === from) advancing = null; }, 1500); }
   }
-  if (!first.cinema) loadYT().then(() => {
-    if (X.dead) return;
-    pl = X.pl = new YT.Player('yt', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1, autoplay: 1, origin: location.origin }, events: {
-      onReady: () => { X.ready = true; volume(); sync(); setTimeout(() => { const n = X.r.now; if (!X.dead && n && !n.paused && !playedOnce) $('#runlock').hidden = false; }, 3500); },
-      onStateChange: (e) => {
-        const n = X.r.now; if (e.data === 1) { playedOnce = true; $('#runlock').hidden = true; const d = pl.getDuration?.() || 0; if (d) { X.dur = d; if (n && !n.dur && X.loaded === n.vid && members(X.r)[0]?.uid === S.uid) set(at(`rooms/${rid}/now/dur`), Math.round(d)).catch(() => {}); } }
+  /* Pleyer. Bəzi telefonlarda YouTube yüklənmir (reklam bloklayıcı, brauzer məhdudiyyəti): susub qara ekran göstərmək əvəzinə səbəb yazılır. */
+  let stuck = 0, tapped = 0, tryNo = 0, wait = 0, endAt = 0;
+  const WHY = { 1: 'YouTube bu telefonda açılmadı. Reklam bloklayıcı və ya VPN varsa, söndür və yenidən yoxla.', 3: 'Video başlamadı. İnterneti yoxla, reklam bloklayıcı varsa, söndür.' };
+  function trouble(code) {
+    const e = $('#ytx'); if (!e || e._c === code) return; e._c = code; e.hidden = !code; if (!code) return; $('#runlock').hidden = true;
+    const v = X.r.now?.vid; e.innerHTML = `<p>${WHY[code] || WHY[1]} <small>(${esc(code)})</small></p><div><button class="btn sm" data-r="retry">Yenidən yoxla</button>${isVid(v) ? `<a class="btn sm ghost" href="https://youtu.be/${v}" target="_blank" rel="noopener">YouTube-da aç</a>` : ''}</div>`;
+  }
+  function startPlayer() {
+    clearTimeout(wait); stuck = tapped = 0; trouble(''); X.ready = false; X.loaded = null; X.muted = false; const my = ++tryNo;
+    try { pl?.destroy(); } catch (e) {} pl = X.pl = null;
+    const live = () => !X.dead && my === tryNo, vb = $('#yt', box)?.parentElement || $('.vid', box); $$('iframe,#yt', vb).forEach((e) => e.remove()); const d = document.createElement('div'); d.id = 'yt'; vb.prepend(d);
+    loadYT().then(() => {
+      if (!live()) return; const n = X.r.now, has = isVid(n?.vid); if (has) X.loaded = n.vid;
+      wait = setTimeout(() => { if (!live() || X.ready) return; if (my === 1) startPlayer(); else trouble('2'); }, 9000);
+      pl = X.pl = new YT.Player('yt', { width: '100%', height: '100%', ...(my % 2 ? {} : { host: 'https://www.youtube-nocookie.com' }), ...(has ? { videoId: n.vid } : {}), playerVars: { playsinline: 1, rel: 0, modestbranding: 1, autoplay: has && n.paused ? 0 : 1, origin: location.origin, ...(has ? { start: Math.floor(posOf(n)) } : {}) }, events: {
+        onReady: () => { if (!live()) return; clearTimeout(wait); X.ready = true; trouble(''); volume(); sync(); },
+        onStateChange: (e) => {
+          if (!live()) return;
+        const n = X.r.now; if (e.data === 1) { stuck = tapped = 0; trouble(''); $('#runlock').hidden = !X.muted; const d = pl.getDuration?.() || 0; if (d) { X.dur = d; if (n && !n.dur && X.loaded === n.vid && members(X.r)[0]?.uid === S.uid) set(at(`rooms/${rid}/now/dur`), Math.round(d)).catch(() => {}); } }
         if (!n || X.loaded !== n.vid) return; if (e.data === 0) return advance(n.vid);
         if (Date.now() < X.quiet || document.hidden) return; // YouTube-un öz düyməsinə basılıbsa, hamıya ötür
         if (e.data === 2 && !n.paused) { if (canCtl()) update(at(`rooms/${rid}/now`), { paused: true, pos: pl.getCurrentTime() }).catch(() => {}); }
         else if (e.data === 1 && n.paused) { if (canCtl()) update(at(`rooms/${rid}/now`), { paused: false, startAt: now() - pl.getCurrentTime() * 1000 }).catch(() => {}); else { quiet(); pl.pauseVideo(); } }
-      },
-      onError: () => { const n = X.r.now; if (n) { if (stn) return toast('Bu mahnı burada açılmır, növbəti mahnı gözlənilir'); toast('Bu video burada açılmır, növbətiyə keçilir'); setTimeout(() => advance(n.vid), 1500); } },
-    } });
-  });
+        },
+        onError: (e) => {
+          const n = X.r.now; if (!live() || !n) return;
+          if (e.data === 5 || e.data === 153) return trouble(String(e.data)); // yalnız bu telefonun problemidir, otağın mahnısı dəyişmir
+          if (stn) return toast('Bu mahnı burada açılmır, növbəti mahnı gözlənilir'); toast('Bu video burada açılmır, növbətiyə keçilir'); setTimeout(() => advance(n.vid), 1500);
+        },
+      } });
+    }).catch(() => { if (live()) trouble('1'); });
+  }
+  function watch() { // oxunmalı olan mahnı oxunmursa
+    const n = X.r.now; if (first.cinema || !X.ready || !pl || !n || n.paused || document.hidden) { stuck = 0; return; }
+    let st; try { st = pl.getPlayerState(); } catch (e) { return; }
+    if (st === 1) { stuck = 0; return; }
+    if (st === 0) { stuck = 0; if (Date.now() - endAt > 9000) { endAt = Date.now(); advance(n.vid); } return; } // bitib, amma növbəti gəlməyib: yenidən cəhd et
+    stuck++; if (st !== 3 && stuck === 2 && !X.muted && !tapped) { X.muted = true; try { pl.mute(); quiet(); pl.playVideo(); } catch (e) {} } // səsli başlamağa icazə yoxdursa, səssiz başlat
+    if (st !== 3 && stuck >= 3 && !tapped && $('#ytx').hidden) $('#runlock').hidden = false;
+    if (stuck > (tapped ? 5 : 14)) trouble('3');
+  }
+  if (!first.cinema) startPlayer(); sub(() => clearTimeout(wait));
   if(first.cinema)sub(mountCinema(X));
-  const tick = setInterval(() => { if (stn) { const n = stationNow(rid), o = X.r.now; if (n?.vid !== o?.vid) { X.r.now = n; X.dur = 0; if (n) X.notes.push({ ts: now(), k: 'now', vid: n.vid, title: n.title, by: n.by }); head(); chat(); emit('roomx'); } } sync(); const n = X.r.now, d = n?.dur || X.dur; $('#rbar').style.width = n && d ? Math.min(100, posOf(n) / d * 100) + '%' : '0'; }, 1500); sub(() => clearInterval(tick));
+  const tick = setInterval(() => { if (stn) { const n = stationNow(rid), o = X.r.now; if (n?.vid !== o?.vid) { X.r.now = n; X.dur = 0; if (n) X.notes.push({ ts: now(), k: 'now', vid: n.vid, title: n.title, by: n.by }); head(); chat(); emit('roomx'); } } sync(); watch(); const n = X.r.now, d = n?.dur || X.dur; $('#rbar').style.width = n && d ? Math.min(100, posOf(n) / d * 100) + '%' : '0'; }, 1500); sub(() => clearInterval(tick));
 
   /* ---- söhbət ---- */
   const mark = (t) => esc(t).replace(/@([\p{L}\d_]{2,20})/gu, (m, n) => `<b class="men ${n === mkey(S.me.nick) ? 'me' : ''}">${m}</b>`).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
@@ -206,7 +240,7 @@ function open(rid, first) {
     let prev = null;
     const lastNow = all.findLast?.((m) => m.k === 'now');
     const html = intro() + all.map((m) => {
-      if (m.k === 'join') { prev = null; const p = { nick: m.m.n, p: m.m.p }; return `<div class="nj ${m.m.uid === S.uid ? 'me' : ''}"><button class="avb" data-r="prof" data-u="${esc(m.m.uid)}" aria-label="${esc(m.m.n)}">${av(p, 's ring')}</button><span class="tag">${av(p, 'xs')}<b>${esc(m.m.n)}</b></span><span>qoşuldu</span></div>`; }
+      if (m.k === 'join' || m.k === 'left') { prev = null; const p = { nick: m.m.n, p: m.m.p }; return `<div class="nj ${m.k} ${m.m.uid === S.uid ? 'me' : ''}"><button class="avb" data-r="prof" data-u="${esc(m.m.uid)}" aria-label="${esc(m.m.n)}">${av(p, 's ring')}</button><span class="tag">${av(p, 'xs')}<b>${esc(m.m.n)}</b></span><span>${m.k === 'left' ? 'ayrıldı' : 'qoşuldu'}</span></div>`; }
       if (m.k === 'now') { prev = null; const n = X.r.now, cur = m === lastNow && n; return `<div class="nn nowr">${isVid(m.vid) ? `<img src="${thumb(m.vid)}" alt="">` : ic('play')}<span class="t2">${cur && n.paused ? 'Dayandırılıb: ' : 'İndi oxunur: '}<b>${esc(m.title)}</b></span>${cur ? `<button class="ib heart ${S.favs?.[n.vid] ? 'on' : ''}" data-r="fav" aria-label="Sevimlilərə əlavə et">${ic('heart')}</button>${canCtl() ? `<button class="ib" data-r="play" aria-label="${n.paused ? 'Oxut' : 'Dayandır'}">${ic(n.paused ? 'play' : 'pause')}</button><button class="ib" data-r="next" aria-label="Növbəti mahnı">${ic('skip')}</button>` : ''}` : ''}</div>`; }
       if (m.k === 'q') { prev = null; const q = queue().find((x) => x.key === m.key); return `<div class="nn">${ic('list')}<span>${esc(m.by)} növbəyə qoydu: <b>${esc(m.title)}</b></span>${q ? voteBtn(q) : ''}</div>`; }
       if (m.k === 'mic') { prev = null; return `<div class="nn">${ic('mic')}<span><b>${esc(m.nick)}</b> səsə qalxdı</span></div>`; }
@@ -266,7 +300,8 @@ function open(rid, first) {
     max: () => box.classList.contains('min') && go('room/' + rid),
     tab: (d) => { if (box.classList.contains('min')) go('room/' + rid); tab(d.v); },
     audio: () => { setPref('audio', !prefs.audio); head(); chat.done = false; chat(); },
-    unlock: () => { $('#runlock').hidden = true; try { pl.unMute(); quiet(); pl.playVideo(); } catch (e) {} },
+    unlock: () => { $('#runlock').hidden = true; X.muted = false; tapped = 1; stuck = 0; try { pl.unMute(); volume(); quiet(); pl.playVideo(); } catch (e) {} },
+    retry: () => startPlayer(),
     play: () => ctl(() => { const n = X.r.now; if (!n) return; return update(at(`rooms/${rid}/now`), n.paused ? { paused: false, startAt: now() - (n.pos || 0) * 1000 } : { paused: true, pos: posOf(n) }); }),
     next: () => ctl(() => X.r.now && advance(X.r.now.vid)),
     fav: () => { const n = X.r.now; if (!n) return; const was = !!S.favs?.[n.vid]; return set(at(`favs/${S.uid}/${n.vid}`), was ? null : { title: n.title, ts: serverTimestamp() }).then(() => { toast(was ? 'Sevimlilərdən çıxarıldı' : 'Sevimlilərə əlavə olundu'); if (!was) H.react(); }); },

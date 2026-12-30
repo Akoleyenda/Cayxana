@@ -238,6 +238,14 @@ function sortable(body, done) {
   });
 }
 
+/* ---------- ana ekrana quraşdırmaq (brauzerin öz quraşdırması) ---------- */
+export const isApp = () => matchMedia('(display-mode:standalone)').matches || navigator.standalone === true;
+async function install() {
+  const e = window.__install; if (e) { window.__install = null; try { e.prompt(); if ((await e.userChoice).outcome === 'accepted') toast('Çayxana quraşdırılır'); else window.__install = null; return; } catch (x) {} }
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), steps = ios ? ['Səhifəni Safari ilə aç', 'Aşağıdakı <b>Paylaş</b> düyməsinə bas', '<b>Ana ekrana əlavə et</b> seç'] : /SamsungBrowser/.test(ua) ? ['Aşağıda sağdakı <b>☰</b> menyusunu aç', '<b>Səhifəni əlavə et</b> seç', '<b>Ana ekran</b> seç, sonra <b>Əlavə et</b>'] : ['Brauzerin yuxarı sağındakı <b>⋮</b> menyusunu aç', '<b>Tətbiqi quraşdır</b> və ya <b>Ana ekrana əlavə et</b> seç', '<b>Quraşdır</b> düyməsinə bas'];
+  sheet(`<h2>Quraşdır</h2><ol class="ins">${steps.map((x) => `<li><span>${x}</span></li>`).join('')}</ol><p class="hint">Artıq quraşdırmısansa, ana ekranda Çayxana ikonunu tap.</p>`, { label: 'Quraşdır' });
+}
+
 /* ---------- statistika ---------- */
 // users/{uid}/stats/rmin: otaqlarda keçən dəqiqələr; visits/{mən}/{dost}/t: birlikdə keçən dəqiqələr; visits/{mən}/{mən}/fs: dostluq tarixləri
 const dur = (m) => (m < 60 ? `<b>${m}</b> dəq` : `<b>${Math.floor(m / 60).toLocaleString('en-US')}</b> saat`);
@@ -303,7 +311,7 @@ export function openMe(tab = 'prof') {
         ${ps === 'none' ? '' : `<h3 class="up">${ic('bell')}Bildirişlər</h3><div class="card list">${ps === 'denied' ? `<div class="li"><span><b>Bildirişlər bağlıdır</b><small>Telefonun ayarlarından Çayxanaya icazə ver</small></span>${ic('bell')}</div>` : `<label class="li"><span><b>Telefona bildiriş gəlsin</b><small>Dəvət, mesaj və dostluq təklifi</small></span><input type="checkbox" class="sw" data-push ${ps === 'on' ? 'checked' : ''}></label>`}</div>`}
         <h3 class="up">${ic('spark')}Seçimlər</h3><div class="card list"><button class="li" data-p="emo"><span><b>Sürətli reaksiya</b><small>Söhbətə iki dəfə toxunanda uçur</small></span><i class="emo">${esc(prefs.react)}</i></button>${sw('sfx', 'Domino səsləri', 'Daş və qarışdırma səsi')}${sw('motion', 'Canlı fon', 'Söndürsən, batareyaya qənaət edir')}</div>
         <h3 class="up">${ic('lock')}Məxfilik</h3><div class="card list">${sw('hideWhere', 'Harada olduğumu gizlət', 'Otağın və bayrağın görünmür')}${sw('ghost', 'Profillərə gizli bax', 'Açıq olsa, sən də baxanları görmürsən')}</div>
-        <div class="card list"><a class="li" href="https://github.com/Akoleyenda/Cayxana/releases/latest/download/Cayxana.apk"><span><b>${window.Capacitor?.isNativePlatform?.() ? 'Tətbiqi yenilə' : 'Android tətbiqini yüklə'}</b></span>${ic('phone')}</a>${S.admin ? `<button class="li" data-p="admin"><span><b>Admin paneli</b></span>${ic('shield')}</button>` : ''}<button class="li red" data-p="out"><span><b>Hesabdan çıx</b></span>${ic('out')}</button></div>`);
+        <div class="card list">${window.Capacitor?.isNativePlatform?.() ? `<a class="li" href="https://github.com/Akoleyenda/Cayxana/releases/latest/download/Cayxana.apk"><span><b>Tətbiqi yenilə</b></span>${ic('phone')}</a>` : isApp() ? '' : `<button class="li" data-p="install"><span><b>Quraşdır</b><small>Ana ekrana əlavə olunur, fayl yükləmək lazım deyil</small></span>${ic('phone')}</button>`}${S.admin ? `<button class="li" data-p="admin"><span><b>Admin paneli</b></span>${ic('shield')}</button>` : ''}<button class="li red" data-p="out"><span><b>Hesabdan çıx</b></span>${ic('out')}</button></div>`);
     }
     if (h === html) return; const y = s.body.scrollTop, sx = $('.strip', s.body)?.scrollLeft; s.body.innerHTML = html = h; s.body.scrollTop = y; if (sx) $('.strip', s.body).scrollLeft = sx;
   }
@@ -313,7 +321,7 @@ export function openMe(tab = 'prof') {
   sortable(s.body, (o) => { const p = plan(S.me); for (const k of p.o) if (!o.includes(k)) o.push(k); html = ''; saveCover(o, p.h); });
   const H = {
     ed: (d, b) => edit(d.v, b), tab: (d) => { ed = ''; html = ''; tab = d.v; draw(); s.body.scrollTop = 0; }, ftab: (d) => { ftab = d.v; draw(); }, as: (d) => { as = d.v; draw(); s.body.scrollTop = 0; }, asoff: () => { as = null; draw(); s.body.scrollTop = 0; },
-    views: viewersSheet, eye: (d) => { const p = plan(S.me); if (p.h.has(d.v)) p.h.delete(d.v); else p.h.add(d.v); toast(SECS[d.v][1] + (p.h.has(d.v) ? ': gizlədildi' : ': görünür')); return saveCover(p.o, p.h); },
+    install, views: viewersSheet, eye: (d) => { const p = plan(S.me); if (p.h.has(d.v)) p.h.delete(d.v); else p.h.add(d.v); toast(SECS[d.v][1] + (p.h.has(d.v) ? ': gizlədildi' : ': görünür')); return saveCover(p.o, p.h); },
     pal: (d) => openProfile(d.u), face: () => face(S.me), play: () => {},
     bio: () => { const q = sheet(`<h2>Haqqında</h2><form class="col"><label>Özün haqqında<textarea name="bio" rows="3" maxlength="160" placeholder="Bir-iki söz, ya da sevdiyin deyim">${esc(S.me.bio || '')}</textarea></label><label>Şəhər<input name="city" maxlength="30" value="${esc(S.me.city || '')}" placeholder="Məsələn, Sumqayıt"></label><button class="btn wide">Yadda saxla</button></form>`, { label: 'Haqqında' }); $('form', q.el).onsubmit = async (e) => { e.preventDefault(); const f = e.target; try { await update(at('users/' + S.uid), { bio: clean(f.bio.value, 160), city: clean(f.city.value, 30) }); q.close(); toast('Yadda saxlanıldı'); } catch (x) { fail(x); } }; },
     photo: () => pickFile(async (f) => { try { toast('Şəkil yüklənir…'); const img = await square(f); await api('/api/photo', { image: img.split(',')[1] }); const id = (await get(at(`users/${S.uid}/photoId`))).val(); update(at('online/' + S.uid), { photoId: id }).catch(() => {}); if (currentRoom()) update(at(`rooms/${currentRoom()}/members/${S.uid}`), { p: id }).catch(() => {}); toast('Profil şəkli yeniləndi'); } catch (e) { fail(e); } }),

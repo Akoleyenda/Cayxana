@@ -252,3 +252,10 @@ html,body,#app,#room,.prof .panel{touch-action:pan-y}.strip,.pals,.chips,.invr,.
 .intro p small{opacity:.75}
 /* uzun mahnı adı səhifəni ekrandan enli etməsin */
 .stns{grid-template-columns:minmax(0,1fr)}.stn{min-width:0;max-width:100%}html,body{max-width:100%;overflow-x:clip}
+/* YouTube açılmayanda səbəb və düymələr */
+.ytx{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px 22px;text-align:center;background:#160a14e6}.ytx[hidden]{display:none}.ytx p{line-height:1.35}.ytx small{opacity:.55}.ytx div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.aud:not(.min):not(.dom) .ytx p,.aud:not(.min):not(.dom) .ytx a,#room.dom .ytx p,#room.dom .ytx a{display:none}.aud:not(.min):not(.dom) .ytx,#room.dom .ytx{padding:0}.aud:not(.min):not(.dom) .ytx .btn,#room.dom .ytx .btn{font-size:11.5px;padding:4px;min-height:44px;background:none;color:#fff;box-shadow:none}.min .ytx{display:none}
+.nj.left{opacity:.75}
+.ins{list-style:none;counter-reset:i;display:grid;gap:12px;margin:14px 0;padding:0}.ins li{counter-increment:i;display:flex;align-items:center;gap:12px}.ins li::before{content:counter(i);width:30px;height:30px;border-radius:50%;background:var(--cay2);color:#2c1204;display:grid;place-items:center;font-weight:700;flex:none}
+/* brauzer vərəqində üst zolaq onsuz da brauzerindir; Samsung brauzeri aşağı boşluğu da səhv bildirir */
+@media (display-mode:browser){html:not(.native){--st:0px}html.sam:not(.native){--sb:0px}}
