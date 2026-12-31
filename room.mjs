@@ -72,7 +72,7 @@ function open(rid, first) {
   const owner = () => X.r.owner === S.uid || S.admin, here = () => !!X.r.members?.[X.r.owner];
   const stn = isStation(rid) ? STATIONS[rid] : null; // daimi otaq: mahnını heç kim keçmir, dayandırmır
   const canCtl = () => !stn && (owner() || X.r.cfg?.ctl !== 'owner' || !here());
-  const canAdd = () => !first.cinema && !stn && (owner() || X.r.cfg?.add !== 'owner' || !here());
+  const canAdd = () => !first.cinema && !stn && (owner() || X.r.cfg?.add !== 'owner'); // baza da sahibi yoxdursa icazə vermir
   // içəri girəndə heç kim yoxdursa, əvvəlkilərin söhbəti görünmür və bazadan silinir
   const fresh0 = !members(first).some((m) => m.uid !== S.uid) ? now() : 0; if (fresh0 && now() - (first.created || 0) > 20e3) cleanChat(rid, fresh0);
   box.hidden = false; box.className = first.cinema ? '' : 'yt'; document.body.classList.add('inroom'); document.body.classList.remove('hasmini');
@@ -92,7 +92,7 @@ function open(rid, first) {
   <div id="vsink" hidden></div>`;
 
   /* ---- iştirak ---- */
-  const enter = async () => { try { await onDisconnect(mref).remove(); await set(mref, memberRec({ t: X.r.members?.[S.uid]?.t || serverTimestamp() })); } catch (e) { if (!X.dead) { toast('Otağa qoşulmaq alınmadı: ' + 'icazə yoxdur'); go('home'); exitRoom(); } } };
+  let enterAt = 0; const enter = async () => { try { enterAt = Date.now(); await onDisconnect(mref).remove(); if (X.dead) return; await set(mref, memberRec({ t: X.r.members?.[S.uid]?.t || serverTimestamp() })); if (X.dead && R?.rid !== rid) { onDisconnect(mref).cancel().catch(() => {}); remove(mref).catch(() => {}); } } catch (e) { if (!X.dead) { toast('Otağa qoşulmaq alınmadı: ' + 'icazə yoxdur'); go('home'); exitRoom(); } } };
   let conn = false; sub(onValue(at('.info/connected'), (s) => { if (s.val() === true) { enter(); conn = true; } else if (conn) toast('İnternet kəsildi, yenidən qoşulur…'); }));
   if (!prefs.hideWhere) update(at('online/' + S.uid), { room: rid }).catch(() => {});
 
@@ -104,6 +104,7 @@ function open(rid, first) {
     if (v.banned?.[S.uid]) { toast('Otaqdan qovuldun. Yalnız otaq sahibi səni geri çağıra bilər.'); exitRoom(); if (location.hash === '#room/' + rid) go('home'); return; }
     // Əvvəlki dəvət qovulandan sonra yenidən dəvətə mane olmasın.
     X.inv?.forEach((uid) => { if (v.banned?.[uid]) X.inv.delete(uid); });
+    if (conn && !v.members?.[S.uid] && Date.now() - enterAt > 5000) enter(); // başqa cihazda çıxanda siyahıdan düşməyək
     const ms = members(v), ids = new Set(ms.map((m) => m.uid));
     if (known) {
       for (const m of ms) if (!known.has(m.uid) && m.uid !== S.uid) { if (going.has(m.uid)) { clearTimeout(going.get(m.uid)); going.delete(m.uid); } else X.notes.push({ ts: now(), k: 'join', m }); }
@@ -162,7 +163,7 @@ function open(rid, first) {
     if (X.loaded !== n.vid) { X.loaded = n.vid; quiet(); if (n.paused) pl.cueVideoById({ videoId: n.vid, startSeconds: pos }); else pl.loadVideoById({ videoId: n.vid, startSeconds: pos }); return; }
     const st = pl.getPlayerState();
     if (n.paused) { if (st === 1 || st === 3) { quiet(); pl.pauseVideo(); } return; }
-    if (st === 0) return;
+    if (st === 0) { const d = pl.getDuration?.() || 0; if (d && pos < d - 6) { quiet(); pl.seekTo(pos, true); pl.playVideo(); } return; } // eyni mahnı təzədən qoyulub
     if (Math.abs((pl.getCurrentTime() || 0) - pos) > 3 && st !== 3) { quiet(); pl.seekTo(pos, true); }
     if (st !== 1 && st !== 3) { quiet(); pl.playVideo(); }
   }
@@ -171,7 +172,7 @@ function open(rid, first) {
     const n = X.r.now, h = hist(n), recent = new Set(h.map((x) => x.v));
     const words = (n?.title || '').replace(/\(.*?\)|\[.*?\]|official|video|lyrics|klip|clip|audio/gi, ' ').split(/[\s|]+/).filter((w) => w.length > 1).slice(0, 3).join(' ');
     try { const { ytSearch } = await import('./core.mjs'); const a = words ? (await ytSearch(words)).filter((x) => !recent.has(x.vid)) : []; if (a.length) return { ...a[Math.floor(Math.random() * Math.min(5, a.length))], by: 'Avto', byUid: null }; } catch (e) {}
-    const f = h.slice(4); return f.length ? { vid: f[Math.floor(Math.random() * f.length)].v, title: f[0].t, by: 'Avto', byUid: null } : null;
+    const f = h.slice(4), x = f[Math.floor(Math.random() * f.length)]; return x ? { vid: x.v, title: x.t, by: 'Avto', byUid: null } : null;
   }
   let advancing = null;
   async function advance(from) {
@@ -224,6 +225,7 @@ function open(rid, first) {
     if (stuck > (tapped ? 5 : 14)) trouble('3');
   }
   if (!first.cinema) startPlayer(); sub(() => clearTimeout(wait));
+  const vis = () => quiet(); document.addEventListener('visibilitychange', vis); sub(() => document.removeEventListener('visibilitychange', vis)); // telefon arxa fonda videonu saxlayır: bunu hamıya "dayandır" kimi ötürmə
   if(first.cinema)sub(mountCinema(X));
   const tick = setInterval(() => { if (stn) { const n = stationNow(rid), o = X.r.now; if (n?.vid !== o?.vid) { X.r.now = n; X.dur = 0; if (n) X.notes.push({ ts: now(), k: 'now', vid: n.vid, title: n.title, by: n.by }); head(); chat(); emit('roomx'); } } sync(); watch(); const n = X.r.now, d = n?.dur || X.dur; $('#rbar').style.width = n && d ? Math.min(100, posOf(n) / d * 100) + '%' : '0'; }, 1500); sub(() => clearInterval(tick));
 

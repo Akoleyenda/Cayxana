@@ -1,6 +1,6 @@
 // Daimi otaqlar. Mahnı siyahısı settings/radio/{id} altındadır (yalnız admin yazır).
 // Hansı mahnının oxunduğu server saatından hesablanır: baza yazılmır, hamı eyni yeri eşidir, otaq boş olanda da davam edir.
-import { S, at, get, set, update, remove, now, isVid, ytSearch, toast, errText } from './core.mjs';
+import { S, at, get, update, now, isVid, ytSearch, toast, errText } from './core.mjs';
 import { YOUTUBE_API_KEY } from './config.js';
 
 export const STATIONS = {
@@ -29,25 +29,25 @@ export function stationNow(id, t = now()) {
 }
 export function stationNext(id, n = 10) { const w = where(id, now()); return w ? [...w.o.slice(w.i + 1), ...order(id, w.cycle + 1)].slice(0, n) : []; }
 export const withStation = (id, r) => { if (r && isStation(id)) { r.now = stationNow(id); r.queue = null; r.name = STATIONS[id].n; r.cfg = { acc: 'all', picked: true, ctl: 'owner', add: 'owner', auto: false }; } return r; };
-export const dropSong = (id, k) => remove(at(`settings/radio/${id}/list/${k}`));
+export const dropSong = (id, k) => update(at('settings/radio/' + id), { ['list/' + k]: null, ['ban/' + k]: true }); // təzələnəndə bir də qayıtmasın
 
 /* ---------- admin: otaqları yaratmaq və siyahını təzələmək ---------- */
 const secs = (s) => { const m = /^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s || ''); return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0; };
 const inAz = (r) => !r || (r.allowed ? r.allowed.includes('AZ') : !r.blocked?.includes('AZ'));
 async function build(id) {
-  const c = STATIONS[id], found = new Map(); let err = null;
+  const c = STATIONS[id], found = new Map(), ban = S.settings.radio?.[id]?.ban || {}; let err = null;
   for (const q of c.q) try { for (const v of await ytSearch(q)) if (isVid(v.vid)) found.set(v.vid, v); } catch (e) { err = e; }
   const ids = [...found.keys()], ok = [], names = new Set(), key = S.settings.ytKey || YOUTUBE_API_KEY;
   for (let i = 0; i < ids.length; i += 50) {
     const j = await (await fetch(`https://www.googleapis.com/youtube/v3/videos?part=contentDetails,status&id=${ids.slice(i, i + 50).join(',')}&key=${key}`)).json(); if (j.error) throw j.error.message || 'YouTube cavab vermədi';
     for (const x of j.items || []) {
       const v = found.get(x.id), d = secs(x.contentDetails?.duration), name = v?.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 45);
-      if (!v || d < 90 || d > c.max || x.status?.embeddable === false || x.contentDetails?.contentRating?.ytRating || !inAz(x.contentDetails?.regionRestriction) || names.has(name)) continue;
+      if (!v || ban[x.id] || d < 90 || d > c.max || x.status?.embeddable === false || x.contentDetails?.contentRating?.ytRating || !inAz(x.contentDetails?.regionRestriction) || names.has(name)) continue;
       names.add(name); ok.push({ v: v.vid, t: v.title.slice(0, 120), c: (v.ch || '').slice(0, 60), d });
     }
   }
   if (ok.length < 5) throw err || 'Uyğun mahnı tapılmadı';
-  await set(at('settings/radio/' + id), { ts: now(), list: Object.fromEntries(ok.slice(0, 40).map((x) => [x.v, x])) });
+  await update(at('settings/radio/' + id), { ts: now(), list: Object.fromEntries(ok.slice(0, 40).map((x) => [x.v, x])) });
 }
 let busy = false;
 export async function ensureStations(force = false) {

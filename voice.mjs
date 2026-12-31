@@ -2,11 +2,11 @@
 import { S, on, at, set, push, remove, onValue, onChildAdded, onDisconnect, serverTimestamp, token, toast, prefs } from './core.mjs';
 
 export const MAX_VOICE = 6, MAX_ALL = 40;
-let ice = null, iceAt = 0;
+let ice = null, iceAt = 0, iceOk = false;
 export async function getIce() {
-  if (ice && Date.now() - iceAt < 6 * 3600e3) return ice;
+  if (ice && Date.now() - iceAt < (iceOk ? 6 * 3600e3 : 30e3)) return ice; // server cavab verməyibsə, tez yenidən soruş
   const def = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
-  try { const j = await (await fetch('/api/turn', { headers: { Authorization: 'Bearer ' + await token() } })).json(); ice = j.iceServers?.length ? j.iceServers : def; } catch (e) { ice = def; }
+  try { const j = await (await fetch('/api/turn', { headers: { Authorization: 'Bearer ' + await token() } })).json(); iceOk = !!j.turn; ice = j.iceServers?.length ? j.iceServers : def; } catch (e) { iceOk = false; ice = def; }
   iceAt = Date.now(); return ice;
 }
 export const speaks = (p) => !!p && p.spk !== false;

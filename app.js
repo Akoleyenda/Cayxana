@@ -8,7 +8,7 @@ import { STATIONS, isStation, stationNow, withStation, ensureStations } from './
 import { openMe, openProfile, friendsPage, friendIds, need, findNick, newViewers } from './people.mjs';
 
 const root = $('#app');
-let subs = [], session = [], registering = false;
+let subs = [], session = [], registering = false, linked = false, putOnline = () => {};
 const sub = (f) => subs.push(f);
 const clear = (l) => l.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } });
 const nickEmail = (n) => 'n' + [...new TextEncoder().encode(n.toLowerCase())].map((b) => b.toString(16).padStart(2, '0')).join('') + '@cayxana.app';
@@ -51,7 +51,7 @@ async function doReg(f) {
 }
 function forgot() {
   const s = sheet(`<h2>Şifrəni bərpa et</h2><p class="hint">Nickini və ya etiketini və əlaqə nömrəni yaz. Admin yoxlayıb sənə yeni şifrə verəcək.</p><form class="col"><label>Nick və ya @etiket<input name="n" maxlength="21" minlength="3" required></label><label>Əlaqə<input name="c" maxlength="60" placeholder="WhatsApp nömrən" required></label><button class="btn wide">Adminə göndər</button></form>`, { label: 'Şifrəni bərpa et' });
-  $('form', s.el).onsubmit = async (e) => { e.preventDefault(); let n; try { n = await loginNick(e.target.n.value); } catch (x) { return toast(errText(x)); } try { await set(at('resetreq/' + n.toLowerCase()), { nick: n, c: e.target.c.value.trim(), ts: serverTimestamp() }); s.close(); toast('Göndərildi. Admin səninlə əlaqə saxlayacaq.'); } catch (x) { toast('Bu nick üçün istək artıq göndərilib. Bir az gözlə.'); } };
+  $('form', s.el).onsubmit = async (e) => { e.preventDefault(); let n; try { n = await loginNick(e.target.n.value); } catch (x) { return toast(errText(x)); } try { await set(at('resetreq/' + n.toLowerCase()), { nick: n, c: e.target.c.value.trim(), ts: serverTimestamp() }); s.close(); toast('Göndərildi. Admin səninlə əlaqə saxlayacaq.'); } catch (x) { toast(/permission/i.test(x?.code + x?.message) ? 'Bu nick üçün istək artıq göndərilib. Bir az gözlə.' : errText(x)); } };
 }
 
 /* ---------- sessiya ---------- */
@@ -62,7 +62,7 @@ A.onAuthStateChanged(auth, async (u) => {
   Object.assign(S, { me: null, uid: null, admin: false, online: {}, friends: {}, ignore: {}, inbox: {}, rooms: null, met: {}, favs: {}, friendsReady: false, metReady: false, chatWith: null });
   if (!u) return login(); if (!registering) start(u);
 });
-on('logout', async () => { await exitRoom(); await disablePush(true); while (sheetOpen()) closeSheet(); await seen(); await remove(at('online/' + S.uid)).catch(() => {}); A.signOut(auth); });
+on('logout', async () => { linked = false; await exitRoom(); await disablePush(true); while (sheetOpen()) closeSheet(); await seen(); await remove(at('online/' + S.uid)).catch(() => {}); A.signOut(auth); });
 const seen = () => set(at(`users/${S.uid}/daily/seen`), prefs.hideWhere ? null : serverTimestamp()).catch(() => {});
 
 async function start(u) {
@@ -71,16 +71,19 @@ async function start(u) {
   if (S.uid !== uid) return; let first = true;
   w('users/' + uid, (v) => {
     if (!v?.nick) { if (!registering) { A.signOut(auth); setTimeout(() => login('Profil tapılmadı. Yenidən qeydiyyatdan keç.'), 300); } return; }
-    if (v.banned && !S.admin) { exitRoom(); remove(at('online/' + uid)).catch(() => {}); S.me = null; root.innerHTML = `<div class="login"><div class="hero">${LOGO}<h2>Hesabın bağlanıb</h2><p>Səhv olduğunu düşünürsənsə, adminlə əlaqə saxla.</p><button class="btn" id="bo">Çıxış</button></div></div>`; $('#bo').onclick = () => A.signOut(auth); return; }
-    S.me = named({ ...v, uid }); emit('me'); if (first) { first = false; ready(uid, w); }
+    if (v.banned && !S.admin) { linked = false; exitRoom(); remove(at('online/' + uid)).catch(() => {}); S.me = null; root.innerHTML = `<div class="login"><div class="hero">${LOGO}<h2>Hesabın bağlanıb</h2><p>Səhv olduğunu düşünürsənsə, adminlə əlaqə saxla.</p><button class="btn" id="bo">Çıxış</button></div></div>`; $('#bo').onclick = () => A.signOut(auth); return; }
+    const back = !S.me && !first; S.me = named({ ...v, uid }); emit('me'); if (back) { root.onclick = null; linked = true; putOnline(); route(); } if (first) { first = false; ready(uid, w); }
   });
 }
 function ready(uid, w) {
   root.onclick = null;
-  w('.info/connected', async (v) => { if (v !== true) return; const o = at('online/' + uid); await onDisconnect(o).remove().catch(() => {}); const ls = onDisconnect(at(`users/${uid}/daily/seen`)); (prefs.hideWhere ? ls.remove() : ls.set(serverTimestamp())).catch(() => {}); set(o, { nick: S.me.nick, sex: S.me.sex || 'K', photoId: S.me.photoId || null, ts: serverTimestamp(), room: prefs.hideWhere ? null : currentRoom(), c: prefs.hideWhere ? null : country() }).catch(() => {}); });
+  linked = false; let putAt = 0;
+  putOnline = async () => { putAt = Date.now(); const o = at('online/' + uid); await onDisconnect(o).remove().catch(() => {}); const ls = onDisconnect(at(`users/${uid}/daily/seen`)); (prefs.hideWhere ? ls.remove() : ls.set(serverTimestamp())).catch(() => {}); set(o, { nick: S.me.nick, sex: S.me.sex || 'K', photoId: S.me.photoId || null, ts: serverTimestamp(), room: prefs.hideWhere ? null : currentRoom(), c: prefs.hideWhere ? null : country() }).catch(() => {}); };
+  w('.info/connected', (v) => { linked = v === true; if (linked) putOnline(); });
   w('settings', (v) => { const f = !S.settings.loaded; S.settings = { ...v, loaded: true }; restation(); emit('home'); if (f && S.admin) setTimeout(() => ensureStations(), 1500); });
   w('rooms', (v) => { const f = !S.rooms; S.rooms = v || {}; Object.values(S.rooms).forEach(cinemaRoom); restation(); if (f) sweep(); emit('home'); });
-  w('online', (v) => { S.online = v || {}; emit('people'); emit('home'); });
+  w('online', (v) => { S.online = v || {}; if (linked && S.me && !S.online[uid] && Date.now() - putAt > 5000) putOnline(); // başqa cihazda bağlananda silinibsə
+    emit('people'); emit('home'); });
   w('friends/' + uid, (v) => { const old = S.friends; S.friends = v || {}; if (S.friendsReady) for (const k in S.friends) if (S.friends[k] === 'got' && !old[k]) toast('Yeni dostluq təklifi gəldi'); S.friendsReady = true; friendDates(); need(friendIds()); emit('people'); emit('home'); });
   w('ignore/' + uid, (v) => { S.ignore = v || {}; emit('people'); emit('home'); });
   w('visits/' + uid, (v) => { S.met = v || {}; S.metReady = true; friendDates(); emit('people'); });
@@ -117,7 +120,8 @@ let bt; function invBanner(k, x) {
 
 /* ---------- yönləndirmə ---------- */
 export function route() {
-  if (!S.me) return; const [p, a] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (!S.me) return; let hs = location.hash.slice(1); try { hs = decodeURIComponent(hs); } catch (e) {} const [p, a] = hs.split('/');
+  if (/[.#$[\]]/.test(a || '')) return go('home');
   if (p === 'room' && a) { if (!root.dataset.p || root.dataset.p === 'login') show('home'); return enterRoom(a); }
   if (p === 'chat' && a) { // yazışma pəncərədə açılır, otaq arxada qalır
     const inRoom = currentRoom() && !$('#room').classList.contains('min'); history.replaceState(null, '', inRoom ? '#room/' + currentRoom() : '#friends');
